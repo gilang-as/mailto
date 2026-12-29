@@ -50,7 +50,7 @@ function Addresses({ user, onChange }: { user: User; onChange: () => Promise<voi
               required
             />
             <span aria-hidden>@</span>
-            <select className={`${SELECT} flex-1`} aria-label="Domain" value={domain} onChange={(e) => setDomain(e.target.value)}>
+            <select className={`${SELECT} w-2/5 shrink-0`} aria-label="Domain" value={domain} onChange={(e) => setDomain(e.target.value)}>
               {user.create_domains.map((d) => (
                 <option key={d}>{d}</option>
               ))}
