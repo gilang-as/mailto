@@ -46,6 +46,7 @@ const hasRemoteImages = (html: string) => /(src|background)\s*=\s*["']?\s*https?
 
 export function MessageView(props: {
   message: Message
+  admin: boolean
   onBack: () => void
   onUnread: (message: Message) => void
   onSpam: (message: Message, spam: boolean) => void
@@ -106,7 +107,7 @@ export function MessageView(props: {
                 </a>
               </DropdownMenuItem>
               <DropdownMenuSeparator />
-              {(Object.keys(targets) as BlockScope[]).map((scope) => (
+              {(Object.keys(targets) as BlockScope[]).filter((s) => props.admin || s !== "recipient").map((scope) => (
                 <DropdownMenuItem key={scope} variant="destructive" onSelect={() => setBlocking(scope)}>
                   <BanIcon />
                   <span className="truncate">
@@ -204,12 +205,14 @@ export function MessageView(props: {
               {blocking === "recipient" ? "Tutup alamat" : "Blokir"} {blocking && targets[blocking]}?
             </AlertDialogTitle>
             <AlertDialogDescription>
-              {blocking === "recipient"
-                ? "Semua email ke alamat ini akan ditolak, dari siapa pun pengirimnya."
-                : blocking === "domain"
-                  ? "Semua pengirim dari domain ini akan ditolak. Jangan pakai untuk penyedia umum seperti gmail.com."
-                  : "Email berikutnya dari alamat ini akan ditolak."}{" "}
-              Email yang ditolak tidak tersimpan. Blokir bisa dibuka lagi di Aturan blokir.
+              {!props.admin
+                ? "Email berikutnya masuk ke folder Spam."
+                : blocking === "recipient"
+                  ? "Semua email ke alamat ini akan ditolak, dari siapa pun pengirimnya."
+                  : blocking === "domain"
+                    ? "Semua pengirim dari domain ini akan ditolak untuk semua user. Jangan pakai untuk penyedia umum seperti gmail.com."
+                    : "Email berikutnya dari alamat ini akan ditolak untuk semua user."}{" "}
+              {props.admin && "Email yang ditolak tidak tersimpan. "}Blokir bisa dibuka lagi di Aturan blokir.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

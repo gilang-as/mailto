@@ -2,6 +2,7 @@ import {
   InboxIcon,
   OctagonAlertIcon,
   ServerIcon,
+  SettingsIcon,
   ShieldIcon,
   type LucideIcon,
 } from "lucide-react"
@@ -56,11 +57,17 @@ function StatusLine({
   )
 }
 
-function StatusMenu({ status }: { status: Status }) {
+function StatusMenu({
+  storage,
+  tunnels,
+}: {
+  storage: boolean
+  tunnels: NonNullable<Status["tunnels"]>
+}) {
   const { isMobile } = useSidebar()
-  const states = status.tunnels.map((t) => t.state)
+  const states = tunnels.map((t) => t.state)
   const worst =
-    !status.storage || states.includes("stopped")
+    !storage || states.includes("stopped")
       ? "stopped"
       : states.includes("starting")
         ? "starting"
@@ -90,10 +97,10 @@ function StatusMenu({ status }: { status: Status }) {
         <ul className="flex flex-col gap-2">
           <StatusLine
             name="Penyimpanan S3"
-            label={status.storage ? "Siap" : "Tidak siap"}
-            dot={status.storage ? "bg-emerald-500" : "bg-destructive"}
+            label={storage ? "Siap" : "Tidak siap"}
+            dot={storage ? "bg-emerald-500" : "bg-destructive"}
           />
-          {status.tunnels.map((t) => (
+          {tunnels.map((t) => (
             <StatusLine
               key={t.name}
               name={`Tunnel ${t.name}`}
@@ -112,6 +119,9 @@ export function AppSidebar(props: {
   status: Status | null
   unread: number
   spam: boolean
+  console: boolean
+  /** Hanya untuk admin */
+  onConsole?: () => void
   onInbox: () => void
   onSpam: () => void
   onRules: () => void
@@ -181,7 +191,7 @@ export function AppSidebar(props: {
                     props.onInbox()
                     setOpen(true)
                   },
-                  !props.spam,
+                  !props.spam && !props.console,
                   props.unread
                 )}
                 {item(
@@ -191,18 +201,31 @@ export function AppSidebar(props: {
                     props.onSpam()
                     setOpen(true)
                   },
-                  props.spam,
+                  props.spam && !props.console,
                   props.status?.spam_unread
                 )}
                 {item(ShieldIcon, "Aturan blokir", props.onRules)}
+                {props.onConsole &&
+                  item(
+                    SettingsIcon,
+                    "Console",
+                    () => {
+                      props.onConsole?.()
+                      setOpen(false)
+                    },
+                    props.console
+                  )}
               </SidebarMenu>
             </SidebarGroupContent>
           </SidebarGroup>
         </SidebarContent>
-        {props.status && (
+        {props.status?.tunnels && (
           <SidebarFooter>
             <SidebarMenu>
-              <StatusMenu status={props.status} />
+              <StatusMenu
+                storage={props.status.storage ?? false}
+                tunnels={props.status.tunnels}
+              />
             </SidebarMenu>
           </SidebarFooter>
         )}

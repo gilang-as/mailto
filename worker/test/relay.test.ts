@@ -9,6 +9,7 @@ let objects: Map<string, { data: ArrayBuffer; meta: any; uploaded: Date }>;
 let env: any;
 let failInsert = false;
 let calls: string[];
+let onCheck: (url: string, init: any) => Response;
 
 const row = () => db.query("SELECT * FROM queue").get() as any;
 const pendingBytes = () => (db.query("SELECT value FROM usage WHERE key = 'pending_bytes'").get() as any)?.value;
@@ -31,6 +32,7 @@ const ack = (init: any) => {
 };
 const onFetch = (fn: (url: string, init: any) => Response | Promise<Response>) => {
   globalThis.fetch = (async (url: any, init: any) => {
+    if (String(url).endsWith("/check")) return onCheck(String(url), init);
     calls.push(String(url));
     return fn(String(url), init);
   }) as any;
@@ -38,6 +40,8 @@ const onFetch = (fn: (url: string, init: any) => Response | Promise<Response>) =
 
 beforeEach(() => {
   calls = [];
+  onCheck = () => new Response("", { status: 530 });
+  onFetch(() => new Response("", { status: 530 }));
   failInsert = false;
   rejected = undefined;
   db = new Database(":memory:");
@@ -267,4 +271,39 @@ test("jumlah byte tertunda tidak berubah kalau D1 gagal menyimpan", async () => 
   failInsert = true;
   await expect(handleEmail(mail(), env)).rejects.toThrow();
   expect(pendingBytes()).toBe(19);
+});
+
+test("alamat tidak terdaftar ditolak tanpa menulis apa pun", async () => {
+  const asked: string[] = [];
+  onCheck = (url, init) => {
+    asked.push(`${url} ${init.headers.authorization} ${init.body}`);
+    return Response.json({ ok: true, known: false });
+  };
+  expect(await handleEmail(mail({ to: "Asal@domainku.com" }), env)).toBeNull();
+  expect(rejected).toBe("Address not found");
+  expect(asked).toEqual(['https://satu.test/check Bearer s1 {"to":"asal@domainku.com"}']);
+  expect(objects.size).toBe(0);
+  expect(db.query("SELECT count(*) n FROM counters").get()).toEqual({ n: 0 });
+});
+
+test("alamat tetap diterima kalau terdaftar atau server tidak menjawab dengan jelas", async () => {
+  const replies = [
+    () => Response.json({ ok: true, known: true }),
+    () => Response.json({ ok: false, error: "secret salah" }, { status: 401 }),
+    () => Response.json({ known: false }),
+    () => new Response("<html>Login</html>"),
+    () => { throw new Error("putus"); },
+  ];
+  for (const reply of replies) {
+    onCheck = reply;
+    expect(await handleEmail(mail(), env)).toBeFunction();
+  }
+  expect(rejected).toBeUndefined();
+  expect(objects.size).toBe(replies.length);
+});
+
+test("tunnel pertama mati: alamat ditanyakan lewat tunnel kedua", async () => {
+  onCheck = (url) => (url.includes("satu") ? new Response("", { status: 530 }) : Response.json({ ok: true, known: false }));
+  expect(await handleEmail(mail(), env)).toBeNull();
+  expect(rejected).toBe("Address not found");
 });

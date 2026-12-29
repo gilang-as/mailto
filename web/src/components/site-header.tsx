@@ -1,3 +1,5 @@
+import type { ReactNode } from "react"
+
 import { ThemeMenu } from "@/components/theme-menu"
 import {
   Breadcrumb,
@@ -13,9 +15,11 @@ import { SidebarTrigger } from "@/components/ui/sidebar"
 /** `folder` kosong berarti sedang di "Semua email". */
 export function SiteHeader({
   folder,
+  account,
   onHome,
 }: {
   folder: string | null
+  account: ReactNode
   onHome: () => void
 }) {
   return (
@@ -49,6 +53,7 @@ export function SiteHeader({
         </BreadcrumbList>
       </Breadcrumb>
       <ThemeMenu />
+      {account}
     </header>
   )
 }

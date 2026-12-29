@@ -57,6 +57,7 @@ fn fail(status: StatusCode, error: &str) -> Reply {
 pub fn router(state: Arc<Ingest>) -> Router {
     Router::new()
         .route("/ingest", post(receive))
+        .route("/check", post(check))
         .route("/health", get(|| async { Json(json!({ "ok": true })) }))
         .with_state(state)
 }
@@ -75,6 +76,28 @@ fn parse_meta(headers: &HeaderMap) -> Option<Meta> {
     let date_ok = d.len() >= 10
         && d[..10].iter().enumerate().all(|(i, b)| if i == 4 || i == 7 { *b == b'-' } else { b.is_ascii_digit() });
     (id_ok && date_ok).then_some(meta)
+}
+
+#[derive(Deserialize)]
+struct Check {
+    to: String,
+}
+
+/// Ditanya Worker sebelum menerima email, supaya alamat yang tidak terdaftar ditolak saat itu juga.
+async fn check(State(state): State<Arc<Ingest>>, headers: HeaderMap, body: Body) -> Reply {
+    if authenticate(&state.sources, &headers).is_none() {
+        return fail(StatusCode::UNAUTHORIZED, "secret salah");
+    }
+    let Some(b) = to_bytes(body, 4096).await.ok().and_then(|b| serde_json::from_slice::<Check>(&b).ok()) else {
+        return fail(StatusCode::BAD_REQUEST, "permintaan tidak valid");
+    };
+    match state.db.accepts(b.to).await {
+        Ok(known) => (StatusCode::OK, Json(json!({ "ok": true, "known": known }))),
+        Err(e) => {
+            tracing::error!("gagal memeriksa alamat: {e:#}");
+            fail(StatusCode::SERVICE_UNAVAILABLE, "database lokal gagal")
+        }
+    }
 }
 
 async fn receive(State(state): State<Arc<Ingest>>, headers: HeaderMap, body: Body) -> Reply {
@@ -121,6 +144,11 @@ async fn receive(State(state): State<Arc<Ingest>>, headers: HeaderMap, body: Bod
 async fn save(state: &Ingest, source: &Source, meta: Meta, body: Bytes) -> Result<bool> {
     if let Some(size) = state.db.stored_size(source.id.clone(), meta.id.clone()).await? {
         return Ok(size == meta.size);
+    }
+    // Diterima Worker selagi server mati: sudah terlambat untuk ditolak, jadi dibuang tanpa disimpan.
+    if !state.db.accepts(meta.to.clone()).await? {
+        tracing::info!(source = source.id, id = meta.id, "dibuang, alamat tujuan tidak terdaftar");
+        return Ok(true);
     }
     let key = format!("mail/{}/{}/{}/{}.eml", source.id, &meta.received_at[..4], &meta.received_at[5..7], meta.id);
     state.store.put(&key, body.to_vec()).await?;

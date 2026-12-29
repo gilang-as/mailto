@@ -118,7 +118,7 @@ bun scripts/setup-domains.ts domain-percobaan.com            # rencana saja
 bun scripts/setup-domains.ts domain-percobaan.com --apply    # MX domain ini pindah ke Cloudflare
 ```
 
-Kirim email ke `apa-saja@domain-percobaan.com`, lalu uji penyimpanan sementaranya:
+Daftarkan satu alamat di Console (langkah 8), kirim email ke sana, lalu uji penyimpanan sementaranya:
 
 1. `docker compose stop mailto` di server, lalu kirim email lagi.
 2. Email terlihat menunggu di Cloudflare (jalankan dari folder `worker`):
@@ -129,7 +129,9 @@ Kalau berhasil, pasang ke domain lain, atau semuanya dengan `--all`.
 
 ## 8. Membuka inbox
 
-Lewat SSH dari komputermu, lalu buka <http://localhost:8788>. Username bebas, password ada di `config.toml` bagian `[ui]`.
+Lewat SSH dari komputermu, lalu buka <http://localhost:8788>. Pertama kali, buat akun admin dengan kode
+dari `cat /opt/mailto/data/setup-code.txt`, lalu daftarkan domain dan alamat emailmu di menu **Console**. Lakukan ini
+sebelum email sungguhan diarahkan ke sini: setelah admin dibuat, email ke alamat yang belum terdaftar ditolak.
 
 ```sh
 ssh -N -L 8788:127.0.0.1:8788 user@server
@@ -171,4 +173,5 @@ Backup ini berisi semua email dan kunci, jadi simpan di tempat aman. **`docker c
 | `secret salah` di antrean | `secret` di `TARGETS` harus sama dengan `[[sources]]` |
 | `bukan jawaban server lokal` di antrean | Tunnel mati, Service URL salah, atau token Access ditolak/kedaluwarsa |
 | Antrean kosong, email tidak datang | Email Routing aktif? Catch-all mengarah ke `mailto-inbound`? |
+| Pengirim mendapat `Address not found` | Alamat tujuan belum terdaftar di Console |
 | `Host tidak diizinkan` | Tambahkan nama host ke `ui.allowed_hosts` |

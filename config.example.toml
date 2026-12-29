@@ -6,10 +6,9 @@ data_dir = "/data" # indeks SQLite, folder ./data di luar container
 [ingest]
 listen = "127.0.0.1:8787"
 
-# Web inbox: http://localhost:8788. Username bebas.
+# Web inbox: http://localhost:8788. Akun admin dibuat di sana saat pertama kali dibuka.
 [ui]
 listen = "0.0.0.0:8788"
-password = "UI_PASSWORD"
 # allowed_hosts = ["192.168.1.10"] # nama host tambahan yang boleh membuka inbox
 
 [s3]

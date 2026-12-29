@@ -6,7 +6,9 @@ import {
   type CSSProperties,
 } from "react"
 
+import { AccountMenu } from "@/components/account-menu"
 import { AppSidebar } from "@/components/app-sidebar"
+import { Console } from "@/components/console"
 import { MailPanel } from "@/components/mail-panel"
 import { MessageList } from "@/components/message-list"
 import { MessageView } from "@/components/message-view"
@@ -29,12 +31,14 @@ import {
   type Filter,
   type Message,
   type Status,
+  type User,
 } from "@/lib/api"
 import { hideSplash } from "@/lib/splash"
 
 const REFRESH_MS = 10_000
 
-export default function App() {
+export default function App({ user, onAccount }: { user: User; onAccount: () => Promise<void> }) {
+  const [admin, setAdmin] = useState(false)
   const [filter, setFilter] = useState<Filter>({
     domain: null,
     q: "",
@@ -156,6 +160,7 @@ export default function App() {
   }
 
   const open = (message: Message) => {
+    setAdmin(false)
     setSelected(message)
     if (!message.is_read) void markRead(message, true)
   }
@@ -163,6 +168,7 @@ export default function App() {
   const go = (change: Partial<Filter>) => {
     changeFilter(change)
     setSelected(null)
+    setAdmin(false)
   }
 
   // Di layar lebar daftar ada di sidebar, di HP daftar jadi halaman utama.
@@ -202,6 +208,8 @@ export default function App() {
           status={status}
           unread={domains.reduce((n, d) => n + d.unread, 0)}
           spam={filter.spam}
+          console={admin}
+          onConsole={user.admin ? () => setAdmin(true) : undefined}
           onInbox={() => go({ domain: null, spam: false })}
           onSpam={() => go({ domain: null, spam: true })}
           onRules={() => setRulesOpen(true)}
@@ -211,7 +219,8 @@ export default function App() {
         {/* Varian inset punya margin 0.5rem atas dan bawah mulai layar md. */}
         <SidebarInset className="h-svh min-w-0 overflow-hidden md:h-[calc(100svh-1rem)]">
           <SiteHeader
-            folder={filter.spam ? "Spam" : filter.domain}
+            folder={admin ? "Console" : filter.spam ? "Spam" : filter.domain}
+            account={<AccountMenu user={user} onChange={onAccount} />}
             onHome={() => go({ domain: null, spam: false })}
           />
           {error && (
@@ -220,7 +229,9 @@ export default function App() {
               <AlertDescription>{error}</AlertDescription>
             </Alert>
           )}
-          {isMobile && !selected ? (
+          {admin ? (
+            <Console self={user.id} onChange={onAccount} />
+          ) : isMobile && !selected ? (
             panel
           ) : (
             <div className="flex min-h-0 flex-1 p-4 lg:p-6">
@@ -232,6 +243,7 @@ export default function App() {
                   <MessageView
                     key={selected.seq}
                     message={selected}
+                    admin={user.admin}
                     onBack={() => setSelected(null)}
                     onUnread={(m) => {
                       setSelected(null)
@@ -258,7 +270,7 @@ export default function App() {
             </div>
           )}
         </SidebarInset>
-        <RulesDialog open={rulesOpen} onOpenChange={setRulesOpen} />
+        <RulesDialog admin={user.admin} open={rulesOpen} onOpenChange={setRulesOpen} />
       </SidebarProvider>
     </TooltipProvider>
   )

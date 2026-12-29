@@ -1,6 +1,7 @@
 // src/relay.ts
 var PREFIX = "pending/";
 var TIMEOUT_MS = 60000;
+var CHECK_TIMEOUT_MS = 5000;
 var RETRY_MS = 55000;
 var MAX_BACKOFF_MS = 10 * 60000;
 var ORPHAN_AGE_MS = 60 * 60000;
@@ -22,6 +23,37 @@ function targets(env) {
       throw new Error("TARGETS: url https dan secret wajib diisi");
   }
   return list;
+}
+function authHeaders(target) {
+  const headers = { authorization: `Bearer ${target.secret}` };
+  if (target.accessClientId && target.accessClientSecret) {
+    headers["cf-access-client-id"] = target.accessClientId;
+    headers["cf-access-client-secret"] = target.accessClientSecret;
+  }
+  return headers;
+}
+async function unregistered(env, to) {
+  let list;
+  try {
+    list = targets(env);
+  } catch {
+    return false;
+  }
+  for (const target of list) {
+    try {
+      const res = await fetch(new URL("check", target.url).href, {
+        method: "POST",
+        headers: { ...authHeaders(target), "content-type": "application/json" },
+        body: JSON.stringify({ to }),
+        redirect: "manual",
+        signal: AbortSignal.timeout(CHECK_TIMEOUT_MS)
+      });
+      const reply = await res.json();
+      if (res.status === 200 && reply?.ok === true && typeof reply.known === "boolean")
+        return !reply.known;
+    } catch {}
+  }
+  return false;
 }
 function leaseMs(env) {
   let count = 1;
@@ -67,6 +99,8 @@ async function admit(env, message) {
     if ((values.get(key) ?? 0) >= max)
       throw new Error(`batas: ${name} tercapai`);
   }
+  if (await unregistered(env, to))
+    return "Address not found";
   await env.DB.batch(counters.map(([key]) => env.DB.prepare("INSERT INTO counters (key, value) VALUES (?, 1) ON CONFLICT (key) DO UPDATE SET value = value + 1").bind(key)));
   return null;
 }
@@ -193,8 +227,8 @@ async function deliver(env, row, raw) {
 }
 async function post(target, row, raw, rulesVersion) {
   const headers = {
+    ...authHeaders(target),
     "content-type": "message/rfc822",
-    authorization: `Bearer ${target.secret}`,
     "x-mail-meta": encodeURIComponent(JSON.stringify({
       id: row.id,
       from: row.mail_from,
@@ -204,10 +238,6 @@ async function post(target, row, raw, rulesVersion) {
       rules_version: rulesVersion
     }))
   };
-  if (target.accessClientId && target.accessClientSecret) {
-    headers["cf-access-client-id"] = target.accessClientId;
-    headers["cf-access-client-secret"] = target.accessClientSecret;
-  }
   let status;
   let reply;
   try {

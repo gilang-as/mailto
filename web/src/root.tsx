@@ -1,0 +1,64 @@
+import { useCallback, useEffect, useState } from "react"
+
+import App from "@/App"
+import { InvitePage, LoginPage, SetupPage } from "@/components/auth-pages"
+import { Button } from "@/components/ui/button"
+import { api, SIGNED_OUT, type Session } from "@/lib/api"
+import { hideSplash } from "@/lib/splash"
+
+// Token ada di bagian setelah "#", jadi tidak pernah terkirim di URL ke server atau tercatat di log.
+const readInvite = () => location.hash.match(/^#undangan=([0-9a-f]{64})$/)?.[1] ?? null
+
+export function Root() {
+  const [session, setSession] = useState<Session | null>(null)
+  const [invite, setInvite] = useState(readInvite)
+  const [error, setError] = useState<string | null>(null)
+
+  const load = useCallback(async () => {
+    try {
+      const s = await api.session()
+      setSession(s)
+      setError(null)
+      if (!s.user) hideSplash() // selain itu ditutup setelah daftar email siap
+    } catch (e) {
+      setError((e as Error).message)
+      hideSplash()
+    }
+  }, [])
+
+  useEffect(() => {
+    void Promise.resolve().then(load)
+    const signedOut = () => setSession({ setup: false, user: null })
+    const hash = () => setInvite(readInvite())
+    addEventListener(SIGNED_OUT, signedOut)
+    addEventListener("hashchange", hash)
+    return () => {
+      removeEventListener(SIGNED_OUT, signedOut)
+      removeEventListener("hashchange", hash)
+    }
+  }, [load])
+
+  const leaveInvite = () => {
+    history.replaceState(null, "", location.pathname)
+    setInvite(null)
+    void load()
+  }
+
+  useEffect(() => {
+    if (invite) hideSplash()
+  }, [invite])
+
+  if (error) {
+    return (
+      <main className="flex min-h-svh flex-col items-center justify-center gap-4 p-6 text-center">
+        <p role="alert">Gagal menghubungi server: {error}</p>
+        <Button onClick={() => void load()}>Coba lagi</Button>
+      </main>
+    )
+  }
+  if (!session) return null
+  if (session.setup) return <SetupPage onDone={load} />
+  if (invite) return <InvitePage key={invite} token={invite} onDone={leaveInvite} />
+  if (!session.user) return <LoginPage onDone={load} />
+  return <App key={session.user.id} user={session.user} onAccount={load} />
+}

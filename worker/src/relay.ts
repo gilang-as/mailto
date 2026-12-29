@@ -50,6 +50,7 @@ type Outcome =
 
 const PREFIX = "pending/";
 const TIMEOUT_MS = 60_000;
+const CHECK_TIMEOUT_MS = 5_000;
 const RETRY_MS = 55_000;
 const MAX_BACKOFF_MS = 10 * 60_000;
 const ORPHAN_AGE_MS = 60 * 60_000;
@@ -72,6 +73,44 @@ function targets(env: Env): Target[] {
     if (!/^(https:\/\/|http:\/\/127\.0\.0\.1[:/])/.test(t.url ?? "") || !t.secret) throw new Error("TARGETS: url https dan secret wajib diisi");
   }
   return list;
+}
+
+function authHeaders(target: Target): Record<string, string> {
+  const headers: Record<string, string> = { authorization: `Bearer ${target.secret}` };
+  if (target.accessClientId && target.accessClientSecret) {
+    headers["cf-access-client-id"] = target.accessClientId;
+    headers["cf-access-client-secret"] = target.accessClientSecret;
+  }
+  return headers;
+}
+
+/**
+ * Hanya `true` kalau server dengan jelas menjawab alamatnya tidak terdaftar. Server mati atau jawaban aneh
+ * berarti email tetap diterima dan antre; server memeriksanya lagi saat email dikirim.
+ */
+async function unregistered(env: Env, to: string): Promise<boolean> {
+  let list: Target[];
+  try {
+    list = targets(env);
+  } catch {
+    return false;
+  }
+  for (const target of list) {
+    try {
+      const res = await fetch(new URL("check", target.url).href, {
+        method: "POST",
+        headers: { ...authHeaders(target), "content-type": "application/json" },
+        body: JSON.stringify({ to }),
+        redirect: "manual",
+        signal: AbortSignal.timeout(CHECK_TIMEOUT_MS),
+      });
+      const reply = (await res.json()) as { ok?: boolean; known?: boolean } | null;
+      if (res.status === 200 && reply?.ok === true && typeof reply.known === "boolean") return !reply.known;
+    } catch {
+      // coba tunnel berikutnya
+    }
+  }
+  return false;
 }
 
 /** Selama lease, proses lain tidak akan mengambil baris yang sama. */
@@ -129,6 +168,7 @@ async function admit(env: Env, message: ForwardableEmailMessage): Promise<string
   for (const [key, max, name] of counters) {
     if (((values.get(key) as number) ?? 0) >= max) throw new Error(`batas: ${name} tercapai`);
   }
+  if (await unregistered(env, to)) return "Address not found";
   await env.DB.batch(
     counters.map(([key]) =>
       env.DB.prepare("INSERT INTO counters (key, value) VALUES (?, 1) ON CONFLICT (key) DO UPDATE SET value = value + 1").bind(key),
@@ -287,8 +327,8 @@ async function deliver(env: Env, row: QueueRow, raw?: ArrayBuffer): Promise<Outc
 
 async function post(target: Target, row: QueueRow, raw: ArrayBuffer, rulesVersion: number): Promise<Outcome> {
   const headers: Record<string, string> = {
+    ...authHeaders(target),
     "content-type": "message/rfc822",
-    authorization: `Bearer ${target.secret}`,
     "x-mail-meta": encodeURIComponent(
       JSON.stringify({
         id: row.id,
@@ -300,10 +340,6 @@ async function post(target: Target, row: QueueRow, raw: ArrayBuffer, rulesVersio
       }),
     ),
   };
-  if (target.accessClientId && target.accessClientSecret) {
-    headers["cf-access-client-id"] = target.accessClientId;
-    headers["cf-access-client-secret"] = target.accessClientSecret;
-  }
 
   let status: number;
   let reply: { ok?: boolean; id?: string; size?: number; error?: string; rules?: Rules };

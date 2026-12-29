@@ -42,7 +42,13 @@ Cukup Docker. RustFS, server Rust, web inbox, dan `cloudflared` jalan dalam satu
 docker compose up -d --build
 ```
 
-Inbox: <http://localhost:8788>, username bebas, password ada di `config.toml` bagian `[ui]`.
+Buka <http://localhost:8788>, lalu buat akun admin dengan kode dari `data/setup-code.txt`. Wizard ini hanya bisa dipakai sekali.
+
+Setelah itu semuanya lewat menu **Console**:
+
+- **Domain dan alamat:** email ke alamat yang tidak terdaftar ditolak. `nama+apa-saja@domain` masuk ke `nama@domain`.
+- **User:** tidak ada pendaftaran. Admin membuat user, memilih alamatnya, lalu mengirim link undangannya sendiri.
+  User hanya melihat email ke alamat miliknya, dan bisa diizinkan membuat alamat sendiri di domain tertentu.
 
 ## 2. Tunnel
 

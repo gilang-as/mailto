@@ -7,7 +7,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Input } from "@/components/ui/input"
 import { api, type Rule } from "@/lib/api"
 
-const ACTION = { block: "Ditolak", spam: "Ke folder Spam", allow: "Dipercaya" }
+const ACTION = { block: "Ditolak untuk semua", spam: "Ke folder Spam", allow: "Dipercaya" }
 
 function describe(value: string) {
   const [kind, address] = [value.slice(0, value.indexOf(":")), value.slice(value.indexOf(":") + 1)]
@@ -61,7 +61,7 @@ function Rules() {
       {rules?.length === 0 && <p className="text-sm text-muted-foreground">Belum ada aturan.</p>}
       <ul className="-mx-1 max-h-80 divide-y overflow-y-auto px-1">
         {rules?.map((r) => (
-          <li key={r.value} className="flex items-center gap-2 py-2 text-sm">
+          <li key={`${r.global} ${r.value}`} className="flex items-center gap-2 py-2 text-sm">
             <span className="min-w-0 flex-1 truncate" title={describe(r.value)}>
               {describe(r.value)}
             </span>
@@ -70,7 +70,7 @@ function Rules() {
               variant="ghost"
               size="icon"
               aria-label={`Hapus aturan ${describe(r.value)}`}
-              onClick={() => void change(api.removeRule(r.value))}
+              onClick={() => void change(api.removeRule(r))}
             >
               <Trash2Icon />
             </Button>
@@ -81,15 +81,16 @@ function Rules() {
   )
 }
 
-export function RulesDialog(props: { open: boolean; onOpenChange: (open: boolean) => void }) {
+export function RulesDialog(props: { admin: boolean; open: boolean; onOpenChange: (open: boolean) => void }) {
   return (
     <Dialog open={props.open} onOpenChange={props.onOpenChange}>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Aturan blokir</DialogTitle>
           <DialogDescription>
-            Perubahan sampai ke Cloudflare bersama email masuk berikutnya. Sebelum itu, email yang diblokir masuk folder
-            Spam.
+            {props.admin
+              ? "Blokir darimu berlaku untuk semua user dan sampai ke Cloudflare bersama email masuk berikutnya. Sebelum itu, emailnya masuk folder Spam."
+              : "Email dari pengirim ini masuk folder Spam milikmu."}
           </DialogDescription>
         </DialogHeader>
         <Rules />

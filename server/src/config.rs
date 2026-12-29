@@ -29,7 +29,9 @@ pub struct Ingest {
 #[serde(deny_unknown_fields)]
 pub struct Ui {
     pub listen: SocketAddr,
-    pub password: Option<String>,
+    /// Sisa versi lama, diabaikan. Login sekarang memakai akun user.
+    #[serde(default, rename = "password")]
+    pub _password: Option<String>,
     #[serde(default)]
     pub allowed_hosts: Vec<String>,
 }
@@ -80,10 +82,6 @@ impl Config {
     fn parse(text: &str) -> Result<Self> {
         let config: Self = toml::from_str(text)?;
         ensure!(!config.sources.is_empty(), "minimal satu [[sources]]");
-        ensure!(
-            config.ui.listen.ip().is_loopback() || config.ui.password.as_ref().is_some_and(|p| !p.is_empty()),
-            "ui.password wajib diisi kalau ui.listen bukan loopback"
-        );
         ensure!(config.ui.listen != config.ingest.listen, "port ui dan ingest harus berbeda");
         let (mut ids, mut secrets, mut names) = (HashSet::new(), HashSet::new(), HashSet::new());
         for s in &config.sources {
@@ -127,7 +125,6 @@ mod tests {
     fn validates() {
         let b = "b".repeat(32);
         assert_eq!(Config::parse(&toml(r#"{ listen = "127.0.0.1:2" }"#, &b)).unwrap().tunnels.len(), 2);
-        assert!(Config::parse(&toml(r#"{ listen = "0.0.0.0:2" }"#, &b)).is_err());
         assert!(Config::parse(&toml(r#"{ listen = "0.0.0.0:2", password = "p" }"#, &b)).is_ok());
         assert!(Config::parse(&toml(r#"{ listen = "127.0.0.1:2" }"#, &"a".repeat(32))).is_err());
     }

@@ -1,3 +1,5 @@
+mod account;
+mod auth;
 mod config;
 mod db;
 mod ingest;
@@ -6,11 +8,17 @@ mod spam;
 mod store;
 mod tunnel;
 mod ui;
+mod users;
 
 use std::{sync::Arc, time::Duration};
 
 use anyhow::{Context, Result};
 use tokio::{net::TcpListener, signal::unix::{SignalKind, signal}, sync::watch};
+
+fn write_private(path: &std::path::Path, text: &str) -> std::io::Result<()> {
+    use std::{io::Write, os::unix::fs::OpenOptionsExt};
+    std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(path)?.write_all(text.as_bytes())
+}
 
 #[tokio::main]
 async fn main() -> Result<()> {
@@ -25,6 +33,14 @@ async fn main() -> Result<()> {
     std::fs::create_dir_all(&config.data_dir).context("tidak bisa membuat data_dir")?;
     let db = db::Db::open(&config.data_dir.join("mail.db"))?;
     let store = store::Store::new(&config.s3);
+    let setup_code = config.data_dir.join("setup-code.txt");
+    if !db.setup_done().await? {
+        if !setup_code.exists() {
+            write_private(&setup_code, &auth::setup_code()?).context("tidak bisa menulis kode setup")?;
+        }
+        let code = std::fs::read_to_string(&setup_code)?;
+        tracing::info!("belum ada admin. Buka inbox, lalu masukkan kode setup: {}", code.trim());
+    }
 
     // Port dibuka sebelum tunnel, supaya tunnel tidak pernah menunjuk ke port kosong.
     let ingest_listener = TcpListener::bind(config.ingest.listen).await.context("port ingest")?;
@@ -47,7 +63,7 @@ async fn main() -> Result<()> {
     let ingest_app = ingest::router(Arc::new(ingest::Ingest::new(db.clone(), store.clone(), config.sources)));
     tracing::info!("inbox: http://{}", config.ui.listen);
     tracing::info!("ingest untuk tunnel: http://{}", config.ingest.listen);
-    let ui_app = ui::router(Arc::new(ui::Ui { db, store, config: config.ui, sources, tunnels }));
+    let ui_app = ui::router(Arc::new(ui::Ui { db, store, config: config.ui, sources, tunnels, limiter: Default::default(), setup_code }));
 
     tokio::spawn(async move {
         let mut term = signal(SignalKind::terminate()).expect("handler SIGTERM");
