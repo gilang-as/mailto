@@ -5,8 +5,15 @@
 Inbox untuk menerima email dari banyak domain lewat Cloudflare, lalu menyimpannya di server sendiri.
 Hanya menerima, tidak bisa mengirim atau membalas email.
 
+- Banyak domain, banyak akun Cloudflare, satu inbox
+- Banyak user lewat undangan; tiap user hanya melihat email ke alamat miliknya
+- Alamat yang tidak terdaftar ditolak sebelum email disimpan
+- Email menunggu di Cloudflare selama server mati, lalu dihapus dari sana setelah terkirim
+- Anti spam, batas pemakaian harian, 12 tema, dan bisa dipasang sebagai PWA
+
 ```
 Email → Email Routing (catch-all tiap domain) → Worker → R2 (.eml) + D1 (antrean)
+                                                  │ alamat ditanyakan ke server: tidak terdaftar = ditolak
                                                   │ langsung dikirim, cron tiap menit untuk yang tertunda
                                                   ▼
                               Tunnel 1, Tunnel 2, ... (dicoba berurutan)
@@ -19,16 +26,20 @@ Email → Email Routing (catch-all tiap domain) → Worker → R2 (.eml) + D1 (a
 R2 dan D1 hanya dibersihkan setelah server lokal menyimpan email ke RustFS **dan** SQLite. Kalau tunnel, server,
 atau RustFS mati, email menunggu di Cloudflare. Email yang terkirim dua kali dengan ID sama tidak disimpan ganda.
 
+Selama server mati, alamat tujuan tidak bisa ditanyakan, jadi semua email ditampung dulu. Setelah server hidup, email ke
+alamat yang tidak terdaftar dibuang tanpa pemberitahuan ke pengirimnya.
+
 | Folder | Isi |
 |---|---|
 | `worker/` | Cloudflare Worker (TypeScript) |
-| `server/` | Server lokal (Rust): ingest, inbox API, pengelola tunnel |
+| `server/` | Server lokal (Rust): penerima email, akun dan hak akses, inbox API, pengelola tunnel |
 | `web/` | UI (React + shadcn/ui), ikut tertanam di binary server |
 | `scripts/` | `init.sh` (kunci acak), `setup-domains.ts` (banyak domain) |
 | `docs/` | Panduan memasang di server |
 | `assets/` | File asli logo dan favicon. Yang dipakai aplikasi ada di `web/public/` |
 
-File berisi data pribadi tidak ikut git: `.env`, `config.toml`, `data/`, dan `worker/wrangler.jsonc`.
+File berisi data pribadi tidak ikut git: `.env`, `config.toml`, `data/`, `worker/wrangler.jsonc`,
+`worker/wrangler.akun*.jsonc`, dan `worker/targets*.json`.
 Contoh isinya ada di `config.example.toml` dan `worker/wrangler.example.jsonc`.
 
 **Memasang di server Linux: ikuti [docs/pasang-di-server.md](docs/pasang-di-server.md).** Di bawah ini ringkasannya.
@@ -47,8 +58,13 @@ Buka <http://localhost:8788>, lalu buat akun admin dengan kode dari `data/setup-
 Setelah itu semuanya lewat menu **Console**:
 
 - **Domain dan alamat:** email ke alamat yang tidak terdaftar ditolak. `nama+apa-saja@domain` masuk ke `nama@domain`.
+  Domain baru di sini juga harus diarahkan ke Worker di Cloudflare (langkah 4).
 - **User:** tidak ada pendaftaran. Admin membuat user, memilih alamatnya, lalu mengirim link undangannya sendiri.
   User hanya melihat email ke alamat miliknya, dan bisa diizinkan membuat alamat sendiri di domain tertentu.
+- **Lupa password:** admin membuat link reset dari daftar user.
+- **Blokir:** dari admin berlaku untuk semua user dan ditolak di Cloudflare; dari user biasa hanya masuk ke Spam miliknya.
+
+Tunnel dan akun Cloudflare masih diatur lewat `config.toml` dan Wrangler, belum dari Console.
 
 ## 2. Tunnel
 
@@ -95,8 +111,16 @@ bunx wrangler secret put TARGETS
 
 Semua target sebaiknya menuju server lokal yang sama. Kalau berbeda, email terbagi di antara keduanya.
 
-**Akun Cloudflare lain:** salin `wrangler.jsonc` menjadi `wrangler.akun2.jsonc`, isi `account_id` dan `database_id`
-akun itu, ulangi langkah di atas dengan `-c wrangler.akun2.jsonc`, dan tambahkan `[[sources]]` dengan secret baru.
+### Akun Cloudflare lain
+
+Tiap akun butuh Worker, R2, dan D1 sendiri, tetapi boleh memakai tunnel yang sama.
+
+1. Di `config.toml`, tambahkan `[[sources]]` dengan `id` baru dan secret dari `openssl rand -hex 32`, lalu
+   `docker compose restart mailto`.
+2. Salin `wrangler.example.jsonc` menjadi `wrangler.akun2.jsonc`, tambahkan `"account_id": "..."` (dari
+   `bunx wrangler whoami` setelah login ke akun itu), dan isi `database_id`.
+3. Ulangi perintah di atas dengan `-c wrangler.akun2.jsonc` di setiap perintah. Tanpa itu, perintahnya memakai konfigurasi
+   akun utama. `TARGETS` berisi URL yang sama dengan secret baru.
 
 ## 4. Domain
 
@@ -113,6 +137,9 @@ Domain yang MX-nya masih ke layanan lain (Google Workspace, Zoho, cPanel) dan do
 aturan alamat khusus yang sudah ada di Email Routing tetap didahulukan.
 
 ## Pemeliharaan
+
+- **Update dari versi satu password:** backup `data/`, update server lebih dulu, baru Worker. Password `[ui]` di `config.toml`
+  tidak dipakai lagi. Admin pertama mewarisi semua email lama, dan alamat yang pernah menerima email otomatis terdaftar.
 
 - **Lihat antrean:** `bunx wrangler d1 execute mailto-queue --remote --command "SELECT rcpt_to, attempts, last_error FROM queue"`
 - **Kecepatan mengosongkan antrean:** `BATCH_SIZE` di `wrangler.jsonc`, default 5 email per menit (aman untuk paket gratis).

@@ -103,6 +103,7 @@ bunx wrangler secret put TARGETS                # tempel JSON satu baris di bawa
 
 - `secret`: nilai `secret` pada `[[sources]]` di `config.toml` **server**.
 - `accessClientId` dan `accessClientSecret`: hapus keduanya kalau langkah 5 dilewati.
+- Akun Cloudflare lain: lihat **Akun Cloudflare lain** di [README](../README.md).
 - Tunnel cadangan: tambahkan objek kedua ke dalam daftar. Urutannya menentukan prioritas.
 
 ## 7. Coba satu domain dulu
@@ -133,6 +134,9 @@ Lewat SSH dari komputermu, lalu buka <http://localhost:8788>. Pertama kali, buat
 dari `cat /opt/mailto/data/setup-code.txt`, lalu daftarkan domain dan alamat emailmu di menu **Console**. Lakukan ini
 sebelum email sungguhan diarahkan ke sini: setelah admin dibuat, email ke alamat yang belum terdaftar ditolak.
 
+User lain diundang dari Console. Link undangannya memakai alamat yang sedang kamu buka, jadi kalau kamu membukanya lewat
+`localhost`, link itu hanya bisa dipakai di komputer yang tersambung lewat SSH ke server.
+
 ```sh
 ssh -N -L 8788:127.0.0.1:8788 user@server
 ```
@@ -149,7 +153,7 @@ Konsol RustFS: <http://localhost:9001/rustfs/console/>, juga lewat SSH (teruskan
 
 ## Perawatan
 
-**Update:** di server, `cd /opt/mailto && git pull && docker compose up -d --build`. Kalau Worker berubah, di komputermu
+**Update:** server dulu, baru Worker. Di server, `cd /opt/mailto && git pull && docker compose up -d --build`. Kalau Worker berubah, di komputermu
 `git pull`, samakan `wrangler.jsonc` dengan contohnya, lalu dari folder `worker`:
 `bunx wrangler d1 migrations apply mailto-queue --remote && bunx wrangler deploy`
 
