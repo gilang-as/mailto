@@ -1,0 +1,9 @@
+.git
+**/node_modules
+**/target
+**/dist
+**/.wrangler
+**/.dev.vars
+data
+.env
+config.toml

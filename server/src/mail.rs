@@ -1,0 +1,163 @@
+//! Parsing .eml, dipakai saat menerima (ringkasan) dan saat membuka email (isi lengkap).
+
+use base64::{Engine, prelude::BASE64_STANDARD};
+use mail_parser::{Message, MessageParser, MessagePart};
+use serde::Serialize;
+
+const SEARCH_BYTES: usize = 200_000;
+
+#[derive(Default, Debug)]
+pub struct Summary {
+    pub from_name: String,
+    pub from_addr: String,
+    pub subject: String,
+    pub snippet: String,
+    pub text: String,
+    pub attachments: usize,
+}
+
+#[derive(Serialize)]
+pub struct Content {
+    pub from: Vec<String>,
+    pub to: Vec<String>,
+    pub cc: Vec<String>,
+    pub date: Option<String>,
+    pub html: Option<String>,
+    pub text: String,
+    pub attachments: Vec<AttachmentInfo>,
+}
+
+#[derive(Serialize)]
+pub struct AttachmentInfo {
+    pub index: usize,
+    pub name: String,
+    pub mime: String,
+    pub size: usize,
+    pub dangerous: bool,
+}
+
+pub fn summarize(raw: &[u8]) -> Summary {
+    let Some(m) = MessageParser::new().parse(raw) else {
+        return Summary::default();
+    };
+    let sender = m.from().and_then(|a| a.first());
+    let mut text = plain_text(&m);
+    text.truncate(text.floor_char_boundary(SEARCH_BYTES));
+    let snippet = text.split_whitespace().take(40).collect::<Vec<_>>().join(" ").chars().take(200).collect();
+    Summary {
+        from_name: sender.and_then(|s| s.name()).unwrap_or_default().to_owned(),
+        from_addr: sender.and_then(|s| s.address()).unwrap_or_default().to_owned(),
+        subject: m.subject().unwrap_or_default().to_owned(),
+        snippet,
+        text,
+        attachments: m.attachments().len(),
+    }
+}
+
+pub fn content(raw: &[u8]) -> Content {
+    let Some(m) = MessageParser::new().parse(raw) else {
+        return Content {
+            from: vec![],
+            to: vec![],
+            cc: vec![],
+            date: None,
+            html: None,
+            text: String::from_utf8_lossy(raw).into_owned(),
+            attachments: vec![],
+        };
+    };
+    let addresses = |list: Option<mail_parser::AddressList<'_>>| -> Vec<String> {
+        list.map(|l| {
+            l.mailboxes()
+                .map(|a| match (a.name(), a.address()) {
+                    (Some(n), Some(e)) => format!("{n} <{e}>"),
+                    (n, e) => e.or(n).unwrap_or_default().to_owned(),
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+    };
+    let has_html = m.html_body().any(|p| p.is_content_type("text", "html"));
+    Content {
+        from: addresses(m.from()),
+        to: addresses(m.to()),
+        cc: addresses(m.cc()),
+        date: m.date().filter(|d| d.is_valid()).map(|d| d.to_rfc3339()),
+        html: has_html.then(|| inline_images(&m, m.html_bodies().collect::<Vec<_>>().join("\n"))),
+        text: plain_text(&m),
+        attachments: m
+            .attachments()
+            .enumerate()
+            .map(|(index, p)| {
+                let name = name(&p, index);
+                let dangerous = crate::spam::is_dangerous(&name);
+                AttachmentInfo { index, name, mime: mime(&p), size: p.decoded_len(), dangerous }
+            })
+            .collect(),
+    }
+}
+
+pub fn attachment(raw: &[u8], index: usize) -> Option<(String, Vec<u8>)> {
+    let m = MessageParser::new().parse(raw)?;
+    let part = m.attachments().nth(index)?;
+    Some((name(&part, index), part.decoded().into_owned()))
+}
+
+fn plain_text(m: &Message<'_>) -> String {
+    m.text_bodies().collect::<Vec<_>>().join("\n")
+}
+
+fn name(part: &MessagePart<'_>, index: usize) -> String {
+    part.attachment_name().map(str::to_owned).unwrap_or_else(|| {
+        if part.is_message() { format!("email-{}.eml", index + 1) } else { format!("lampiran-{}", index + 1) }
+    })
+}
+
+fn mime(part: &MessagePart<'_>) -> String {
+    part.content_type()
+        .map(|c| format!("{}/{}", c.ctype(), c.subtype().unwrap_or("octet-stream")))
+        .unwrap_or_else(|| "application/octet-stream".into())
+}
+
+/// Gambar `cid:` ada di dalam email itu sendiri, jadi disisipkan sebagai data URI.
+fn inline_images(m: &Message<'_>, mut html: String) -> String {
+    for part in m.parts() {
+        let Some(cid) = part.content_id() else { continue };
+        let needle = format!("cid:{}", cid.trim_matches(['<', '>']));
+        let mime = mime(&part).to_ascii_lowercase();
+        if needle.len() > 4 && matches!(mime.as_str(), "image/png" | "image/jpeg" | "image/jpg" | "image/gif" | "image/webp") && html.contains(&needle) {
+            html = html.replace(&needle, &format!("data:{mime};base64,{}", BASE64_STANDARD.encode(part.decoded())));
+        }
+    }
+    html
+}
+
+#[cfg(test)]
+pub const SAMPLE: &str = "From: =?utf-8?q?Budi_Sant=C3=B3so?= <budi@luar.com>\r\nTo: publik@luar.com\r\nSubject: Tagihan Desember\r\nDate: Tue, 29 Dec 2026 10:00:00 +0700\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=\"m\"\r\n\r\n--m\r\nContent-Type: multipart/related; boundary=\"r\"\r\n\r\n--r\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<p>Halo pelanggan</p><img src=\"cid:logo@x\">\r\n--r\r\nContent-Type: image/png\r\nContent-ID: <logo@x>\r\nContent-Disposition: inline\r\nContent-Transfer-Encoding: base64\r\n\r\nAAEC\r\n--r--\r\n--m\r\nContent-Type: application/pdf; name=\"faktur.pdf\"\r\nContent-Disposition: attachment; filename=\"faktur.pdf\"\r\nContent-Transfer-Encoding: base64\r\n\r\nJVBERg==\r\n--m--\r\n";
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_message() {
+        let s = summarize(SAMPLE.as_bytes());
+        assert_eq!((s.from_name.as_str(), s.from_addr.as_str()), ("Budi Santóso", "budi@luar.com"));
+        assert_eq!(s.subject, "Tagihan Desember");
+        assert!(s.snippet.contains("Halo pelanggan"), "{s:?}");
+
+        let c = content(SAMPLE.as_bytes());
+        assert!(c.html.unwrap().contains("data:image/png;base64,AAEC"));
+        let pdf = c.attachments.iter().find(|a| a.name == "faktur.pdf").unwrap();
+        assert_eq!(pdf.mime, "application/pdf");
+        assert_eq!(attachment(SAMPLE.as_bytes(), pdf.index).unwrap().1, b"%PDF");
+    }
+
+    #[test]
+    fn survives_garbage() {
+        for raw in [&b""[..], b"\0\xff\xfe", b"Content-Type: multipart/mixed; boundary=x\r\n\r\n--x"] {
+            summarize(raw);
+            content(raw);
+        }
+    }
+}

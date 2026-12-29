@@ -1,0 +1,37 @@
+# Jalankan ./scripts/init.sh sekali, lalu: docker compose up -d --build
+name: mailto
+services:
+  rustfs:
+    image: rustfs/rustfs:1.1.0
+    restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+    ports:
+      - "127.0.0.1:9000:9000" # S3 API
+      - "127.0.0.1:9001:9001" # konsol web
+    environment:
+      RUSTFS_VOLUMES: /data
+      RUSTFS_ACCESS_KEY: ${RUSTFS_ACCESS_KEY:?jalankan scripts/init.sh dulu}
+      RUSTFS_SECRET_KEY: ${RUSTFS_SECRET_KEY:?jalankan scripts/init.sh dulu}
+    volumes: ["rustfs_data:/data"]
+
+  # Server Rust + web inbox. cloudflared ada di image ini, satu proses per [[tunnels]].
+  mailto:
+    build: .
+    restart: unless-stopped
+    init: true
+    depends_on: [rustfs]
+    user: "${MAILTO_UID:?jalankan scripts/init.sh dulu}:${MAILTO_GID:?jalankan scripts/init.sh dulu}"
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    read_only: true
+    tmpfs: [/tmp]
+    pids_limit: 256
+    mem_limit: 1g
+    ports:
+      - "127.0.0.1:8788:8788" # web inbox
+    volumes:
+      - ./config.toml:/etc/mailto/config.toml:ro
+      - ./data:/data
+
+volumes:
+  rustfs_data:

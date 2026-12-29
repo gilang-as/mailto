@@ -1,0 +1,22 @@
+[package]
+name = "mailto-server"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+anyhow = "1.0.105"
+aws-sdk-s3 = "1.167.0"
+axum = "0.8.9"
+base64 = "0.23.1"
+mail-parser = "1.1.2"
+mime_guess = "2.0.5"
+percent-encoding = "2.3.2"
+rusqlite = { version = "0.44.0", features = ["bundled"] }
+rust-embed = "8.14.0"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+subtle = "2.6.1"
+tokio = { version = "1.55.1", features = ["full"] }
+toml = "1.2.3"
+tracing = "0.1.45"
+tracing-subscriber = { version = "0.3.24", features = ["env-filter"] }

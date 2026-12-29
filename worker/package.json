@@ -1,0 +1,18 @@
+{
+  "name": "mailto-worker",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "bun test",
+    "typecheck": "tsc -p tsconfig.json",
+    "manual": "bun build src/index.ts --target browser --format esm --outfile manual/worker.js",
+    "deploy": "wrangler deploy",
+    "setup-domains": "bun ../scripts/setup-domains.ts"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261225.1",
+    "@types/bun": "^1.5.0",
+    "typescript": "^7.1.2",
+    "wrangler": "^4.177.0"
+  }
+}

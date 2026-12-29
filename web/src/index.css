@@ -1,0 +1,252 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "@fontsource-variable/geist";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+    --font-heading: var(--font-sans);
+    --font-sans: 'Geist Variable', sans-serif;
+    --color-sidebar-ring: var(--sidebar-ring);
+    --color-sidebar-border: var(--sidebar-border);
+    --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+    --color-sidebar-accent: var(--sidebar-accent);
+    --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+    --color-sidebar-primary: var(--sidebar-primary);
+    --color-sidebar-foreground: var(--sidebar-foreground);
+    --color-sidebar: var(--sidebar);
+    --color-highlight: var(--highlight);
+    --color-ring: var(--ring);
+    --color-input: var(--input);
+    --color-border: var(--border);
+    --color-destructive: var(--destructive);
+    --color-accent-foreground: var(--accent-foreground);
+    --color-accent: var(--accent);
+    --color-muted-foreground: var(--muted-foreground);
+    --color-muted: var(--muted);
+    --color-secondary-foreground: var(--secondary-foreground);
+    --color-secondary: var(--secondary);
+    --color-primary-foreground: var(--primary-foreground);
+    --color-primary: var(--primary);
+    --color-popover-foreground: var(--popover-foreground);
+    --color-popover: var(--popover);
+    --color-card-foreground: var(--card-foreground);
+    --color-card: var(--card);
+    --color-foreground: var(--foreground);
+    --color-background: var(--background);
+    --radius-sm: calc(var(--radius) * 0.6);
+    --radius-md: calc(var(--radius) * 0.8);
+    --radius-lg: var(--radius);
+    --radius-xl: calc(var(--radius) * 1.4);
+    --radius-2xl: calc(var(--radius) * 1.8);
+    --radius-3xl: calc(var(--radius) * 2.2);
+    --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+/*
+ * Tema: warna permukaan diturunkan dari --h (rona) dan --c (kepekatan) tiap palet.
+ * Selektor [data-palette] juga dipakai contoh warna di menu tema.
+ */
+:root {
+    --radius: 0.625rem;
+}
+
+:root,
+[data-palette] {
+    color-scheme: light;
+    --background: oklch(0.995 calc(var(--c) * 0.1) var(--h));
+    --foreground: oklch(0.23 calc(var(--c) * 0.8) var(--h));
+    --card: var(--background);
+    --card-foreground: var(--foreground);
+    --popover: var(--background);
+    --popover-foreground: var(--foreground);
+    --primary: oklch(var(--p));
+    --primary-foreground: oklch(0.99 0 0);
+    --secondary: oklch(0.955 calc(var(--c) * 0.5) var(--h));
+    --secondary-foreground: var(--foreground);
+    --muted: oklch(0.96 calc(var(--c) * 0.45) var(--h));
+    --muted-foreground: oklch(0.49 calc(var(--c) * 0.9) var(--h));
+    --accent: oklch(0.94 calc(var(--c) * 0.75) var(--h));
+    --accent-foreground: var(--foreground);
+    --destructive: oklch(0.54 0.22 27);
+    --border: oklch(0.9 calc(var(--c) * 0.6) var(--h));
+    --input: oklch(0.88 calc(var(--c) * 0.6) var(--h));
+    --ring: var(--primary);
+    --highlight: oklch(var(--hl));
+    --sidebar: oklch(0.965 calc(var(--c) * 0.6) var(--h));
+    --sidebar-foreground: var(--foreground);
+    --sidebar-primary: var(--primary);
+    --sidebar-primary-foreground: var(--primary-foreground);
+    --sidebar-accent: oklch(0.915 calc(var(--c) * 1.1) var(--h));
+    --sidebar-accent-foreground: var(--foreground);
+    --sidebar-border: var(--border);
+    --sidebar-ring: var(--ring);
+}
+
+.dark {
+    color-scheme: dark;
+    --background: oklch(0.21 calc(var(--c) * 0.55) var(--h));
+    --foreground: oklch(0.96 calc(var(--c) * 0.25) var(--h));
+    --popover: oklch(0.25 calc(var(--c) * 0.6) var(--h));
+    --primary-foreground: oklch(0.2 calc(var(--c) * 0.8) var(--h));
+    --secondary: oklch(0.29 calc(var(--c) * 0.65) var(--h));
+    --muted: oklch(0.28 calc(var(--c) * 0.6) var(--h));
+    --muted-foreground: oklch(0.75 calc(var(--c) * 0.6) var(--h));
+    --accent: oklch(0.32 calc(var(--c) * 0.8) var(--h));
+    --destructive: oklch(0.73 0.17 22);
+    --border: oklch(0.34 calc(var(--c) * 0.7) var(--h));
+    --input: oklch(0.4 calc(var(--c) * 0.7) var(--h));
+    --sidebar: oklch(0.165 calc(var(--c) * 0.5) var(--h));
+    --sidebar-accent: oklch(0.29 calc(var(--c) * 0.9) var(--h));
+}
+
+[data-palette="sakura"] {
+    --logo-1: oklch(0.84 0.11 10);
+    --logo-2: oklch(0.65 0.20 358);
+    --logo-3: oklch(0.55 0.21 325);
+    --logo-dot: oklch(0.60 0.22 20);
+    --h: 355;
+    --c: 0.045;
+    --p: 0.54 0.19 358;
+    --hl: 0.63 0.21 0;
+}
+.dark[data-palette="sakura"] {
+    --p: 0.80 0.12 355;
+    --hl: 0.74 0.17 0;
+}
+[data-palette="spring"] {
+    --logo-1: oklch(0.86 0.16 125);
+    --logo-2: oklch(0.62 0.16 148);
+    --logo-3: oklch(0.52 0.11 185);
+    --logo-dot: oklch(0.66 0.21 355);
+    --h: 140;
+    --c: 0.045;
+    --p: 0.48 0.13 148;
+    --hl: 0.64 0.21 350;
+}
+.dark[data-palette="spring"] {
+    --p: 0.80 0.15 145;
+    --hl: 0.76 0.15 350;
+}
+[data-palette="winter"] {
+    --logo-1: oklch(0.77 0.13 226);
+    --logo-2: oklch(0.53 0.24 264);
+    --logo-3: oklch(0.54 0.25 296);
+    --logo-dot: oklch(0.66 0.22 18);
+    --h: 258;
+    --c: 0.04;
+    --p: 0.50 0.21 264;
+    --hl: 0.62 0.18 245;
+}
+.dark[data-palette="winter"] {
+    --p: 0.76 0.12 255;
+    --hl: 0.78 0.13 220;
+}
+[data-palette="summer"] {
+    --logo-1: oklch(0.86 0.13 190);
+    --logo-2: oklch(0.64 0.12 220);
+    --logo-3: oklch(0.53 0.15 250);
+    --logo-dot: oklch(0.72 0.18 50);
+    --h: 205;
+    --c: 0.045;
+    --p: 0.49 0.09 215;
+    --hl: 0.64 0.18 48;
+}
+.dark[data-palette="summer"] {
+    --p: 0.82 0.12 195;
+    --hl: 0.83 0.16 80;
+}
+[data-palette="fall"] {
+    --logo-1: oklch(0.84 0.15 80);
+    --logo-2: oklch(0.64 0.19 42);
+    --logo-3: oklch(0.48 0.16 22);
+    --logo-dot: oklch(0.58 0.22 25);
+    --h: 55;
+    --c: 0.045;
+    --p: 0.52 0.16 40;
+    --hl: 0.60 0.20 32;
+}
+.dark[data-palette="fall"] {
+    --p: 0.77 0.14 58;
+    --hl: 0.72 0.18 40;
+}
+[data-palette="java"] {
+    --logo-1: oklch(0.75 0.11 78);
+    --logo-2: oklch(0.50 0.09 58);
+    --logo-3: oklch(0.36 0.07 40);
+    --logo-dot: oklch(0.62 0.15 262);
+    --h: 75;
+    --c: 0.055;
+    --p: 0.41 0.08 55;
+    --hl: 0.52 0.13 265;
+}
+.dark[data-palette="java"] {
+    --p: 0.80 0.11 82;
+    --hl: 0.72 0.12 260;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+    }
+  body {
+    @apply bg-background text-foreground;
+    }
+  html {
+    @apply font-sans;
+    }
+}
+
+/* Splash screen, lihat index.html dan lib/splash.ts */
+#splash {
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: 1.75rem;
+    background: var(--sidebar);
+    transition: opacity 0.25s ease-out;
+}
+#splash.splash-out {
+    opacity: 0;
+    pointer-events: none;
+}
+#splash svg {
+    animation: splash-in 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+}
+.splash-bar {
+    position: relative;
+    width: 6rem;
+    height: 3px;
+    overflow: hidden;
+    border-radius: 3px;
+    background: var(--border);
+}
+.splash-bar::after {
+    content: "";
+    position: absolute;
+    inset: 0 60% 0 0;
+    border-radius: inherit;
+    background: var(--primary);
+    animation: splash-bar 1s ease-in-out infinite alternate;
+}
+@keyframes splash-in {
+    from {
+        opacity: 0;
+        transform: translateY(12px) scale(0.85);
+    }
+}
+@keyframes splash-bar {
+    to {
+        transform: translateX(150%);
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    #splash svg,
+    .splash-bar::after {
+        animation: none;
+    }
+}

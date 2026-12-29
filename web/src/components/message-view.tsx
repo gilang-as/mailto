@@ -1,0 +1,225 @@
+import {
+  ArrowLeftIcon,
+  BanIcon,
+  DownloadIcon,
+  EllipsisVerticalIcon,
+  ImageIcon,
+  InboxIcon,
+  MailIcon,
+  OctagonAlertIcon,
+  PaperclipIcon,
+  TriangleAlertIcon,
+} from "lucide-react"
+import { useEffect, useState } from "react"
+
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
+import { Skeleton } from "@/components/ui/skeleton"
+import { api, type BlockScope, type Content, type Message } from "@/lib/api"
+import { fileSize, fullDate } from "@/lib/format"
+
+/** Email dirender di iframe tanpa script. Gambar dari internet diblokir sampai diizinkan. */
+function emailDocument(html: string, images: boolean) {
+  const img = images ? "data: https:" : "data:"
+  return `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${img}; style-src 'unsafe-inline'"><meta name="referrer" content="no-referrer"><base target="_blank"><style>body{margin:16px;font:14px/1.5 system-ui,sans-serif;color:#111;background:#fff;overflow-wrap:anywhere}img{max-width:100%}</style>${html}`
+}
+
+const hasRemoteImages = (html: string) => /(src|background)\s*=\s*["']?\s*https?:|url\(\s*["']?\s*https?:/i.test(html)
+
+export function MessageView(props: {
+  message: Message
+  onBack: () => void
+  onUnread: (message: Message) => void
+  onSpam: (message: Message, spam: boolean) => void
+  onBlock: (message: Message, scope: BlockScope) => void
+}) {
+  const { seq } = props.message
+  const [content, setContent] = useState<Content | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [images, setImages] = useState(false)
+  const [blocking, setBlocking] = useState<BlockScope | null>(null)
+
+  useEffect(() => {
+    let active = true
+    api
+      .message(seq)
+      .then((r) => active && setContent(r.content))
+      .catch((e: Error) => active && setError(e.message))
+    return () => {
+      active = false
+    }
+  }, [seq])
+
+  const m = props.message
+  const sender = m.from_addr || m.mail_from
+  const targets: Record<BlockScope, string> = {
+    sender,
+    domain: `@${sender.split("@").at(-1)}`,
+    recipient: m.rcpt_to,
+  }
+  const reasons = m.spam_reasons.split("\n").filter(Boolean)
+  const from = content?.from.join(", ") || m.from_addr || m.mail_from
+
+  return (
+    <article className="flex h-full min-h-0 flex-col">
+      <header className="flex flex-col gap-3 border-b p-4">
+        <div className="flex items-start gap-2">
+          <Button variant="ghost" size="icon" className="md:hidden" onClick={props.onBack} aria-label="Kembali ke daftar">
+            <ArrowLeftIcon />
+          </Button>
+          <h2 className="min-w-0 flex-1 text-lg font-semibold break-words">{m.subject || "(tanpa subjek)"}</h2>
+          <Button variant="outline" size="sm" onClick={() => props.onSpam(m, m.folder !== "spam")}>
+            {m.folder === "spam" ? <InboxIcon /> : <OctagonAlertIcon />}
+            {m.folder === "spam" ? "Bukan spam" : "Spam"}
+          </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="ghost" size="icon" aria-label="Tindakan lain">
+                <EllipsisVerticalIcon />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-auto max-w-80">
+              <DropdownMenuItem onSelect={() => props.onUnread(m)}>
+                <MailIcon /> Tandai belum dibaca
+              </DropdownMenuItem>
+              <DropdownMenuItem asChild>
+                <a href={`/api/messages/${seq}/raw`}>
+                  <DownloadIcon /> Unduh email asli (.eml)
+                </a>
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              {(Object.keys(targets) as BlockScope[]).map((scope) => (
+                <DropdownMenuItem key={scope} variant="destructive" onSelect={() => setBlocking(scope)}>
+                  <BanIcon />
+                  <span className="truncate">
+                    {scope === "recipient" ? "Tutup alamat" : "Blokir"} {targets[scope]}
+                  </span>
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+        <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm [&_dd]:min-w-0 [&_dd]:break-words [&_dt]:text-muted-foreground">
+          <dt>Dari</dt>
+          <dd className="flex flex-wrap items-center gap-2">
+            <span className="min-w-0 break-words">{from}</span>
+            {m.verified === "pass" && <Badge variant="secondary">Terverifikasi</Badge>}
+            {m.verified === "fail" && <Badge variant="destructive">Mungkin palsu</Badge>}
+          </dd>
+          <dt>Masuk ke</dt>
+          <dd>{m.rcpt_to}</dd>
+          {content && content.cc.length > 0 && (
+            <>
+              <dt>Cc</dt>
+              <dd>{content.cc.join(", ")}</dd>
+            </>
+          )}
+          <dt>Diterima</dt>
+          <dd>{fullDate(m.received_at)}</dd>
+        </dl>
+        {reasons.length > 0 && (
+          <Alert variant={m.folder === "spam" ? "destructive" : "default"}>
+            <TriangleAlertIcon />
+            <AlertTitle>{m.folder === "spam" ? "Masuk spam karena:" : "Perlu hati-hati:"}</AlertTitle>
+            <AlertDescription>
+              <ul className="list-disc pl-4">
+                {reasons.map((r) => (
+                  <li key={r}>{r}</li>
+                ))}
+              </ul>
+            </AlertDescription>
+          </Alert>
+        )}
+        {content && content.attachments.length > 0 && (
+          <ul className="flex flex-wrap gap-2" aria-label="Lampiran">
+            {content.attachments.map((a) => (
+              <li key={a.index} className="max-w-full">
+                <Button variant="outline" size="sm" className="max-w-full" asChild>
+                  <a href={`/api/messages/${seq}/attachments/${a.index}`}>
+                    {a.dangerous ? <TriangleAlertIcon className="text-destructive" /> : <PaperclipIcon />}
+                    <span className="truncate">{a.name}</span>
+                    {a.dangerous && <span className="text-destructive">Berisiko</span>}
+                    <span className="text-muted-foreground">{fileSize(a.size)}</span>
+                  </a>
+                </Button>
+              </li>
+            ))}
+          </ul>
+        )}
+        {content?.html && !images && hasRemoteImages(content.html) && (
+          <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+            <span>Gambar dari internet diblokir agar pengirim tidak tahu email ini dibuka.</span>
+            <Button variant="outline" size="sm" onClick={() => setImages(true)}>
+              <ImageIcon /> Tampilkan gambar
+            </Button>
+          </div>
+        )}
+      </header>
+      {error ? (
+        <div className="p-4">
+          <Alert variant="destructive">
+            <AlertTitle>Email tidak bisa dibuka</AlertTitle>
+            <AlertDescription>{error}</AlertDescription>
+          </Alert>
+        </div>
+      ) : !content ? (
+        <div className="flex flex-col gap-3 p-4" aria-label="Memuat isi email">
+          <Skeleton className="h-4 w-4/5" />
+          <Skeleton className="h-4 w-3/5" />
+        </div>
+      ) : content.html ? (
+        <iframe
+          title="Isi email"
+          className="min-h-0 w-full flex-1 bg-white"
+          sandbox="allow-popups allow-popups-to-escape-sandbox"
+          srcDoc={emailDocument(content.html, images)}
+        />
+      ) : (
+        <pre className="min-h-0 flex-1 overflow-auto p-4 font-sans text-sm break-words whitespace-pre-wrap">
+          {content.text || "(email tanpa isi)"}
+        </pre>
+      )}
+      <AlertDialog open={blocking !== null} onOpenChange={(open) => !open && setBlocking(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle className="break-all">
+              {blocking === "recipient" ? "Tutup alamat" : "Blokir"} {blocking && targets[blocking]}?
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {blocking === "recipient"
+                ? "Semua email ke alamat ini akan ditolak, dari siapa pun pengirimnya."
+                : blocking === "domain"
+                  ? "Semua pengirim dari domain ini akan ditolak. Jangan pakai untuk penyedia umum seperti gmail.com."
+                  : "Email berikutnya dari alamat ini akan ditolak."}{" "}
+              Email yang ditolak tidak tersimpan. Blokir bisa dibuka lagi di Aturan blokir.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Batal</AlertDialogCancel>
+            <AlertDialogAction variant="destructive" onClick={() => blocking && props.onBlock(m, blocking)}>
+              {blocking === "recipient" ? "Tutup alamat" : "Blokir"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </article>
+  )
+}

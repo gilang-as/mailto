@@ -1,0 +1,37 @@
+# Dibuat otomatis oleh scripts/init.sh menjadi config.toml dengan kunci acak.
+# Setelah diubah: docker compose restart mailto
+data_dir = "/data" # indeks SQLite, folder ./data di luar container
+
+# Tujuan semua tunnel. Hanya bisa dijangkau dari dalam container, dan tidak pernah menampilkan inbox.
+[ingest]
+listen = "127.0.0.1:8787"
+
+# Web inbox: http://localhost:8788. Username bebas.
+[ui]
+listen = "0.0.0.0:8788"
+password = "UI_PASSWORD"
+# allowed_hosts = ["192.168.1.10"] # nama host tambahan yang boleh membuka inbox
+
+[s3]
+endpoint = "http://rustfs:9000"
+bucket = "mailto"
+access_key = "RUSTFS_ACCESS_KEY"
+secret_key = "RUSTFS_SECRET_KEY"
+
+# Satu [[sources]] per Worker (biasanya per akun Cloudflare), secret berbeda-beda.
+[[sources]]
+id = "akun-utama"
+secret = "SOURCE_SECRET"
+
+# [[sources]]
+# id = "akun-kedua"
+# secret = "..." # openssl rand -hex 32
+
+# Satu [[tunnels]] per tunnel. Service URL di Cloudflare: http://127.0.0.1:8787
+# [[tunnels]]
+# name = "utama"
+# token = "eyJ..."
+#
+# [[tunnels]]
+# name = "cadangan"
+# token = "eyJ..."
