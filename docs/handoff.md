@@ -3,7 +3,7 @@
 Untuk siapa pun yang melanjutkan pekerjaan ini. Aturan kerja ada di [AGENTS.md](../AGENTS.md). Jangan tulis domain, alamat, atau ID
 akun yang asli di sini; tempatnya di `HANDOFF.local.md`.
 
-Terakhir diperbarui: 1 Januari 2027, di atas commit `62d99c0`.
+Terakhir diperbarui: 1 Januari 2027, di atas commit `dd677dd`.
 
 ## Tahapan
 
@@ -14,7 +14,7 @@ Terakhir diperbarui: 1 Januari 2027, di atas commit `62d99c0`.
 | - | Panduan Cloudflare langkah demi langkah di Pengaturan, dengan ilustrasi bergerak | Selesai |
 | 2 | Akun seperti workspace: login dengan email utama, password sementara, tiga peran, catatan aktivitas | Selesai |
 | 3 | Tunnel dan akun Cloudflare dari UI tanpa mengedit `config.toml`, Pengaturan baru dengan Ringkasan | Selesai |
-| 3b | Rancang ulang UI: Workspace bersarang dan Peta, alur Hubungkan domain, tambah orang dengan email otomatis, menu pohon, ⌘K | Selesai di branch `desain-workspace` |
+| 3b | Rancang ulang UI: Workspace bersarang dan Peta, alur Hubungkan domain, tambah orang dengan email otomatis, menu pohon, ⌘K | Selesai |
 | 4 | Verifikasi dua langkah, inbox lewat HTTPS publik | Belum dimulai |
 | 5 | `install.sh` untuk VM tanpa Docker | Belum dimulai |
 | Pilihan | Pemasangan Cloudflare otomatis | Bisa dibuat, tidak diprioritaskan |
