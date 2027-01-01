@@ -39,9 +39,9 @@ export function StatusIcon({ tone, className }: { tone: Tone; className?: string
   )
 }
 
-export function Panel(props: { title: string; description?: ReactNode; action?: ReactNode; children: ReactNode }) {
+export function Panel(props: { title: string; description?: ReactNode; action?: ReactNode; boxed?: boolean; children: ReactNode }) {
   return (
-    <section className="flex flex-col gap-3">
+    <section className={cn("flex flex-col", props.boxed ? "gap-4 rounded-xl border p-4 sm:p-5" : "gap-3")}>
       <div className="flex items-start justify-between gap-4">
         <div>
           <h2 className="font-semibold">{props.title}</h2>
@@ -104,11 +104,11 @@ export function Technical({ text }: { text: string }) {
 
 export type MenuEntry = { label: string; danger?: boolean; run: () => void }
 
-export function Menu({ label, items }: { label: string; items: MenuEntry[] }) {
+export function Menu({ label, items, className }: { label: string; items: MenuEntry[]; className?: string }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon" aria-label={label}>
+        <Button variant="ghost" size="icon" className={className} aria-label={label}>
           <EllipsisVerticalIcon />
         </Button>
       </DropdownMenuTrigger>

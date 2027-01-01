@@ -2,6 +2,7 @@ import { useEffect, useState } from "react"
 
 import { Field, FormError, PASSWORD } from "@/components/field"
 import { Panel } from "@/components/settings-parts"
+import { TwoStep } from "@/components/two-step"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { useSubmit } from "@/hooks/use-submit"
@@ -65,7 +66,7 @@ function Addresses({ user, onChange }: { user: User; onChange: () => Promise<voi
           Belum ada alamat.{!allowed && " Minta admin untuk memberikannya."}
         </p>
       )}
-      <ul className="divide-y rounded-lg border text-sm">
+      <ul className="divide-y rounded-lg border text-sm empty:hidden">
         {addresses?.map((a) => (
           <li key={a} className="px-3 py-2 break-all">
             {a}
@@ -89,7 +90,7 @@ function Password({ user }: { user: User }) {
     setDone(true)
   })
   return (
-    <form className="flex max-w-sm flex-col gap-4" onSubmit={form.submit}>
+    <form className="flex flex-col gap-4" onSubmit={form.submit}>
       <input type="text" name="username" autoComplete="username" value={user.login} readOnly hidden />
       <Field
         label="Password sekarang"
@@ -120,15 +121,21 @@ function Password({ user }: { user: User }) {
   )
 }
 
+/** Dua kolom sama lebar; di layar sempit bertumpuk. */
 export function SettingsAccount({ user, onChange }: { user: User; onChange: () => Promise<void> }) {
   return (
-    <>
-      <Panel title="Alamat saya" description="Email ke alamat ini masuk ke inbox-mu.">
-        <Addresses user={user} onChange={onChange} />
+    <div className="grid items-start gap-4 @2xl:grid-cols-2">
+      <Panel boxed title="Verifikasi dua langkah" description="Selain password, masuk butuh kode dari HP-mu.">
+        <TwoStep user={user} onChange={onChange} />
       </Panel>
-      <Panel title="Ganti password" description="Perangkat lain yang masih masuk akan dikeluarkan.">
+      <Panel boxed title="Ganti password" description="Perangkat lain yang masih masuk akan dikeluarkan.">
         <Password user={user} />
       </Panel>
-    </>
+      <div className="@2xl:col-span-2">
+        <Panel boxed title="Alamat saya" description="Email ke alamat ini masuk ke inbox-mu.">
+          <Addresses user={user} onChange={onChange} />
+        </Panel>
+      </div>
+    </div>
   )
 }

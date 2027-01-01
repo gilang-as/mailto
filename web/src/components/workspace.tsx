@@ -1,4 +1,4 @@
-import { ChevronRightIcon, CloudIcon, InboxIcon, ListTreeIcon, NetworkIcon, PlusIcon, UnplugIcon, UserPlusIcon, WaypointsIcon } from "lucide-react"
+import { AtSignIcon, ChevronRightIcon, CloudIcon, InboxIcon, ListTreeIcon, NetworkIcon, PlusIcon, UnplugIcon, UserPlusIcon, WaypointsIcon } from "lucide-react"
 import { useEffect, useRef, useState, type ReactNode } from "react"
 
 import { FormError } from "@/components/field"
@@ -44,16 +44,10 @@ function AddressRow({ data, item }: { data: Overview; item: Overview["addresses"
       <button
         type="button"
         disabled={item.primary && !owner}
-        className="flex min-w-0 flex-1 items-center gap-3 rounded-lg px-2 py-1.5 text-left text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+        className="flex min-w-0 flex-1 items-center gap-3 rounded-lg py-1.5 pr-3 pl-9 text-left text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
         onClick={edit}
       >
-        <span className="flex shrink-0 -space-x-2">
-          {names.length === 0 ? (
-            <StatusIcon tone="todo" className="size-7" />
-          ) : (
-            names.slice(0, 3).map((n, i) => <Avatar key={i} name={n} className="size-7 text-xs ring-2 ring-background" />)
-          )}
-        </span>
+        {names.length === 0 ? <StatusIcon tone="todo" /> : <AtSignIcon className="mx-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />}
         <span className="min-w-0 flex-1">
           <span className="block truncate" title={item.address}>
             <span className="font-medium">{local}</span>
@@ -63,8 +57,15 @@ function AddressRow({ data, item }: { data: Overview; item: Overview["addresses"
             {item.primary ? `Email utama ${names[0] ?? ""}` : names.length > 0 ? `Dibaca ${names.join(", ")}` : "Belum ada yang bisa membacanya. Pilih orang"}
           </span>
         </span>
+        <span className="hidden shrink-0 -space-x-2 @lg:flex" aria-hidden>
+          {names.slice(0, 4).map((n, i) => (
+            <Avatar key={i} name={n} className="size-7 text-xs ring-2 ring-background" />
+          ))}
+          {names.length > 4 && <span className="flex size-7 items-center justify-center rounded-full bg-muted text-xs ring-2 ring-background">+{names.length - 4}</span>}
+        </span>
       </button>
-      {!item.primary && <Menu label={`Menu ${item.address}`} items={menu} />}
+      {/* Email utama tidak punya menu; tempatnya dikosongkan supaya kolomnya tetap lurus. */}
+      {item.primary ? <span className="w-8 shrink-0" /> : <Menu label={`Menu ${item.address}`} items={menu} />}
     </li>
   )
 }
@@ -79,7 +80,7 @@ function QuickAddress({ domain }: { domain: string }) {
     await reload()
   })
   return (
-    <div className="flex flex-col gap-1.5 px-2 pt-2">
+    <div className="flex flex-col gap-1.5 px-2 py-2">
       <div className="flex flex-wrap gap-2">
         <form className="flex min-w-0 flex-1 basis-64 gap-2" onSubmit={form.submit}>
           <div className="relative min-w-0 flex-1">
@@ -167,7 +168,7 @@ function DomainItem(props: { data: Overview; name: string; info?: DomainInfo; ex
   ]
   return (
     <li ref={ref} className={cn("rounded-xl border bg-background transition-shadow", focused && "ring-2 ring-primary")}>
-      <div className="flex items-center gap-1 pr-2">
+      <div className="flex items-center gap-1 pr-3">
         <button
           type="button"
           aria-expanded={expanded}
@@ -240,6 +241,7 @@ function AccountCard({ source, count, children }: { source: Source; count: numbe
           <p className="text-sm text-muted-foreground">{state.text}</p>
         </div>
         <Menu
+          className="mr-3"
           label={`Menu akun ${source.name}`}
           items={[
             { label: "Ubah", run: () => open({ kind: "account", source }) },
@@ -300,7 +302,7 @@ function AccountCard({ source, count, children }: { source: Source; count: numbe
       </div>
 
       {count > 0 && <ul className="flex flex-col gap-2">{children}</ul>}
-      <Button variant="ghost" className="w-fit" onClick={() => go("connect", `akun:${source.id}`)}>
+      <Button variant="ghost" className="w-full border-dashed border-border" onClick={() => go("connect", `akun:${source.id}`)}>
         <PlusIcon /> {count === 0 && neverSeen(source) ? "Hubungkan domain pertama di akun ini" : "Domain di akun ini"}
       </Button>
     </section>

@@ -36,7 +36,7 @@ import { ago, fileSize, fullDate } from "@/lib/format"
 /** Email dirender di iframe tanpa script. Gambar dari internet diblokir sampai diizinkan. */
 function emailDocument(html: string, images: boolean) {
   const img = images ? "data: https:" : "data:"
-  return `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${img}; style-src 'unsafe-inline'"><meta name="referrer" content="no-referrer"><base target="_blank"><style>body{margin:16px;font:14px/1.5 system-ui,sans-serif;color:#111;background:#fff;overflow-wrap:anywhere}img{max-width:100%}</style>${html}`
+  return `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${img}; style-src 'unsafe-inline'"><meta name="referrer" content="no-referrer"><base target="_blank"><style>body{margin:20px 24px;font:14px/1.5 system-ui,sans-serif;color:#111;background:#fff;overflow-wrap:anywhere}img{max-width:100%}</style>${html}`
 }
 
 const hasRemoteImages = (html: string) => /(src|background)\s*=\s*["']?\s*https?:|url\(\s*["']?\s*https?:/i.test(html)
@@ -81,7 +81,7 @@ export function MessageView(props: {
 
   return (
     <article className="flex h-full min-h-0 flex-col">
-      <div className="flex h-12 shrink-0 items-center gap-1 border-b px-2" role="toolbar" aria-label="Tindakan email">
+      <div className="flex h-12 shrink-0 items-center gap-1 border-b px-3.5" role="toolbar" aria-label="Tindakan email">
         <Button variant="ghost" size="icon" className="@4xl:hidden" onClick={props.onBack} aria-label="Kembali ke daftar">
           <ArrowLeftIcon />
         </Button>
@@ -125,7 +125,7 @@ export function MessageView(props: {
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
-      <header className="flex max-h-[60%] shrink-0 flex-col gap-3 overflow-y-auto border-b p-4 @2xl:px-6">
+      <header className="flex max-h-[60%] shrink-0 flex-col gap-3 overflow-y-auto border-b px-6 py-5">
         <h2 className="text-xl font-semibold tracking-tight text-balance wrap-anywhere">{m.subject || "(tanpa subjek)"}</h2>
         <div className="flex items-start gap-3 text-sm">
           <Avatar name={m.from_name || sender} className="size-10 text-base" />
@@ -196,14 +196,14 @@ export function MessageView(props: {
         )}
       </header>
       {error ? (
-        <div className="p-4">
+        <div className="px-6 py-5">
           <Alert variant="destructive">
             <AlertTitle>Email tidak bisa dibuka</AlertTitle>
             <AlertDescription>{error}</AlertDescription>
           </Alert>
         </div>
       ) : !content ? (
-        <div className="flex flex-col gap-3 p-4" aria-label="Memuat isi email">
+        <div className="flex flex-col gap-3 px-6 py-5" aria-label="Memuat isi email">
           <Skeleton className="h-4 w-4/5" />
           <Skeleton className="h-4 w-3/5" />
         </div>
@@ -215,7 +215,7 @@ export function MessageView(props: {
           srcDoc={emailDocument(content.html, images)}
         />
       ) : (
-        <pre className="min-h-0 flex-1 overflow-auto p-4 font-sans text-sm break-words whitespace-pre-wrap">{content.text || "(email tanpa isi)"}</pre>
+        <pre className="min-h-0 flex-1 overflow-auto px-6 py-5 font-sans text-sm break-words whitespace-pre-wrap">{content.text || "(email tanpa isi)"}</pre>
       )}
       <AlertDialog open={blocking !== null} onOpenChange={(open) => !open && setBlocking(null)}>
         <AlertDialogContent>

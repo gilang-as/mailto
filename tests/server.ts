@@ -51,6 +51,12 @@ ${extra}`
     rmSync(this.dir, { recursive: true, force: true })
   }
 
+  /** Perintah darurat yang dijalankan di server. */
+  async reset(login: string) {
+    const p = Bun.spawn([binary, join(this.dir, "config.toml"), "reset-2fa", login], { stdout: "ignore", stderr: "ignore" })
+    if ((await p.exited) !== 0) throw new Error("reset-2fa gagal")
+  }
+
   setupCode = () => readFileSync(join(this.dir, "data/setup-code.txt"), "utf8").trim()
 
   /** Bertanya seperti Worker. */

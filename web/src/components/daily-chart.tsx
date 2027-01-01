@@ -18,13 +18,15 @@ export function DailyChart({ days }: { days: Summary["days"] }) {
   const text = (d: (typeof data)[number]) => `${d.mails} email${d.spam > 0 ? `, ${d.spam} di antaranya spam` : ""}`
   return (
     <figure className="flex flex-col gap-2">
-      <figcaption className="text-sm font-medium">Email masuk, 14 hari terakhir</figcaption>
-      <div className="relative">
-        <span className="absolute -top-0.5 right-0 text-xs text-muted-foreground tabular-nums">{max > 0 && `paling banyak ${max}`}</span>
+      <figcaption className="flex items-baseline justify-between gap-3 text-sm font-medium">
+        Email masuk, 14 hari terakhir
+        {max > 0 && <span className="text-xs font-normal text-muted-foreground tabular-nums">paling banyak {max}</span>}
+      </figcaption>
+      <div className="relative pt-2">
         {max === 0 && (
           <p className="pointer-events-none absolute inset-x-0 top-14 text-center text-sm text-muted-foreground">Belum ada email dalam 14 hari ini.</p>
         )}
-        <div className="flex h-32 items-stretch border-b pt-5">
+        <div className="flex h-32 items-stretch border-b">
           {data.map((d) => (
             <Tooltip key={d.date.getTime()}>
               <TooltipTrigger asChild>

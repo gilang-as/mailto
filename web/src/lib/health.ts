@@ -1,7 +1,7 @@
 import type { DomainInfo, Source, Status, Tunnel, User } from "@/lib/api"
 import { ago } from "@/lib/format"
 
-export type Section = "overview" | "workspace" | "connect" | "people" | "rules" | "activity" | "account"
+export type Section = "overview" | "workspace" | "connect" | "people" | "rules" | "activity" | "account" | "internet"
 
 export type Tone = "ok" | "wait" | "bad" | "todo" | "off"
 export type State = { tone: Tone; text: string }

@@ -59,6 +59,15 @@ pub struct User {
     pub created_addresses: i64,
     /// Masih memakai password sementara; hanya boleh menggantinya.
     pub must_change: bool,
+    /// Verifikasi dua langkah menyala.
+    pub totp: bool,
+}
+
+#[derive(Debug, PartialEq)]
+pub struct Credentials {
+    pub id: i64,
+    pub password: String,
+    pub totp: bool,
 }
 
 impl User {
@@ -250,7 +259,7 @@ fn column(c: &Connection, sql: &str, id: i64) -> rusqlite::Result<Vec<String>> {
 
 fn load_user(c: &Connection, id: i64) -> rusqlite::Result<User> {
     let mut user = c.query_row(
-        "SELECT id, login, name, role, max_addresses, (SELECT count(*) FROM addresses WHERE created_by = users.id), temp_until IS NOT NULL
+        "SELECT id, login, name, role, max_addresses, (SELECT count(*) FROM addresses WHERE created_by = users.id), temp_until IS NOT NULL, totp IS NOT NULL
          FROM users WHERE id = ?",
         [id],
         |r| {
@@ -262,6 +271,7 @@ fn load_user(c: &Connection, id: i64) -> rusqlite::Result<User> {
                 max_addresses: r.get(4)?,
                 created_addresses: r.get(5)?,
                 must_change: r.get(6)?,
+                totp: r.get(7)?,
                 manage_domains: vec![],
                 create_domains: vec![],
             })
@@ -311,7 +321,7 @@ pub fn actor(tx: &Transaction, id: i64) -> rusqlite::Result<User> {
     load_user(tx, id)
 }
 
-fn find_member(tx: &Transaction, actor: &User, id: i64) -> rusqlite::Result<Checked<Member>> {
+pub fn find_member(tx: &Transaction, actor: &User, id: i64) -> rusqlite::Result<Checked<Member>> {
     Ok(match load_member(tx, id).optional()? {
         Some(m) if can_manage(actor, &m) => Ok(m),
         Some(_) => Err(DENIED),
@@ -584,12 +594,12 @@ impl Db {
         .await
     }
 
-    pub async fn credentials(&self, login: String) -> Result<Option<(i64, String)>> {
+    pub async fn credentials(&self, login: String) -> Result<Option<Credentials>> {
         self.call(move |c| {
             c.query_row(
-                "SELECT id, password FROM users WHERE login = ? AND disabled = 0 AND password IS NOT NULL AND coalesce(temp_until > ?, 1)",
+                "SELECT id, password, totp IS NOT NULL FROM users WHERE login = ? AND disabled = 0 AND password IS NOT NULL AND coalesce(temp_until > ?, 1)",
                 params![login, now()],
-                |r| Ok((r.get(0)?, r.get(1)?)),
+                |r| Ok(Credentials { id: r.get(0)?, password: r.get(1)?, totp: r.get(2)? }),
             )
             .optional()
         })
@@ -644,7 +654,8 @@ impl Db {
         .await
     }
 
-    pub async fn accept_link(&self, digest: String, password: String, session: String) -> Result<Checked<()>> {
+    /// `false` kalau akunnya memakai dua langkah: passwordnya sudah diganti, tetapi ia tetap harus masuk dengan kode.
+    pub async fn accept_link(&self, digest: String, password: String, session: String) -> Result<Checked<bool>> {
         self.write(move |tx| {
             let id: Option<i64> = tx
                 .query_row(
@@ -656,8 +667,11 @@ impl Db {
             let Some(id) = id else { return Ok(Err("Link sudah dipakai atau kedaluwarsa. Minta link baru ke admin.")) };
             tx.execute("UPDATE users SET password = ?, temp_until = NULL WHERE id = ?", params![password, id])?;
             tx.execute("DELETE FROM sessions WHERE user_id = ?", [id])?;
-            save_session(tx, id, &session)?;
-            Ok(Ok(()))
+            let totp: bool = tx.query_row("SELECT totp IS NOT NULL FROM users WHERE id = ?", [id], |r| r.get(0))?;
+            if !totp {
+                save_session(tx, id, &session)?;
+            }
+            Ok(Ok(!totp))
         })
         .await
     }

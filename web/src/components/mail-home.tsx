@@ -51,13 +51,13 @@ export function MailHome({ domains, onAddress }: { domains: Domain[]; onAddress:
         )}
 
         {waiting.length > 0 && (
-          <ul className="grid gap-2 @md:grid-cols-2">
+          <ul className="grid gap-3 @md:grid-cols-2">
             {waiting.map((a) => (
-              <li key={a.address}>
+              <li key={a.address} className="@md:last:odd:col-span-2">
                 <button
                   type="button"
                   onClick={() => onAddress(a.address)}
-                  className="flex w-full items-center gap-3 rounded-xl border p-3 text-left text-sm transition-colors outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
+                  className="flex w-full items-center gap-3 rounded-xl border px-4 py-3 text-left text-sm transition-colors outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
                 >
                   <AtSignIcon className="size-4 shrink-0 text-primary" aria-hidden />
                   <span className="min-w-0 flex-1 truncate" title={a.address}>
@@ -74,7 +74,7 @@ export function MailHome({ domains, onAddress }: { domains: Domain[]; onAddress:
         )}
 
         {manager && data && (
-          <div className="flex flex-wrap gap-2">
+          <div className="grid gap-3 *:h-10 @md:grid-cols-2 *:@md:only:col-span-2">
             {data.domains.length > 0 && (
               <Button variant="outline" onClick={() => open({ kind: "person" })}>
                 <UserPlusIcon /> Tambah orang
@@ -88,7 +88,7 @@ export function MailHome({ domains, onAddress }: { domains: Domain[]; onAddress:
           </div>
         )}
 
-        <ul className="hidden flex-wrap gap-x-5 gap-y-2 text-xs text-muted-foreground pointer-fine:flex" aria-label="Pintasan keyboard">
+        <ul className="hidden flex-wrap justify-between gap-x-5 gap-y-2 text-xs text-muted-foreground pointer-fine:flex" aria-label="Pintasan keyboard">
           {KEYS.map((k) => (
             <li key={k.join()} className="flex items-center gap-1.5">
               {k.slice(0, -1).map((key) => (

@@ -63,7 +63,7 @@ impl Vault {
         Self(ChaCha20Poly1305::new_from_slice(&key).expect("kunci 32 byte"))
     }
 
-    fn seal(&self, text: &str) -> Result<Vec<u8>> {
+    pub fn seal(&self, text: &str) -> Result<Vec<u8>> {
         let nonce = Nonce::generate();
         let mut out = nonce.to_vec();
         out.extend(self.0.encrypt(&nonce, text.as_bytes()).map_err(|_| anyhow!("enkripsi gagal"))?);
@@ -71,7 +71,7 @@ impl Vault {
     }
 
     /// `None` kalau kunci S3 sudah diganti atau datanya rusak.
-    fn open(&self, data: &[u8]) -> Option<String> {
+    pub fn open(&self, data: &[u8]) -> Option<String> {
         let (nonce, text) = data.split_at_checked(12)?;
         String::from_utf8(self.0.decrypt(&Nonce::try_from(nonce).ok()?, text).ok()?).ok()
     }
@@ -152,7 +152,7 @@ const BAD_NAME: &str = "Nama harus 1 sampai 50 karakter";
 const BAD_HOST: &str = "Alamat jalur tidak valid. Contoh: mail-in.domainku.com";
 const BAD_TOKEN: &str = "Token tidak dikenali. Salin perintah dari halaman tunnel di Cloudflare, lalu tempel semuanya di sini.";
 
-fn valid_host(host: &str) -> bool {
+pub fn valid_host(host: &str) -> bool {
     host.is_empty() || (valid_domain(host) && !host.rsplit('.').next().is_some_and(|t| t.bytes().all(|b| b.is_ascii_digit())))
 }
 
@@ -487,7 +487,7 @@ async fn test_tunnel(State(ui): App, Path(id): Path<i64>) -> ui::Result<Response
     if host.is_empty() {
         return Err(Error(StatusCode::BAD_REQUEST, "Isi dulu alamat jalurnya".into()));
     }
-    let problem = match probe(&host, &ui.instance).await {
+    let problem = match probe(&format!("https://{host}/health"), &ui.instance, 8787).await {
         Ok(()) => None,
         Err(text) => Some(text),
     };
@@ -496,24 +496,29 @@ async fn test_tunnel(State(ui): App, Path(id): Path<i64>) -> ui::Result<Response
 
 pub const INSTANCE_HEADER: &str = "x-mailto-instance";
 
-async fn probe(host: &str, instance: &str) -> std::result::Result<(), &'static str> {
+/// `port`: yang seharusnya ditulis di Service URL.
+pub async fn probe(url: &str, instance: &str, port: u16) -> std::result::Result<(), String> {
     let client = reqwest::Client::builder()
         .timeout(Duration::from_secs(10))
         .redirect(reqwest::redirect::Policy::none())
         .build()
-        .map_err(|_| "Tes tidak bisa dijalankan di server ini.")?;
-    let res = client.get(format!("https://{host}/health")).send().await.map_err(|e| {
-        tracing::info!(host, "tes jalur gagal: {e:#}");
-        "Alamat ini tidak bisa dihubungi. Periksa ejaannya. Kalau baru dibuat, tunggu beberapa menit."
+        .map_err(|_| "Tes tidak bisa dijalankan di server ini.".to_owned())?;
+    let res = client.get(url).send().await.map_err(|e| {
+        tracing::info!(url, "tes jalur gagal: {e:#}");
+        "Alamat ini tidak bisa dihubungi. Periksa ejaannya. Kalau baru dibuat, tunggu beberapa menit.".to_owned()
     })?;
     match res.headers().get(INSTANCE_HEADER) {
         Some(v) if v.as_bytes() == instance.as_bytes() => Ok(()),
-        Some(_) => Err("Alamat ini menuju Mailto lain, bukan yang ini."),
-        None if res.status().as_u16() == 530 => Err("Alamatnya ada, tetapi jalurnya tidak tersambung."),
+        Some(_) => Err("Alamat ini menuju Mailto lain, bukan yang ini.".into()),
+        None if res.status().as_u16() == 530 => Err("Alamatnya ada, tetapi jalurnya tidak tersambung.".into()),
         None if res.status().is_redirection() || res.status() == StatusCode::FORBIDDEN => {
-            Err("Alamat ini dijaga Cloudflare Access, jadi tidak bisa dites dari sini. Pastikan TARGETS berisi token Access-nya.")
+            Err(if port == 8787 {
+                "Alamat ini dijaga Cloudflare Access, jadi tidak bisa dites dari sini. Pastikan TARGETS berisi token Access-nya.".into()
+            } else {
+                "Alamat ini dijaga Cloudflare, jadi tidak bisa dites dari sini. Coba buka sendiri di browser.".into()
+            })
         }
-        None => Err("Alamat ini tidak sampai ke Mailto. Di Cloudflare, Service URL harus http://127.0.0.1:8787."),
+        None => Err(format!("Alamat ini tidak sampai ke Mailto. Di Cloudflare, Service URL harus http://127.0.0.1:{port}.")),
     }
 }
 

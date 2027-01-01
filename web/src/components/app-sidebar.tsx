@@ -355,7 +355,7 @@ export function AppSidebar(props: Props) {
   return (
     <Sidebar variant="inset" collapsible="icon">
       {/* Di HP Sidebar tidak meneruskan className, jadi warnanya dipasang di sini. */}
-      <div className="contents [&_[data-sidebar=menu-button]>svg]:text-primary">
+      <div className="contents [&_[data-sidebar=menu-badge]]:right-2 [&_[data-sidebar=menu-badge]]:justify-end [&_[data-sidebar=menu-badge]]:px-0 [&_[data-sidebar=menu-button]>svg]:text-primary">
         <SidebarHeader className="gap-3">
           <div className="flex items-center gap-2.5">
             <svg role="img" aria-label="Mailto" className="size-8 shrink-0">

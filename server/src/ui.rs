@@ -1,13 +1,13 @@
 //! API dan web inbox, di port terpisah dari penerima email.
 
-use std::{path::PathBuf, sync::Arc};
+use std::{path::PathBuf, sync::{Arc, RwLock}};
 
 use axum::{
     Extension, Json, Router,
     extract::{Path, Query, Request, State},
-    http::{HeaderValue, Method, StatusCode, Uri, header},
+    http::{HeaderMap, HeaderValue, Method, StatusCode, Uri, header},
     middleware::{self, Next},
-    response::{IntoResponse, Response},
+    response::{IntoResponse, Redirect, Response},
     routing::{get, post},
 };
 use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
@@ -15,7 +15,7 @@ use rust_embed::RustEmbed;
 use serde::Deserialize;
 use serde_json::json;
 
-use crate::{account, auth::Limiter, config, connections::{self, Vault}, db::{self, Db, Filter, Row}, mail, store::Store, tunnel::Tunnels, users::{Role, User}};
+use crate::{account, auth::Limiter, config, connections::{self, INSTANCE_HEADER, Vault}, db::{self, Db, Filter, Row}, mail, store::Store, totp::{self, Inbox}, tunnel::Tunnels, users::{Role, User}};
 
 #[derive(RustEmbed)]
 #[folder = "../web/dist"]
@@ -31,7 +31,20 @@ pub struct Ui {
     pub limiter: Limiter,
     /// File berisi kode untuk wizard, dihapus setelah admin pertama dibuat.
     pub setup_code: PathBuf,
+    pub inbox: RwLock<Inbox>,
 }
+
+/// Dari mana permintaan ini datang. Ditentukan sekali di `guard`.
+#[derive(Clone, Copy)]
+pub struct Origin {
+    /// Lewat internet, bukan dari jaringan sendiri.
+    pub public: bool,
+    pub https: bool,
+}
+
+/// Hash token sesi yang sedang dipakai.
+#[derive(Clone)]
+pub struct SessionId(pub String);
 
 pub struct Error(pub StatusCode, pub String);
 impl IntoResponse for Error {
@@ -50,8 +63,8 @@ pub type Result<T> = std::result::Result<T, Error>;
 pub type App = State<Arc<Ui>>;
 
 pub fn router(state: Arc<Ui>) -> Router {
-    let admin = account::admin().layer(middleware::from_fn(require_admin));
-    let owner = account::owner().merge(connections::routes()).layer(middleware::from_fn(require_super));
+    let admin = account::admin().merge(totp::admin()).layer(middleware::from_fn(require_admin));
+    let owner = account::owner().merge(connections::routes()).merge(totp::owner()).layer(middleware::from_fn(require_super));
     let private = Router::new()
         .route("/api/domains", get(domains))
         .route("/api/status", get(status))
@@ -65,11 +78,13 @@ pub fn router(state: Arc<Ui>) -> Router {
         .route("/api/messages/{seq}/raw", get(raw))
         .route("/api/messages/{seq}/attachments/{index}", get(attachment))
         .merge(account::member())
+        .merge(totp::member())
         .merge(admin)
         .merge(owner)
         .layer(middleware::from_fn_with_state(state.clone(), require_user));
     Router::new()
         .merge(private)
+        .route("/api/health", get(health))
         .merge(account::public())
         .fallback(asset)
         .layer(middleware::from_fn_with_state(state.clone(), guard))
@@ -84,14 +99,24 @@ fn host_allowed(host: &str, allowed: &[String]) -> bool {
     matches!(name, "localhost" | "127.0.0.1" | "::1") || allowed.iter().any(|a| a.eq_ignore_ascii_case(name))
 }
 
-async fn require_user(State(ui): App, mut req: Request, next: Next) -> Result<Response> {
-    let user = account::current_user(&ui, req.headers())
+/// Supaya tes alamat inbox tahu ia sampai ke server yang benar.
+async fn health(State(ui): App) -> Response {
+    ([(INSTANCE_HEADER, ui.instance.clone())], Json(json!({ "ok": true }))).into_response()
+}
+
+async fn require_user(State(ui): App, Extension(origin): Extension<Origin>, mut req: Request, next: Next) -> Result<Response> {
+    let (user, session) = account::current_user(&ui, req.headers(), origin)
         .await?
         .ok_or_else(|| Error(StatusCode::UNAUTHORIZED, "Silakan masuk dulu".into()))?;
-    if user.must_change && req.uri().path() != "/api/password" {
+    let path = req.uri().path();
+    if user.must_change && path != "/api/password" {
         return Err(Error(StatusCode::FORBIDDEN, "Ganti password sementaramu dulu".into()));
     }
+    if origin.public && path != "/api/password" && !totp::ENROLL.contains(&path) && ui.inbox.read().unwrap().must_enroll(&user) {
+        return Err(Error(StatusCode::FORBIDDEN, "Nyalakan dulu verifikasi dua langkah".into()));
+    }
     req.extensions_mut().insert(user);
+    req.extensions_mut().insert(session);
     Ok(next.run(req).await)
 }
 
@@ -109,13 +134,31 @@ async fn require_super(Extension(user): Extension<User>, req: Request, next: Nex
     Ok(next.run(req).await)
 }
 
+fn text<'a>(headers: &'a HeaderMap, name: &str) -> &'a str {
+    headers.get(name).and_then(|h| h.to_str().ok()).unwrap_or_default()
+}
+
 /// Berlaku untuk semua halaman, termasuk sebelum login.
-async fn guard(State(ui): App, req: Request, next: Next) -> Response {
+async fn guard(State(ui): App, mut req: Request, next: Next) -> Response {
     // Cek Host mencegah DNS rebinding dari situs lain.
-    let host = req.headers().get(header::HOST).and_then(|h| h.to_str().ok()).unwrap_or_default();
-    if !host_allowed(host, &ui.config.allowed_hosts) {
-        return (StatusCode::FORBIDDEN, "Host tidak diizinkan. Tambahkan ke ui.allowed_hosts.").into_response();
+    let host = text(req.headers(), "host");
+    let inbox = ui.inbox.read().unwrap().host.clone();
+    let official = !inbox.is_empty() && host.eq_ignore_ascii_case(&inbox);
+    if !official && !host_allowed(host, &ui.config.allowed_hosts) {
+        return (StatusCode::FORBIDDEN, "Alamat ini belum didaftarkan di Mailto. Buka inbox dari jaringan sendiri, lalu isi di Buka dari internet.").into_response();
     }
+    // Cloudflare selalu menambahkan header ini. Kalau orang lain memalsukannya, ia hanya memperketat untuk dirinya sendiri.
+    let public = official || req.headers().contains_key("cf-connecting-ip");
+    let proto = text(req.headers(), "x-forwarded-proto");
+    if official && proto == "http" {
+        if req.method() != Method::GET {
+            return (StatusCode::FORBIDDEN, "Pakai https").into_response();
+        }
+        let path = req.uri().path_and_query().map_or("/", |p| p.as_str());
+        return Redirect::permanent(&format!("https://{inbox}{path}")).into_response();
+    }
+    let origin = Origin { public, https: official || proto == "https" };
+    req.extensions_mut().insert(origin);
     // Subdomain lain dianggap satu situs oleh cookie SameSite, jadi asal permintaan diperiksa juga.
     let foreign = req.headers().get("sec-fetch-site").is_some_and(|v| v != "same-origin" && v != "none");
     if foreign && req.method() != Method::GET {
@@ -131,6 +174,10 @@ async fn guard(State(ui): App, req: Request, next: Next) -> Response {
         header::CONTENT_SECURITY_POLICY,
         HeaderValue::from_static("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; object-src 'none'; form-action 'none'; base-uri 'self'; frame-ancestors 'none'"),
     );
+    if official {
+        h.insert(header::STRICT_TRANSPORT_SECURITY, HeaderValue::from_static("max-age=31536000"));
+        h.insert("x-robots-tag", HeaderValue::from_static("noindex"));
+    }
     if api {
         h.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     }
@@ -143,15 +190,16 @@ async fn domains(State(ui): App, Extension(user): Extension<User>) -> Result<Res
 
 async fn status(State(ui): App, Extension(user): Extension<User>) -> Result<Response> {
     let spam_unread = ui.db.spam_unread(user.id).await?;
+    let inbox = ui.inbox.read().unwrap().clone();
     if user.role != Role::Super {
-        return Ok(Json(json!({ "spam_unread": spam_unread })).into_response());
+        return Ok(Json(json!({ "spam_unread": spam_unread, "inbox": inbox })).into_response());
     }
     let (storage, tunnels, sources) = tokio::join!(ui.store.healthy(), ui.db.tunnels(&ui.vault), ui.db.sources());
     let tunnels: Vec<_> = tunnels?
         .into_iter()
         .map(|t| json!({ "id": t.id, "name": t.name, "hostname": t.hostname, "readable": t.token.is_some(), "status": ui.tunnels.status(t.id) }))
         .collect();
-    Ok(Json(json!({ "spam_unread": spam_unread, "storage": storage, "tunnels": tunnels, "sources": sources? })).into_response())
+    Ok(Json(json!({ "spam_unread": spam_unread, "storage": storage, "tunnels": tunnels, "sources": sources?, "inbox": inbox })).into_response())
 }
 
 #[derive(Deserialize)]

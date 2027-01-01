@@ -401,10 +401,13 @@ export function AccessForm({ member, onDone }: { member: Member; onDone: (grante
 /** Semua yang perlu dikirim, dalam satu pesan siap salin. */
 export function GrantedAccess({ granted, onAgain }: { granted: Granted; onAgain: () => void }) {
   const { name, login, access } = granted
-  const link = "token" in access ? `${location.origin}/#undangan=${access.token}` : null
+  const { status } = useWorkspace()
+  // Kalau inbox sudah terbuka dari internet, linknya bisa dipakai dari mana saja.
+  const origin = status?.inbox.host ? `https://${status.inbox.host}` : location.origin
+  const link = "token" in access ? `${origin}/#undangan=${access.token}` : null
   const message = link
     ? `Halo ${name}, email barumu ${login} sudah siap. Buka link ini untuk membuat password (berlaku 7 hari): ${link}`
-    : `Halo ${name}, email barumu ${login} sudah siap. Masuk di ${location.origin} dengan password sementara ${"password" in access ? access.password : ""} (berlaku 7 hari), lalu buat password sendiri.`
+    : `Halo ${name}, email barumu ${login} sudah siap. Masuk di ${origin} dengan password sementara ${"password" in access ? access.password : ""} (berlaku 7 hari), lalu buat password sendiri.`
   return (
     <div className="flex min-w-0 flex-col gap-4">
       {link ? (

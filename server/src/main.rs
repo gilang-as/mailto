@@ -7,6 +7,7 @@ mod ingest;
 mod mail;
 mod spam;
 mod store;
+mod totp;
 mod tunnel;
 mod ui;
 mod users;
@@ -33,6 +34,14 @@ async fn main() -> Result<()> {
     let config = config::Config::load(&path)?;
     std::fs::create_dir_all(&config.data_dir).context("tidak bisa membuat data_dir")?;
     let db = db::Db::open(&config.data_dir.join("mail.db"))?;
+    // Jalan terakhir kalau satu-satunya super admin kehilangan HP dan kode pemulihannya.
+    if let Some(command) = std::env::args().nth(2) {
+        anyhow::ensure!(command == "reset-2fa", "perintah tidak dikenal: {command}");
+        let login = std::env::args().nth(3).context("tulis emailnya: mailto-server <config> reset-2fa <email>")?;
+        db.reset_totp_by_login(login.to_lowercase()).await?.map_err(anyhow::Error::msg)?;
+        println!("Verifikasi dua langkah untuk {login} sudah dimatikan.");
+        return Ok(());
+    }
     let store = store::Store::new(&config.s3);
     let setup_code = config.data_dir.join("setup-code.txt");
     if !db.setup_done().await? {
@@ -76,10 +85,11 @@ async fn main() -> Result<()> {
     }
 
     let instance = auth::token()?;
+    let inbox = std::sync::RwLock::new(db.inbox().await?);
     let ingest_app = ingest::router(Arc::new(ingest::Ingest::new(db.clone(), store.clone(), instance.clone())));
     tracing::info!("inbox: http://{}", config.ui.listen);
     tracing::info!("ingest untuk tunnel: http://{}", config.ingest.listen);
-    let ui_app = ui::router(Arc::new(ui::Ui { db, store, config: config.ui, tunnels: tunnels.clone(), vault, instance, limiter: Default::default(), setup_code }));
+    let ui_app = ui::router(Arc::new(ui::Ui { db, store, config: config.ui, tunnels: tunnels.clone(), vault, instance, limiter: Default::default(), setup_code, inbox }));
 
     tokio::spawn(async move {
         let mut term = signal(SignalKind::terminate()).expect("handler SIGTERM");

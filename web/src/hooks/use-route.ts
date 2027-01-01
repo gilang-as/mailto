@@ -11,6 +11,7 @@ const PATHS: Record<Section, string> = {
   rules: "blokir",
   account: "akun",
   activity: "aktivitas",
+  internet: "internet",
 }
 
 export type Route = { section: Section; arg: string | null } | null

@@ -65,9 +65,9 @@ export function SettingsRules({ owner }: { owner: boolean }) {
       {rules?.length === 0 && (
         <p className="text-sm text-muted-foreground">Belum ada yang diblokir. Kamu juga bisa memblokir langsung dari email yang sedang dibuka.</p>
       )}
-      <ul className={rules?.length ? "divide-y rounded-lg border" : undefined}>
+      <ul className={rules?.length ? "divide-y rounded-xl border" : undefined}>
         {rules?.map((r) => (
-          <li key={`${r.global} ${r.value}`} className="flex items-center gap-2 px-3 py-2 text-sm">
+          <li key={`${r.global} ${r.value}`} className="flex items-center gap-2 py-2 pr-2 pl-4 text-sm">
             <span className="min-w-0 flex-1 truncate" title={describe(r.value)}>
               {describe(r.value)}
             </span>

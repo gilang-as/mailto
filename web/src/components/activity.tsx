@@ -26,6 +26,12 @@ const ACTIONS: Record<string, string> = {
   "source.edit": "Mengubah akun Cloudflare",
   "source.renew": "Membuat secret baru untuk",
   "source.delete": "Menghapus akun Cloudflare",
+  "totp.on": "Menyalakan verifikasi dua langkah",
+  "totp.off": "Mematikan verifikasi dua langkah",
+  "totp.codes": "Membuat kode cadangan baru",
+  "totp.reset": "Mematikan verifikasi dua langkah milik",
+  "inbox.open": "Membuka inbox dari internet di",
+  "inbox.close": "Menutup inbox dari internet",
   "rule.add": "Memblokir untuk semua",
   "rule.delete": "Membuka blokir",
 }
@@ -54,9 +60,9 @@ export function ActivityLog() {
     <section className="flex flex-col gap-3">
       <FormError>{error ?? older.error}</FormError>
       {items && (
-        <ul className="divide-y rounded-lg border text-sm">
+        <ul className="divide-y rounded-xl border text-sm">
           {items.map((a) => (
-            <li key={a.id} className="flex flex-col gap-0.5 px-3 py-2">
+            <li key={a.id} className="flex flex-col gap-0.5 px-4 py-3">
               <p className="wrap-anywhere">
                 {ACTIONS[a.action] ?? a.action} <strong className="font-medium">{a.target.replace(/^from:/, "")}</strong>
               </p>
@@ -66,7 +72,7 @@ export function ActivityLog() {
               </p>
             </li>
           ))}
-          {items.length === 0 && <li className="px-3 py-2 text-muted-foreground">Belum ada aktivitas.</li>}
+          {items.length === 0 && <li className="px-4 py-3 text-muted-foreground">Belum ada aktivitas.</li>}
         </ul>
       )}
       {more && (

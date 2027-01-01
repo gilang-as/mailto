@@ -114,7 +114,7 @@ export function SettingsOverview() {
   ]
   return (
     <>
-      <section className="flex flex-col gap-6 rounded-xl border p-4 sm:p-6" aria-label="Keadaan sekarang">
+      <section className="flex flex-col gap-6 rounded-xl border p-4 sm:p-5" aria-label="Keadaan sekarang">
         <div className="flex items-start gap-3" role="status">
           <StatusIcon tone={head.tone} className="mt-0.5 size-8" />
           <div>
@@ -127,13 +127,13 @@ export function SettingsOverview() {
 
       {!ready && (
         <Panel title="Persiapan" description={`${setup.filter((s) => s.done).length} dari ${setup.length} selesai`}>
-          <ol className="divide-y rounded-lg border">
+          <ol className="divide-y rounded-xl border">
             {setup.map((s, i) => (
-              <li key={s.title} className="flex flex-wrap items-center gap-3 p-3 text-sm">
+              <li key={s.title} className="flex flex-wrap items-center gap-3 p-4 text-sm sm:px-5">
                 {s.done ? (
-                  <StatusIcon tone="ok" className="size-6" />
+                  <StatusIcon tone="ok" className="size-8" />
                 ) : (
-                  <span className="flex size-6 shrink-0 items-center justify-center rounded-full border text-xs font-medium">{i + 1}</span>
+                  <span className="flex size-8 shrink-0 items-center justify-center rounded-full border text-xs font-medium">{i + 1}</span>
                 )}
                 <div className="min-w-40 flex-1">
                   <h3 className="font-medium">
@@ -155,10 +155,10 @@ export function SettingsOverview() {
 
       {issues.length > 0 && (
         <Panel title="Perlu perhatianmu">
-          <ul className="divide-y rounded-lg border">
+          <ul className="divide-y rounded-xl border">
             {issues.map((i) => (
-              <li key={i.id} className="flex flex-wrap items-center gap-3 p-3 text-sm">
-                <StatusIcon tone={i.level === "error" ? "bad" : "todo"} className="size-6" />
+              <li key={i.id} className="flex flex-wrap items-center gap-3 p-4 text-sm sm:px-5">
+                <StatusIcon tone={i.level === "error" ? "bad" : "todo"} className="size-8" />
                 <div className="min-w-40 flex-1">
                   <h3 className="font-medium wrap-anywhere">{i.title}</h3>
                   <p className="wrap-anywhere text-muted-foreground">{i.text}</p>
@@ -174,7 +174,7 @@ export function SettingsOverview() {
       )}
 
       <div className="grid gap-4 @2xl:grid-cols-[1fr_15rem]">
-        <div className="rounded-xl border p-4">
+        <div className="rounded-xl border p-4 sm:p-5">
           <DailyChart days={data.days} />
           <p className="mt-3 text-sm text-muted-foreground">
             Tersimpan {data.mails.toLocaleString("id")} email, {fileSize(data.bytes)}.
@@ -186,9 +186,9 @@ export function SettingsOverview() {
               key={t.label}
               type="button"
               onClick={() => onOpen(t.section)}
-              className="flex flex-col rounded-xl border p-4 text-left outline-none hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50"
+              className="flex flex-col justify-between gap-2 rounded-xl border p-4 text-left sm:p-5 outline-none hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50"
             >
-              <span className="flex items-center justify-between text-sm">
+              <span className="flex items-center justify-between text-sm font-medium">
                 {t.label} <ArrowRightIcon className="size-4 text-muted-foreground" aria-hidden />
               </span>
               <span className="text-3xl font-semibold">{t.value}</span>

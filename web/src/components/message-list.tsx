@@ -65,12 +65,12 @@ export function MessageList(props: {
                 id={`email-${m.seq}`}
                 aria-current={props.selected === m.seq}
                 className={cn(
-                  "relative flex w-full flex-col py-1.5 pr-3 pl-6 text-left text-sm outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
+                  "relative flex w-full flex-col px-6 py-2 text-left text-sm outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
                   props.selected === m.seq && "bg-accent hover:bg-accent"
                 )}
               >
                 {!m.is_read && (
-                  <span className="absolute top-3 left-2 size-2 rounded-full bg-highlight">
+                  <span className="absolute top-3.5 left-2 size-2 rounded-full bg-highlight">
                     <span className="sr-only">Belum dibaca</span>
                   </span>
                 )}
@@ -92,7 +92,7 @@ export function MessageList(props: {
                 </span>
               </button>
               {/* Tindakan cepat, hanya untuk mouse. Di HP ada di dalam emailnya. */}
-              <span className="absolute top-1/2 right-2 hidden -translate-y-1/2 gap-1 rounded-lg border bg-background p-0.5 shadow-sm pointer-fine:group-focus-within/row:flex pointer-fine:group-hover/row:flex">
+              <span className="absolute top-1/2 right-4 hidden -translate-y-1/2 gap-1 rounded-lg border bg-background p-0.5 shadow-sm pointer-fine:group-focus-within/row:flex pointer-fine:group-hover/row:flex">
                 <Button
                   variant="ghost"
                   size="icon-sm"
@@ -117,7 +117,7 @@ export function MessageList(props: {
         ))}
       </ul>
       {props.hasMore && (
-        <div className="p-2">
+        <div className="px-6 py-3">
           <Button variant="outline" className="w-full" onClick={props.onMore} disabled={props.loadingMore}>
             {props.loadingMore ? "Memuat..." : "Muat email lama"}
           </Button>

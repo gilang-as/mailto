@@ -15,12 +15,15 @@ use subtle::ConstantTimeEq;
 
 use crate::{
     auth,
-    ui::{App, Error, Result, Ui},
+    totp,
+    ui::{App, Error, Origin, Result, SessionId, Ui},
     users::{Access, Checked, SESSION_SECS, User, UserInput, valid_email},
 };
 
 const COOKIE: &str = "mailto_session";
-const MAX_FAILS: u32 = 10;
+/// Awalan ini dijaga browser: hanya lewat HTTPS, dan tidak bisa ditimpa subdomain lain.
+const SECURE_COOKIE: &str = "__Host-mailto_session";
+pub const MAX_FAILS: u32 = 10;
 /// Batas dari semua alamat IP, kalau penebak berganti-ganti IP.
 const MAX_FAILS_TOTAL: u32 = 200;
 
@@ -59,34 +62,36 @@ pub fn owner() -> Router<Arc<Ui>> {
         .route("/api/admin/activity", get(activity))
 }
 
-fn bad(message: &str) -> Error {
+pub fn bad(message: &str) -> Error {
     Error(StatusCode::BAD_REQUEST, message.into())
 }
 
-fn done(r: Checked<()>) -> Result<StatusCode> {
+pub fn done(r: Checked<()>) -> Result<StatusCode> {
     r.map(|()| StatusCode::NO_CONTENT).map_err(bad)
 }
 
-fn cookie_token(headers: &HeaderMap) -> Option<&str> {
+fn cookie_name(origin: Origin) -> &'static str {
+    if origin.https { SECURE_COOKIE } else { COOKIE }
+}
+
+fn cookie_token(headers: &HeaderMap, origin: Origin) -> Option<&str> {
     headers
         .get_all(header::COOKIE)
         .iter()
         .filter_map(|h| h.to_str().ok())
         .flat_map(|h| h.split(';'))
-        .find_map(|c| c.trim().strip_prefix(COOKIE)?.strip_prefix('='))
+        .find_map(|c| c.trim().strip_prefix(cookie_name(origin))?.strip_prefix('='))
 }
 
-pub async fn current_user(ui: &Ui, headers: &HeaderMap) -> anyhow::Result<Option<User>> {
-    match cookie_token(headers) {
-        Some(t) => ui.db.session_user(auth::digest(t)).await,
-        None => Ok(None),
-    }
+pub async fn current_user(ui: &Ui, headers: &HeaderMap, origin: Origin) -> anyhow::Result<Option<(User, SessionId)>> {
+    let Some(token) = cookie_token(headers, origin) else { return Ok(None) };
+    let id = auth::digest(token);
+    Ok(ui.db.session_user(id.clone()).await?.map(|u| (u, SessionId(id))))
 }
 
-fn cookie(headers: &HeaderMap, token: &str, age: i64) -> Response {
-    // Lewat tunnel selalu HTTPS; http://localhost tetap bisa dipakai.
-    let secure = headers.get("x-forwarded-proto").is_some_and(|v| v == "https");
-    let value = format!("{COOKIE}={token}; Path=/; HttpOnly; SameSite=Strict; Max-Age={age}{}", if secure { "; Secure" } else { "" });
+fn cookie(origin: Origin, token: &str, age: i64) -> Response {
+    let secure = if origin.https { "; Secure" } else { "" };
+    let value = format!("{}={token}; Path=/; HttpOnly; SameSite=Strict; Max-Age={age}{secure}", cookie_name(origin));
     let mut res = StatusCode::NO_CONTENT.into_response();
     res.headers_mut().insert(header::SET_COOKIE, HeaderValue::from_str(&value).expect("token berupa hex"));
     res
@@ -101,10 +106,11 @@ fn client(headers: &HeaderMap) -> &str {
     headers.get("cf-connecting-ip").and_then(|h| h.to_str().ok()).unwrap_or("lokal")
 }
 
-async fn session(State(ui): App, headers: HeaderMap) -> Result<Response> {
-    let user = current_user(&ui, &headers).await?;
+async fn session(State(ui): App, Extension(origin): Extension<Origin>, headers: HeaderMap) -> Result<Response> {
+    let user = current_user(&ui, &headers, origin).await?.map(|(u, _)| u);
+    let must_totp = origin.public && user.as_ref().is_some_and(|u| ui.inbox.read().unwrap().must_enroll(u));
     let setup = user.is_none() && !ui.db.setup_done().await?;
-    Ok(Json(json!({ "setup": setup, "user": user })).into_response())
+    Ok(Json(json!({ "setup": setup, "user": user, "must_totp": must_totp })).into_response())
 }
 
 #[derive(Deserialize)]
@@ -115,16 +121,15 @@ struct SetupBody {
     password: String,
 }
 
-async fn setup(State(ui): App, headers: HeaderMap, Json(b): Json<SetupBody>) -> Result<Response> {
+async fn setup(State(ui): App, Extension(origin): Extension<Origin>, Json(b): Json<SetupBody>) -> Result<Response> {
     if ui.db.setup_done().await? {
         return Err(Error(StatusCode::FORBIDDEN, "Setup sudah selesai".into()));
     }
-    if ui.limiter.blocked("setup", 30) {
+    if !ui.limiter.take("setup", 30) {
         return Err(too_many());
     }
     let code = tokio::fs::read_to_string(&ui.setup_code).await?;
     if !bool::from(code.trim().as_bytes().ct_eq(b.code.trim().to_lowercase().as_bytes())) {
-        ui.limiter.fail("setup");
         return Err(bad("Kode setup salah"));
     }
     let (email, name) = (b.email.trim().to_lowercase(), b.name.trim().to_owned());
@@ -139,10 +144,10 @@ async fn setup(State(ui): App, headers: HeaderMap, Json(b): Json<SetupBody>) -> 
     let hash = auth::hash(b.password).await?;
     ui.db.create_first_admin(email, name, hash, auth::digest(&token)).await?.map_err(bad)?;
     let _ = tokio::fs::remove_file(&ui.setup_code).await;
-    Ok(cookie(&headers, &token, SESSION_SECS))
+    Ok(cookie(origin, &token, SESSION_SECS))
 }
 
-fn too_many() -> Error {
+pub fn too_many() -> Error {
     Error(StatusCode::TOO_MANY_REQUESTS, "Terlalu banyak percobaan. Coba lagi 15 menit lagi.".into())
 }
 
@@ -150,31 +155,41 @@ fn too_many() -> Error {
 struct LoginBody {
     login: String,
     password: String,
+    /// Dari aplikasi autentikator, atau kode pemulihan.
+    #[serde(default)]
+    code: Option<String>,
 }
 
-async fn login(State(ui): App, headers: HeaderMap, Json(b): Json<LoginBody>) -> Result<Response> {
+async fn login(State(ui): App, Extension(origin): Extension<Origin>, headers: HeaderMap, Json(b): Json<LoginBody>) -> Result<Response> {
     let name: String = b.login.trim().to_lowercase().chars().take(254).collect();
     let (one, all) = (format!("{name} {}", client(&headers)), format!("{name} *"));
-    if ui.limiter.blocked(&one, MAX_FAILS) || ui.limiter.blocked(&all, MAX_FAILS_TOTAL) {
+    if !ui.limiter.take(&one, MAX_FAILS) || !ui.limiter.take(&all, MAX_FAILS_TOTAL) {
         return Err(too_many());
     }
-    let (id, stored) = ui.db.credentials(name).await?.unzip();
-    if !auth::verify(b.password, stored).await? {
-        ui.limiter.fail(&one);
-        ui.limiter.fail(&all);
+    let (found, stored) = ui.db.credentials(name).await?.map(|c| ((c.id, c.totp), c.password)).unzip();
+    let correct = auth::verify(b.password, stored).await?;
+    let Some((id, totp)) = found.filter(|_| correct) else {
         return Err(Error(StatusCode::UNAUTHORIZED, "Email atau password salah".into()));
+    };
+    ui.limiter.refund(&one);
+    ui.limiter.refund(&all);
+    if totp {
+        match b.code {
+            Some(code) => totp::check_code(&ui, id, code).await?,
+            None => return Ok(Json(json!({ "code_needed": true })).into_response()),
+        }
     }
     ui.limiter.clear(&one);
     let token = auth::token()?;
-    ui.db.add_session(id.unwrap_or_default(), auth::digest(&token)).await?.map_err(bad)?;
-    Ok(cookie(&headers, &token, SESSION_SECS))
+    ui.db.add_session(id, auth::digest(&token)).await?.map_err(bad)?;
+    Ok(cookie(origin, &token, SESSION_SECS))
 }
 
-async fn logout(State(ui): App, headers: HeaderMap) -> Result<Response> {
-    if let Some(t) = cookie_token(&headers) {
+async fn logout(State(ui): App, Extension(origin): Extension<Origin>, headers: HeaderMap) -> Result<Response> {
+    if let Some(t) = cookie_token(&headers, origin) {
         ui.db.remove_session(auth::digest(t)).await?;
     }
-    Ok(cookie(&headers, "", 0))
+    Ok(cookie(origin, "", 0))
 }
 
 #[derive(Deserialize)]
@@ -195,15 +210,17 @@ struct AcceptBody {
     password: String,
 }
 
-async fn accept_link(State(ui): App, headers: HeaderMap, Json(b): Json<AcceptBody>) -> Result<Response> {
+async fn accept_link(State(ui): App, Extension(origin): Extension<Origin>, Json(b): Json<AcceptBody>) -> Result<Response> {
     check_password(&b.password)?;
     let link = auth::digest(&b.token);
     // Dicek dulu supaya link palsu tidak bisa dipakai membebani server dengan hashing.
     ui.db.link_user(link.clone()).await?.ok_or_else(|| bad(DEAD_LINK))?;
     let token = auth::token()?;
     let hash = auth::hash(b.password).await?;
-    ui.db.accept_link(link, hash, auth::digest(&token)).await?.map_err(bad)?;
-    Ok(cookie(&headers, &token, SESSION_SECS))
+    if !ui.db.accept_link(link, hash, auth::digest(&token)).await?.map_err(bad)? {
+        return Ok(StatusCode::NO_CONTENT.into_response());
+    }
+    Ok(cookie(origin, &token, SESSION_SECS))
 }
 
 #[derive(Deserialize)]
@@ -212,25 +229,25 @@ struct PasswordBody {
     password: String,
 }
 
-async fn change_password(State(ui): App, Extension(user): Extension<User>, headers: HeaderMap, Json(b): Json<PasswordBody>) -> Result<Response> {
+async fn change_password(State(ui): App, Extension(user): Extension<User>, Extension(origin): Extension<Origin>, Json(b): Json<PasswordBody>) -> Result<Response> {
     check_password(&b.password)?;
     let key = format!("password {}", user.id);
-    if ui.limiter.blocked(&key, MAX_FAILS) {
+    if !ui.limiter.take(&key, MAX_FAILS) {
         return Err(too_many());
     }
     let same = b.current == b.password;
-    let stored = ui.db.credentials(user.login).await?.map(|(_, h)| h);
+    let stored = ui.db.credentials(user.login).await?.map(|c| c.password);
     if !auth::verify(b.current, stored).await? {
-        ui.limiter.fail(&key);
         return Err(bad("Password sekarang salah"));
     }
+    ui.limiter.clear(&key);
     if same {
         return Err(bad("Password baru harus berbeda"));
     }
     let token = auth::token()?;
     let hash = auth::hash(b.password).await?;
     ui.db.change_password(user.id, hash, auth::digest(&token)).await?.map_err(bad)?;
-    Ok(cookie(&headers, &token, SESSION_SECS))
+    Ok(cookie(origin, &token, SESSION_SECS))
 }
 
 async fn my_addresses(State(ui): App, Extension(user): Extension<User>) -> Result<Response> {

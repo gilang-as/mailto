@@ -58,9 +58,16 @@ export type User = {
   created_addresses: number
   /** Masuk dengan password sementara dan harus menggantinya dulu. */
   must_change: boolean
+  /** Verifikasi dua langkah menyala. */
+  totp: boolean
 }
 
-export type Session = { setup: boolean; user: User | null }
+/** `must_totp`: dibuka dari internet dan harus menyalakan dua langkah dulu. */
+export type Session = { setup: boolean; user: User | null; must_totp: boolean }
+/** `qr`: gambar kotak-kotak hitam sebagai path SVG. */
+export type TotpStart = { secret: string; uri: string; qr: { size: number; path: string } }
+/** Alamat inbox di internet. Kosong berarti hanya dari jaringan sendiri. */
+export type Inbox = { host: string; require_all: boolean }
 export type Member = User & { disabled: boolean; pending: boolean; addresses: string[] }
 export type Overview = {
   users: Member[]
@@ -105,6 +112,7 @@ export type Source = {
 
 export type Status = {
   spam_unread: number
+  inbox: Inbox
   /** Kolom berikut hanya dikirim ke super admin. */
   storage?: boolean
   tunnels?: Tunnel[]
@@ -164,14 +172,24 @@ export const api = {
   removeRule: ({ value, global }: Rule) => post("/api/rules/remove", { value, global }),
   session: () => request<Session>("/api/session"),
   setup: (b: { code: string; email: string; name: string; password: string }) => post("/api/setup", b),
-  login: (login: string, password: string) => post("/api/login", { login, password }),
+  /** Jawaban berisi `code_needed` kalau passwordnya benar tetapi masih perlu kode. */
+  login: (login: string, password: string, code?: string) => post<{ code_needed: true } | undefined>("/api/login", { login, password, code }),
   logout: () => post("/api/logout"),
   linkInfo: (token: string) => post<{ login: string }>("/api/link", { token }),
   acceptLink: (token: string, password: string) => post("/api/link/accept", { token, password }),
   changePassword: (current: string, password: string) => post("/api/password", { current, password }),
   addresses: () => request<string[]>("/api/addresses"),
   createAddress: (address: string) => post("/api/addresses", { address }),
+  totp: {
+    start: (password: string) => post<TotpStart>("/api/totp/start", { password }),
+    enable: (code: string) => post<{ codes: string[] }>("/api/totp/enable", { code }),
+    codes: (password: string, code: string) => post<{ codes: string[] }>("/api/totp/codes", { password, code }),
+    disable: (password: string, code: string) => post("/api/totp/disable", { password, code }),
+  },
   admin: {
+    resetTotp: (id: number) => post(`/api/admin/users/${id}/totp`, {}, "DELETE"),
+    setInbox: (host: string, require_all: boolean) => post("/api/admin/inbox", { host, require_all }, "PUT"),
+    testInbox: () => post<{ ok: boolean; problem: string | null }>("/api/admin/inbox/test"),
     overview: () => request<Overview>("/api/admin"),
     createUser: (user: UserInput, access: AccessMode) => post<Access>("/api/admin/users", { user, access }),
     updateUser: (id: number, user: UserInput) => post(`/api/admin/users/${id}`, user, "PUT"),

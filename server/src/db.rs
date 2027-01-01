@@ -4,7 +4,7 @@ use anyhow::Result;
 use rusqlite::{Connection, OptionalExtension, named_params, params};
 use serde::Serialize;
 
-use crate::{connections, mail::Summary, spam::{self, Report, Verdict}, users};
+use crate::{connections, mail::Summary, spam::{self, Report, Verdict}, totp, users};
 
 #[derive(Clone)]
 pub struct Db(Arc<Mutex<Connection>>);
@@ -184,6 +184,9 @@ impl Db {
         }
         if version < 5 {
             conn.execute_batch(connections::SCHEMA_5)?;
+        }
+        if version < 6 {
+            conn.execute_batch(totp::SCHEMA_6)?;
         }
         Ok(Self(Arc::new(Mutex::new(conn))))
     }
@@ -434,7 +437,7 @@ impl Db {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::users::{Access, Role, UserInput};
+    use crate::users::{Access, Credentials, Role, UserInput};
 
     fn message(id: &str, rcpt: &str, at: &str) -> NewMessage {
         NewMessage {
@@ -690,7 +693,7 @@ mod tests {
         db.renew_access(1, budi.id, Access::Temporary("sementara".into())).await.unwrap().unwrap();
         assert!(db.session_user("budi@satu.com".into()).await.unwrap().is_none()); // sesi lama keluar
         assert!(db.link_user("link-lama".into()).await.unwrap().is_none());
-        assert_eq!(db.credentials("budi@satu.com".into()).await.unwrap(), Some((budi.id, "sementara".into())));
+        assert_eq!(db.credentials("budi@satu.com".into()).await.unwrap(), Some(Credentials { id: budi.id, password: "sementara".into(), totp: false }));
         db.add_session(budi.id, "s".into()).await.unwrap().unwrap();
         assert!(db.session_user("s".into()).await.unwrap().unwrap().must_change);
         db.call(|c| c.execute("UPDATE users SET temp_until = 1 WHERE temp_until IS NOT NULL", [])).await.unwrap();

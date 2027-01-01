@@ -69,12 +69,9 @@ pub struct Limiter(Mutex<HashMap<String, (u32, Instant)>>);
 const WINDOW: Duration = Duration::from_secs(15 * 60);
 
 impl Limiter {
-    pub fn blocked(&self, key: &str, max: u32) -> bool {
-        let map = self.0.lock().unwrap();
-        map.get(key).is_some_and(|(n, since)| *n >= max && since.elapsed() < WINDOW)
-    }
-
-    pub fn fail(&self, key: &str) {
+    /// Mencatat satu percobaan, atau `false` kalau jatahnya habis. Dihitung sebelum diperiksa, supaya banyak
+    /// tebakan yang dikirim bersamaan tidak lolos semua.
+    pub fn take(&self, key: &str, max: u32) -> bool {
         let mut map = self.0.lock().unwrap();
         if map.len() > 10_000 {
             map.retain(|_, (_, since)| since.elapsed() < WINDOW);
@@ -83,7 +80,18 @@ impl Limiter {
         if entry.1.elapsed() >= WINDOW {
             *entry = (0, Instant::now());
         }
+        if entry.0 >= max {
+            return false;
+        }
         entry.0 += 1;
+        true
+    }
+
+    /// Percobaan tadi ternyata benar.
+    pub fn refund(&self, key: &str) {
+        if let Some((n, _)) = self.0.lock().unwrap().get_mut(key) {
+            *n = n.saturating_sub(1);
+        }
     }
 
     pub fn clear(&self, key: &str) {
@@ -105,11 +113,10 @@ mod tests {
         assert_eq!(readable_code().unwrap().len(), 23);
 
         let l = Limiter::default();
-        l.fail("a");
-        assert!(!l.blocked("a", 2));
-        l.fail("a");
-        assert!(l.blocked("a", 2) && !l.blocked("b", 2));
+        assert!(l.take("a", 2) && l.take("a", 2) && !l.take("a", 2) && l.take("b", 2));
+        l.refund("a");
+        assert!(l.take("a", 2) && !l.take("a", 2));
         l.clear("a");
-        assert!(!l.blocked("a", 2));
+        assert!(l.take("a", 2));
     }
 }

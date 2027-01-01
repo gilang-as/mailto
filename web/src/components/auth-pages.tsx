@@ -2,9 +2,33 @@ import { useEffect, useState, type FormEvent, type ReactNode } from "react"
 
 import { Field, FormError, PASSWORD } from "@/components/field"
 import { ThemeMenu } from "@/components/theme-menu"
+import { CODE, TwoStepSetup } from "@/components/two-step"
 import { Button } from "@/components/ui/button"
 import { useSubmit } from "@/hooks/use-submit"
 import { api } from "@/lib/api"
+
+function Shell({ title, description, children }: { title: string; description?: ReactNode; children: ReactNode }) {
+  return (
+    <main className="@container flex min-h-svh flex-col items-center justify-center gap-6 bg-sidebar p-4">
+      <div className="absolute top-4 right-4">
+        <ThemeMenu />
+      </div>
+      <div className="flex items-center gap-2.5">
+        <svg className="size-9" aria-hidden>
+          <use href="#logo" />
+        </svg>
+        <span className="text-xl font-semibold tracking-tight">Mailto</span>
+      </div>
+      <div className="flex w-full max-w-sm flex-col gap-4 rounded-xl border bg-background p-6 shadow-sm">
+        <div className="flex flex-col gap-1">
+          <h1 className="text-lg font-semibold">{title}</h1>
+          {description && <p className="text-sm text-muted-foreground">{description}</p>}
+        </div>
+        {children}
+      </div>
+    </main>
+  )
+}
 
 function AuthPage(props: {
   title: string
@@ -16,41 +40,53 @@ function AuthPage(props: {
   children: ReactNode
 }) {
   return (
-    <main className="flex min-h-svh flex-col items-center justify-center gap-6 bg-sidebar p-4">
-      <div className="absolute top-4 right-4">
-        <ThemeMenu />
-      </div>
-      <div className="flex items-center gap-2.5">
-        <svg className="size-9" aria-hidden>
-          <use href="#logo" />
-        </svg>
-        <span className="text-xl font-semibold tracking-tight">Mailto</span>
-      </div>
-      <form
-        onSubmit={props.onSubmit}
-        className="flex w-full max-w-sm flex-col gap-4 rounded-xl border bg-background p-6 shadow-sm"
-      >
-        <div className="flex flex-col gap-1">
-          <h1 className="text-lg font-semibold">{props.title}</h1>
-          {props.description && <p className="text-sm text-muted-foreground">{props.description}</p>}
-        </div>
+    <Shell title={props.title} description={props.description}>
+      <form onSubmit={props.onSubmit} className="flex flex-col gap-4">
         {props.children}
         <FormError>{props.error}</FormError>
         <Button type="submit" disabled={props.busy}>
           {props.busy ? "Memproses..." : props.action}
         </Button>
       </form>
-    </main>
+    </Shell>
+  )
+}
+
+/** Hanya muncul saat inbox dibuka dari internet oleh orang yang wajib memakai dua langkah. */
+export function TwoStepPage({ login, onDone }: { login: string; onDone: () => Promise<void> }) {
+  return (
+    <Shell title="Nyalakan verifikasi dua langkah" description="Wajib untuk membuka inbox dari internet, supaya password yang bocor saja tidak cukup untuk masuk.">
+      <TwoStepSetup login={login} onDone={onDone} />
+    </Shell>
   )
 }
 
 export function LoginPage({ onDone }: { onDone: () => Promise<void> }) {
   const [login, setLogin] = useState("")
   const [password, setPassword] = useState("")
+  const [code, setCode] = useState<string | null>(null)
   const form = useSubmit(async () => {
-    await api.login(login, password)
-    await onDone()
+    const reply = await api.login(login, password, code ?? undefined)
+    if (reply?.code_needed) setCode("")
+    else await onDone()
   })
+  if (code !== null)
+    return (
+      <AuthPage key="kode" title="Masukkan kode" description="Buka aplikasi autentikator di HP-mu." action="Masuk" {...form} onSubmit={form.submit}>
+        <Field
+          label="Kode 6 angka"
+          hint="HP hilang? Ketik salah satu kode cadanganmu, atau minta admin mematikan verifikasinya."
+          {...CODE}
+          inputMode="text"
+          value={code}
+          onChange={(e) => setCode(e.target.value)}
+          autoFocus
+        />
+        <Button type="button" variant="ghost" className="order-last" onClick={() => setCode(null)}>
+          Kembali
+        </Button>
+      </AuthPage>
+    )
   return (
     <AuthPage
       title="Masuk"

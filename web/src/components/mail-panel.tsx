@@ -13,7 +13,7 @@ export function MailPanel(props: { filter: Filter; search: string; onSearch: (se
   const { filter } = props
   return (
     <section className="flex h-full min-h-0 flex-col" aria-label="Daftar email">
-      <div className="flex flex-col gap-2 border-b p-3">
+      <div className="flex flex-col gap-3 border-b px-6 py-4">
         <div className="flex items-center gap-2">
           <h1 className="min-w-0 flex-1 truncate text-lg font-semibold tracking-tight" title={filterTitle(filter)}>
             {filterTitle(filter)}

@@ -5,6 +5,7 @@ import { ActivityLog } from "@/components/activity"
 import { ConnectDomain } from "@/components/connect-domain"
 import { FormError } from "@/components/field"
 import { SettingsAccount } from "@/components/settings-account"
+import { SettingsInternet } from "@/components/settings-internet"
 import { SettingsOverview } from "@/components/settings-overview"
 import { SettingsPeople } from "@/components/settings-people"
 import { SettingsRules } from "@/components/settings-rules"
@@ -49,6 +50,7 @@ export function Settings({ section, arg, onAccount }: { section: Section; arg: s
         {section === "people" && data && <SettingsPeople data={data} />}
         {section === "rules" && <SettingsRules owner={owner} />}
         {section === "account" && <SettingsAccount user={user} onChange={onAccount} />}
+        {section === "internet" && <SettingsInternet />}
         {section === "activity" && <ActivityLog />}
       </div>
     </div>

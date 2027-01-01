@@ -1,4 +1,4 @@
-import { Building2Icon, HistoryIcon, LayoutDashboardIcon, ShieldIcon, UserRoundIcon, UsersIcon, type LucideIcon } from "lucide-react"
+import { Building2Icon, GlobeLockIcon, HistoryIcon, LayoutDashboardIcon, ShieldIcon, UserRoundIcon, UsersIcon, type LucideIcon } from "lucide-react"
 
 import type { Role, User } from "@/lib/api"
 import type { Section } from "@/lib/health"
@@ -10,7 +10,8 @@ export const SECTIONS: Info[] = [
   { id: "workspace", icon: Building2Icon, label: "Workspace", hint: "Domain, alamat, dan pembacanya dalam satu tempat", roles: ["super", "admin"] },
   { id: "people", icon: UsersIcon, label: "Orang", hint: "Siapa saja yang punya akun. Tidak ada pendaftaran, kamu yang membuatkan.", roles: ["super", "admin"] },
   { id: "rules", icon: ShieldIcon, label: "Aturan blokir", hint: "Pengirim yang tidak kamu inginkan", roles: ["super", "admin", "user"] },
-  { id: "account", icon: UserRoundIcon, label: "Akun saya", hint: "Alamat dan passwordmu", roles: ["super", "admin", "user"] },
+  { id: "internet", icon: GlobeLockIcon, label: "Buka dari internet", hint: "Membaca email dari mana saja, lewat alamat HTTPS sendiri", roles: ["super"] },
+  { id: "account", icon: UserRoundIcon, label: "Akun saya", hint: "Alamat, password, dan verifikasi dua langkah", roles: ["super", "admin", "user"] },
   { id: "activity", icon: HistoryIcon, label: "Aktivitas", hint: "Siapa mengubah apa", roles: ["super"] },
 ]
 

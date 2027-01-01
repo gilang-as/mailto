@@ -26,6 +26,26 @@ export function SettingsPeople({ data }: { data: Overview }) {
       ? []
       : [
           ...(u.disabled ? [] : [{ label: u.pending ? "Kirim ulang cara masuk" : "Reset password", run: () => open({ kind: "access", member: u }) }]),
+          ...(u.totp
+            ? [
+                {
+                  label: "Matikan verifikasi dua langkah",
+                  run: () =>
+                    open({
+                      kind: "confirm",
+                      ask: {
+                        title: `Matikan verifikasi dua langkah ${u.name}?`,
+                        text: "Untuk orang yang kehilangan HP. Pastikan permintaannya memang dari orangnya. Setelah ini password saja cukup untuk masuk.",
+                        action: "Matikan",
+                        run: async () => {
+                          await api.admin.resetTotp(u.id)
+                          await reload()
+                        },
+                      },
+                    }),
+                },
+              ]
+            : []),
           {
             label: "Hapus",
             danger: true,
@@ -50,7 +70,7 @@ export function SettingsPeople({ data }: { data: Overview }) {
       <div className="flex flex-wrap gap-2">
         <Input type="search" className="basis-full @lg:flex-1 @lg:basis-40" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Cari nama atau email" aria-label="Cari orang" />
         {data.domains.length > 1 && (
-          <select className={cn(SELECT, "h-8 w-auto max-w-full")} aria-label="Saring domain" value={domain} onChange={(e) => setDomain(e.target.value)}>
+          <select className={cn(SELECT, "h-8 w-full @lg:w-44")} aria-label="Saring domain" value={domain} onChange={(e) => setDomain(e.target.value)}>
             <option value="">Semua domain</option>
             {data.domains.map((d) => (
               <option key={d}>{d}</option>
@@ -80,6 +100,7 @@ export function SettingsPeople({ data }: { data: Overview }) {
               <p className="wrap-anywhere text-muted-foreground">{u.login}</p>
               <div className="mt-2 flex flex-wrap gap-1.5 empty:hidden">
                 {u.role !== "user" && <Badge>{ROLES[u.role].label}</Badge>}
+                {u.totp && <Badge variant="secondary">Dua langkah</Badge>}
                 {u.disabled && <Badge variant="destructive">Nonaktif</Badge>}
                 {u.pending && !u.disabled && <Badge variant="secondary">Belum pernah masuk</Badge>}
                 {u.addresses
