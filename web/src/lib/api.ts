@@ -179,7 +179,8 @@ export const api = {
   tags: () => request<Tag[]>("/api/tags"),
   saveTag: (id: number | null, name: string, color: TagColor) => post<unknown>(id === null ? "/api/tags" : `/api/tags/${id}`, { name, color }, id === null ? "POST" : "PUT"),
   deleteTag: (id: number) => post(`/api/tags/${id}`, {}, "DELETE"),
-  addTagFilter: (tag: number, f: Omit<TagFilter, "id"> & { existing: boolean }) => post<{ tagged: number }>(`/api/tags/${tag}/filters`, f),
+  saveTagFilter: (id: number | null, tag: number, f: Omit<TagFilter, "id"> & { existing: boolean }) =>
+    id === null ? post<{ tagged: number }>(`/api/tags/${tag}/filters`, f) : post<{ tagged: number }>(`/api/tag-filters/${id}`, { ...f, tag }, "PUT"),
   deleteTagFilter: (id: number) => post(`/api/tag-filters/${id}`, {}, "DELETE"),
   rules: () => request<Rule[]>("/api/rules"),
   addBlock: (value: string) => post("/api/rules", { value }),

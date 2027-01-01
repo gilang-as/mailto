@@ -5,7 +5,7 @@ use axum::{
     extract::{Path, State},
     http::StatusCode,
     response::{IntoResponse, Response},
-    routing::{delete, get, post, put},
+    routing::{get, post, put},
 };
 use rusqlite::{Connection, OptionalExtension, named_params, params};
 use serde::{Deserialize, Serialize};
@@ -168,25 +168,41 @@ impl Db {
         .await
     }
 
-    /// Mengembalikan jumlah email lama yang ikut diberi tag.
-    pub async fn add_tag_filter(&self, user: i64, tag: i64, f: FilterBody) -> anyhow::Result<Checked<usize>> {
+    /// `id` kosong membuat filter baru. Mengembalikan jumlah email lama yang ikut diberi tag.
+    /// Tag yang sudah terpasang dari syarat lama dibiarkan.
+    pub async fn save_tag_filter(&self, user: i64, id: Option<i64>, tag: i64, f: FilterBody) -> anyhow::Result<Checked<usize>> {
         self.call(move |c| {
             let tx = c.transaction()?;
             if !owns(&tx, user, tag)? {
                 return Ok(Err(GONE));
             }
-            let count: i64 = tx.query_row("SELECT count(*) FROM tag_filters WHERE tag_id = ?", [tag], |r| r.get(0))?;
+            if let Some(id) = id {
+                let old: Option<i64> = tx.query_row("SELECT tag_id FROM tag_filters WHERE id = ?", [id], |r| r.get(0)).optional()?;
+                if !old.map_or(Ok(false), |t| owns(&tx, user, t))? {
+                    return Ok(Err("Filter tidak ditemukan"));
+                }
+            }
+            let (count, same): (i64, bool) = tx.query_row(
+                "SELECT count(*), coalesce(max(sender = ?3 AND recipient = ?4 AND words = ?5), 0) FROM tag_filters WHERE tag_id = ?1 AND id <> ?2",
+                params![tag, id.unwrap_or(0), f.sender, f.recipient, f.words],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )?;
+            if same {
+                return Ok(Err("Filter ini sudah ada"));
+            }
             if count >= MAX_FILTERS {
                 return Ok(Err("Filter tag ini sudah terlalu banyak"));
             }
-            let id: Option<i64> = tx
-                .query_row(
-                    "INSERT OR IGNORE INTO tag_filters (tag_id, sender, recipient, words) VALUES (?, ?, ?, ?) RETURNING id",
-                    params![tag, f.sender, f.recipient, f.words],
-                    |r| r.get(0),
-                )
-                .optional()?;
-            let Some(id) = id else { return Ok(Err("Filter ini sudah ada")) };
+            let id = match id {
+                Some(id) => {
+                    tx.execute("UPDATE tag_filters SET tag_id = ?, sender = ?, recipient = ?, words = ? WHERE id = ?", params![tag, f.sender, f.recipient, f.words, id])?;
+                    id
+                }
+                None => {
+                    tx.execute("INSERT INTO tag_filters (tag_id, sender, recipient, words) VALUES (?, ?, ?, ?)", params![tag, f.sender, f.recipient, f.words])?;
+                    tx.last_insert_rowid()
+                }
+            };
             let tagged = if f.existing { apply(&tx, None, Some(id))? } else { 0 };
             tx.commit()?;
             Ok(Ok(tagged))
@@ -205,7 +221,7 @@ pub fn routes() -> Router<Arc<Ui>> {
         .route("/api/tags", get(list).post(create))
         .route("/api/tags/{id}", put(update).delete(remove))
         .route("/api/tags/{id}/filters", post(add_filter))
-        .route("/api/tag-filters/{id}", delete(remove_filter))
+        .route("/api/tag-filters/{id}", put(update_filter).delete(remove_filter))
         .route("/api/messages/{seq}/tags", post(set))
 }
 
@@ -238,6 +254,13 @@ pub struct FilterBody {
 }
 
 #[derive(Deserialize)]
+struct FilterUpdate {
+    tag: i64,
+    #[serde(flatten)]
+    filter: FilterBody,
+}
+
+#[derive(Deserialize)]
 struct SetBody {
     tag: i64,
     on: bool,
@@ -263,7 +286,15 @@ async fn remove(State(ui): App, Extension(user): Extension<User>, Path(id): Path
     Ok(StatusCode::NO_CONTENT)
 }
 
-async fn add_filter(State(ui): App, Extension(user): Extension<User>, Path(id): Path<i64>, Json(mut b): Json<FilterBody>) -> Result<Response> {
+async fn add_filter(State(ui): App, Extension(user): Extension<User>, Path(tag): Path<i64>, Json(b): Json<FilterBody>) -> Result<Response> {
+    save_filter(&ui, user.id, None, tag, b).await
+}
+
+async fn update_filter(State(ui): App, Extension(user): Extension<User>, Path(id): Path<i64>, Json(b): Json<FilterUpdate>) -> Result<Response> {
+    save_filter(&ui, user.id, Some(id), b.tag, b.filter).await
+}
+
+async fn save_filter(ui: &Ui, user: i64, id: Option<i64>, tag: i64, mut b: FilterBody) -> Result<Response> {
     for field in [&mut b.sender, &mut b.recipient, &mut b.words] {
         *field = field.trim().to_lowercase();
         if field.chars().count() > 200 {
@@ -273,7 +304,7 @@ async fn add_filter(State(ui): App, Extension(user): Extension<User>, Path(id): 
     if b.sender.is_empty() && b.recipient.is_empty() && b.words.is_empty() {
         return Err(bad("Isi paling sedikit satu syarat"));
     }
-    let tagged = ui.db.add_tag_filter(user.id, id, b).await?.map_err(bad)?;
+    let tagged = ui.db.save_tag_filter(user, id, tag, b).await?.map_err(bad)?;
     Ok(Json(json!({ "tagged": tagged })).into_response())
 }
 

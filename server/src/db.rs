@@ -809,10 +809,10 @@ mod tests {
         let hers = db.save_tag(ani.id, None, "Penting".into(), "blue".into()).await.unwrap().unwrap();
 
         // Email lama ikut, tetapi hanya di alamat yang boleh dibaca pemilik tag.
-        assert_eq!(db.add_tag_filter(ani.id, hers, filter("LUAR.com", "", "", true)).await.unwrap(), Ok(1));
-        assert_eq!(db.add_tag_filter(1, boss, filter("", "y@dua.com", "", false)).await.unwrap(), Ok(0));
-        assert!(db.add_tag_filter(1, boss, filter("", "y@dua.com", "", false)).await.unwrap().is_err());
-        assert!(db.add_tag_filter(1, hers, filter("a", "", "", false)).await.unwrap().is_err());
+        assert_eq!(db.save_tag_filter(ani.id, None, hers, filter("LUAR.com", "", "", true)).await.unwrap(), Ok(1));
+        assert_eq!(db.save_tag_filter(1, None, boss, filter("", "y@dua.com", "", false)).await.unwrap(), Ok(0));
+        assert!(db.save_tag_filter(1, None, boss, filter("", "y@dua.com", "", false)).await.unwrap().is_err());
+        assert!(db.save_tag_filter(1, None, hers, filter("a", "", "", false)).await.unwrap().is_err());
 
         db.insert(message("3", "y@dua.com", "2026-01-03")).await.unwrap();
         db.insert(message("4", "x@satu.com", "2026-01-04")).await.unwrap();
@@ -826,8 +826,18 @@ mod tests {
         assert_eq!(db.tags(ani.id).await.unwrap()[0].unread, 2);
 
         // Semua syarat harus cocok.
-        db.add_tag_filter(1, boss, filter("luar.com", "", "kata yang tidak ada", true)).await.unwrap().unwrap();
+        db.save_tag_filter(1, None, boss, filter("luar.com", "", "kata yang tidak ada", true)).await.unwrap().unwrap();
         assert_eq!(listed(1, boss).await.unwrap().len(), 1);
+
+        // Mengubah filter: pindah tag dan syarat, tag lama tetap di emailnya, dan filter orang lain tidak tersentuh.
+        let work = db.save_tag(1, None, "Kerja".into(), "teal".into()).await.unwrap().unwrap();
+        let first = db.tags(1).await.unwrap().iter().find(|t| t.id == boss).unwrap().filters[0].id;
+        assert_eq!(db.save_tag_filter(1, Some(first), work, filter("", "x@satu.com", "", true)).await.unwrap(), Ok(2));
+        assert_eq!(listed(1, boss).await.unwrap().len(), 1);
+        assert_eq!(db.save_tag_filter(1, Some(first), work, filter("", "x@satu.com", "", false)).await.unwrap(), Ok(0));
+        let foreign = db.tags(ani.id).await.unwrap()[0].filters[0].id;
+        assert!(db.save_tag_filter(1, Some(foreign), work, filter("a", "", "", false)).await.unwrap().is_err());
+        assert!(db.save_tag_filter(1, Some(first), hers, filter("a", "", "", false)).await.unwrap().is_err());
 
         db.delete_tag(1, hers).await.unwrap();
         assert_eq!(db.tags(ani.id).await.unwrap().len(), 1);

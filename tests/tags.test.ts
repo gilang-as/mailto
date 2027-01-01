@@ -36,6 +36,12 @@ test("tag dan filter hanya bisa diubah pemiliknya", async () => {
   expect(before[0]).toMatchObject({ name: "Tagihan", color: "red", unread: 0, filters: [{ sender: "@toko.com", recipient: "", words: "" }] })
   expect((await boss.post("/api/messages/1/tags", { tag: body.id, on: true })).status).toBe(404)
 
+  const own = before[0].filters[0].id
+  expect((await ani.put(`/api/tag-filters/${own}`, { ...filter, tag: body.id })).status).toBe(400)
+  expect((await boss.put(`/api/tag-filters/${own}`, { ...filter, sender: " ", tag: body.id })).status).toBe(400)
+  expect((await boss.put(`/api/tag-filters/${own}`, { ...filter, words: "Invoice", tag: body.id })).body).toEqual({ tagged: 0 })
+  expect((await boss.get("/api/tags")).body[0].filters).toEqual([{ id: own, sender: "@toko.com", recipient: "", words: "invoice" }])
+
   expect((await boss.put(`/api/tags/${body.id}`, { name: "Belanja", color: "blue" })).status).toBe(204)
   expect((await boss.del(`/api/tag-filters/${before[0].filters[0].id}`)).status).toBe(204)
   expect((await boss.get("/api/tags")).body).toEqual([{ id: body.id, name: "Belanja", color: "blue", unread: 0, filters: [] }])
