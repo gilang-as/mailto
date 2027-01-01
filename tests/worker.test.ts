@@ -1,0 +1,75 @@
+// Kode yang disalin dari dashboard, dijalankan apa adanya: database kosong, tanpa TARGETS, ke server sungguhan.
+import { Database } from "bun:sqlite"
+import { afterAll, beforeAll, expect, test } from "bun:test"
+import { readFileSync, writeFileSync } from "node:fs"
+import { join } from "node:path"
+import { fillWorker } from "../web/src/lib/cloudflare"
+import { Client, fakeStorage, Server } from "./server"
+
+const server = new Server()
+const storage = fakeStorage()
+const realFetch = globalThis.fetch
+let boss: Client
+beforeAll(async () => {
+  server.storage = `http://127.0.0.1:${storage.port}`
+  await server.start()
+  boss = new Client(server.ui)
+  await boss.post("/api/setup", { code: server.setupCode(), name: "Bos", email: "bos@luar.net", password: "sandi-untuk-tes" })
+})
+afterAll(async () => {
+  globalThis.fetch = realFetch
+  storage.stop(true)
+  await server.remove()
+})
+
+test("salin, tempel, lalu email masuk; kode baru menggantikan yang lama", async () => {
+  const made = (await boss.post("/api/admin/sources", { name: "Toko", tunnel: null, domains: ["domainku.com"] })).body
+  await boss.post("/api/admin/addresses", { address: "cs@domainku.com", users: [1] })
+
+  const db = new Database(":memory:")
+  const statement = (sql: string, args: any[] = []) => ({
+    bind: (...a: any[]) => statement(sql, a),
+    sync: () => ({ results: db.query(sql).all(...args) }),
+    first: async (col?: string) => { const r = db.query(sql).get(...args) as any; return col ? (r?.[col] ?? null) : r },
+    run: async () => ({ meta: { changes: db.query(sql).run(...args).changes } }),
+    all: async () => ({ results: db.query(sql).all(...args) }),
+  })
+  const files = new Map<string, unknown>()
+  const env = {
+    DB: { prepare: (sql: string) => statement(sql), batch: async (l: any[]) => db.transaction(() => l.map((s) => s.sync()))() },
+    BUCKET: { put: async (k: string, v: unknown) => void files.set(k, v), delete: async (k: string) => void files.delete(k) },
+  }
+  globalThis.fetch = ((url: any, init: any) =>
+    realFetch(typeof url === "string" ? url.replace("https://mail-in.domainku.com", server.ingest) : url, init)) as typeof fetch
+
+  const code = readFileSync(join(import.meta.dir, "../worker/manual/worker.js"), "utf8")
+  const paste = async (secret: string) => {
+    const file = join(server.dir, `worker-${crypto.randomUUID()}.mjs`)
+    writeFileSync(file, fillWorker(code, "mail-in.domainku.com", secret))
+    return (await import(file)).default
+  }
+  const receive = async (worker: any, to: string) => {
+    const body = "From: a@luar.com\r\nSubject: hai\r\n\r\nisi"
+    let refused = "", sent: Promise<unknown> | undefined
+    const message = { from: "a@luar.com", to, headers: new Headers({ from: "a@luar.com" }), rawSize: body.length, raw: new Response(body).body, setReject: (r: string) => void (refused = r) }
+    await worker.email(message, env, { waitUntil: (p: Promise<unknown>) => void (sent = p) })
+    await sent
+    return refused
+  }
+  const inbox = async () => (await boss.get("/api/messages")).body.messages?.length ?? (await boss.get("/api/messages")).body.length
+
+  const first = await paste(made.secret)
+  expect(await receive(first, "cs@domainku.com")).toBe("")
+  expect(await receive(first, "asal@domainku.com")).toBe("Address not found")
+  expect(await inbox()).toBe(1)
+
+  const renewed = (await boss.post(`/api/admin/sources/${made.id}/secret`)).body
+  expect(await receive(first, "cs@domainku.com")).toBe("")
+  expect(await inbox()).toBe(2)
+  expect(await receive(await paste(renewed.secret), "cs@domainku.com")).toBe("")
+  expect(await inbox()).toBe(3)
+  // Setelah yang baru dipakai, kode lama tidak berlaku: emailnya menunggu di antrean, tidak hilang.
+  await receive(first, "cs@domainku.com")
+  expect(await inbox()).toBe(3)
+  expect([db.query("SELECT count(*) n FROM queue").get(), files.size]).toEqual([{ n: 1 }, 1])
+})

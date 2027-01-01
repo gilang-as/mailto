@@ -1,4 +1,4 @@
-import { CloudIcon, PencilIcon, PlusIcon, RefreshCwIcon, ScrollTextIcon, SquareIcon, Trash2Icon, WaypointsIcon } from "lucide-react"
+import { CodeIcon, CloudIcon, PencilIcon, PlusIcon, RefreshCwIcon, ScrollTextIcon, SquareIcon, Trash2Icon, WaypointsIcon } from "lucide-react"
 import { useState } from "react"
 
 import { deleteTunnel, TestTunnel } from "@/components/connection-forms"
@@ -154,9 +154,9 @@ function AccountCard({ source, domains, tunnel }: { source: Source; domains: str
             open({
               kind: "confirm",
               ask: {
-                title: tr("Buat secret baru untuk {0}?", source.name),
-                text: tr("Secret adalah kunci yang membuktikan email datang dari akunmu. Yang lama tetap berlaku sampai yang baru dipakai, jadi tidak ada email yang tertahan."),
-                action: tr("Buat"),
+                title: tr("Siapkan kode Worker untuk {0}?", source.name),
+                text: tr("Mailto membuat kode baru dengan kunci baru untuk ditempel di Cloudflare. Yang lama tetap bekerja sampai yang baru dipakai, jadi tidak ada email yang tertahan."),
+                action: tr("Siapkan"),
                 run: async () => {
                   const { secret } = await api.admin.renewSource(source.id)
                   await reload()
@@ -167,7 +167,7 @@ function AccountCard({ source, domains, tunnel }: { source: Source; domains: str
             })
           }
         >
-          <RefreshCwIcon /> {tr("Buat secret baru")}
+          <CodeIcon /> {tr("Kode Worker")}
         </Button>
         <Button
           variant="outline"

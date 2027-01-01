@@ -14,8 +14,7 @@
       "binding": "DB",
       "database_name": "mailto-queue",
       // Isi dari hasil `wrangler d1 create mailto-queue`
-      "database_id": "ISI_DATABASE_ID",
-      "migrations_dir": "migrations"
+      "database_id": "ISI_DATABASE_ID"
     }
   ],
   // Jumlah email per menit saat mengosongkan antrean. Aman untuk batas subrequest paket gratis.

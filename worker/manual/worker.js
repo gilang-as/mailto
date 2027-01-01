@@ -14,8 +14,24 @@ var LIMITS = {
   MAX_PER_SENDER_PER_DAY: 200
 };
 var limit = (env, name) => Number(env[name]) || LIMITS[name];
+var BUILT_IN = "__MAILTO_TARGETS__";
 function targets(env) {
-  const list = JSON.parse(env.TARGETS);
+  return targetList(BUILT_IN, env.TARGETS);
+}
+function targetList(builtIn, secret) {
+  const own = builtIn.startsWith("[") ? parseTargets(builtIn) : [];
+  if (!secret && own.length)
+    return own;
+  try {
+    return [...own, ...parseTargets(secret ?? "[]")];
+  } catch (e) {
+    if (own.length)
+      return own;
+    throw e;
+  }
+}
+function parseTargets(text) {
+  const list = JSON.parse(text);
   if (!Array.isArray(list) || list.length === 0)
     throw new Error("TARGETS kosong");
   for (const t of list) {
@@ -103,6 +119,22 @@ async function admit(env, message) {
     return "Address not found";
   await env.DB.batch(counters.map(([key]) => env.DB.prepare("INSERT INTO counters (key, value) VALUES (?, 1) ON CONFLICT (key) DO UPDATE SET value = value + 1").bind(key)));
   return null;
+}
+var SCHEMA = [
+  `CREATE TABLE IF NOT EXISTS queue (id TEXT PRIMARY KEY, r2_key TEXT NOT NULL, mail_from TEXT NOT NULL, rcpt_to TEXT NOT NULL,
+   size INTEGER NOT NULL, received_at TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending', attempts INTEGER NOT NULL DEFAULT 0,
+   next_attempt_at INTEGER NOT NULL, last_error TEXT)`,
+  "CREATE INDEX IF NOT EXISTS queue_due ON queue (next_attempt_at)",
+  "CREATE TABLE IF NOT EXISTS usage (key TEXT PRIMARY KEY, value INTEGER NOT NULL, count INTEGER NOT NULL DEFAULT 0)",
+  "CREATE TABLE IF NOT EXISTS counters (key TEXT PRIMARY KEY, value INTEGER NOT NULL) WITHOUT ROWID",
+  "CREATE TABLE IF NOT EXISTS blocks (value TEXT PRIMARY KEY) WITHOUT ROWID"
+];
+var prepared;
+function prepareDatabase(env) {
+  return prepared ??= env.DB.batch(SCHEMA.map((sql) => env.DB.prepare(sql))).catch((e) => {
+    prepared = undefined;
+    throw e;
+  });
 }
 async function handleEmail(message, env) {
   const refused = await admit(env, message);
@@ -299,11 +331,13 @@ async function requeueOrphans(env) {
 // src/index.ts
 var src_default = {
   async email(message, env, ctx) {
+    await prepareDatabase(env);
     const deliver = await handleEmail(message, env);
     if (deliver)
       ctx.waitUntil(deliver());
   },
   async scheduled(controller, env) {
+    await prepareDatabase(env);
     if (controller.cron === "17 * * * *")
       await requeueOrphans(env);
     else

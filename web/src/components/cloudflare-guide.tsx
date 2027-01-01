@@ -10,13 +10,11 @@ import { Button } from "@/components/ui/button"
 import { useSubmit } from "@/hooks/use-submit"
 import { useWorkspace } from "@/hooks/use-workspace"
 import { api, type DomainInfo, type Source, type Tunnel } from "@/lib/api"
-import { cleanHost, targetsText } from "@/lib/cloudflare"
+import { cleanHost } from "@/lib/cloudflare"
+import { workerCode } from "@/lib/worker-code"
 import { ago } from "@/lib/format"
 import { isUp, neverSeen, tunnelOf } from "@/lib/health"
 import { cn } from "@/lib/utils"
-// File yang sama dengan tutorial di docs/, jadi yang disalin selalu sesuai versi server ini.
-import schema from "../../../worker/manual/d1.sql?raw"
-import workerCode from "../../../worker/manual/worker.js?raw"
 import { tr } from "@/lib/i18n"
 
 const STORAGE = "mailto:panduan-cloudflare"
@@ -114,7 +112,7 @@ function SecretForm({ source, onSecret }: { source: Source; onSecret: (v: string
     <form className="flex flex-col gap-3" onSubmit={form.submit}>
       <FormError>{form.error}</FormError>
       <Button type="submit" className="w-fit" disabled={form.busy}>
-        {tr("Buat secret untuk ")}{source.name}
+        {tr("Siapkan kode untuk {0}", source.name)}
       </Button>
     </form>
   )
@@ -177,7 +175,7 @@ export function CloudflareGuide(props: { domain: DomainInfo; source: Source; sec
   // Ditentukan sekali saat dibuka, supaya langkah tidak hilang begitu selesai dikerjakan.
   const [skip] = useState(() => [
     ...(tunnel && isUp(tunnel) ? ["tunnel", "token", ...(tunnel.hostname ? ["route"] : [])] : []),
-    ...(!neverSeen(source) ? ["secret", "r2", "d1", "worker", "bindings", "targets", "code", "cron"] : secret ? ["secret"] : []),
+    ...(!neverSeen(source) ? ["r2", "d1", "worker", "bindings", "code", "cron"] : []),
   ])
 
   const all: Step[] = [
@@ -236,26 +234,6 @@ export function CloudflareGuide(props: { domain: DomainInfo; source: Source; sec
       check: <>{tr("Simpan alamatnya, lalu klik ")}<B>{tr("Tes jalur")}</B>{tr(". Hasilnya harus berhasil.")}</>,
     },
     {
-      id: "secret",
-      group: tr("Akun"),
-      title: tr("Buat secret untuk akun ini"),
-      why: tr("Secret membuktikan ke Mailto bahwa email memang datang dari Worker milikmu. Tiap akun punya secret sendiri."),
-      todo: [
-        <>{tr("Klik tombol di bawah. Mailto langsung mengenalinya.")}</>,
-        <>{tr("Tidak perlu dicatat. Secret ini dipasang sendiri di langkah ")}<B>{tr("Isi TARGETS")}</B>.</>,
-      ],
-      extra: (
-        <>
-          <SecretForm source={source} onSecret={onSecret} />
-          {secret && (
-            <p role="status" className="text-sm">
-              {tr("Secret sudah dibuat. Ia hanya ada di halaman ini, jadi selesaikan sampai langkah Isi TARGETS sebelum memuat ulang halaman.")}
-            </p>
-          )}
-        </>
-      ),
-    },
-    {
       id: "r2",
       group: tr("Akun"),
       title: tr("Buat bucket R2"),
@@ -280,22 +258,13 @@ export function CloudflareGuide(props: { domain: DomainInfo; source: Source; sec
       link: "https://dash.cloudflare.com/?to=/:account/workers/d1",
       todo: [
         <>{tr("Buka ")}<B>Storage & databases › D1 SQL database</B>{tr(", klik ")}<B>Create Database</B>{tr(", beri nama ")}<Code>mailto-queue</Code>.</>,
-        <>{tr("Buka database itu, tab ")}<B>Console</B>.</>,
-        <>{tr("Tempel SQL di bawah, klik ")}<B>Execute</B>{tr(". Cukup sekali.")}</>,
+        <>{tr("Biarkan kosong. Tabelnya dibuat sendiri oleh Worker.")}</>,
       ],
       frames: [
         { menu: ["Storage & databases", "D1 SQL database"], parts: [{ as: "button", text: "Create Database", hit: true }], caption: tr("Klik Create Database.") },
         { menu: ["Storage & databases", "D1 SQL database"], parts: [{ as: "input", text: "Name", value: "mailto-queue", hit: true }, { as: "button", text: "Create" }], caption: tr("Isi nama persis, lalu Create.") },
-        { menu: ["D1 SQL database", "mailto-queue"], parts: [{ as: "tab", text: "Console", hit: true }, { as: "code", text: " " }], caption: tr("Buka tab Console.") },
-        { menu: ["D1 SQL database", "mailto-queue"], parts: [{ as: "tab", text: "Console" }, { as: "code", text: "CREATE TABLE queue (id TEXT PRIMARY KEY, ..." }, { as: "button", text: "Execute", hit: true }], caption: tr("Tempel SQL, lalu Execute.") },
       ],
-      extra: (
-        <>
-          <Snippet label={tr("Nama database")} text="mailto-queue" />
-          <Snippet label="SQL" text={schema.trim()} />
-        </>
-      ),
-      check: <>{tr("Di tab Tables ada ")}<Code>queue</Code>, <Code>usage</Code>, <Code>counters</Code>{tr(", dan ")}<Code>blocks</Code>.</>,
+      extra: <Snippet label={tr("Nama database")} text="mailto-queue" />,
     },
     {
       id: "worker",
@@ -333,41 +302,10 @@ export function CloudflareGuide(props: { domain: DomainInfo; source: Source; sec
       ],
     },
     {
-      id: "targets",
-      group: tr("Akun"),
-      title: tr("Isi TARGETS"),
-      why: tr("Memberi tahu Worker ke mana email dikirim dan dengan secret apa."),
-      todo: [
-        <>{tr("Di Worker, buka ")}<B>Settings › Variables and Secrets › Add</B>.</>,
-        <>{tr("Jenis ")}<B>Secret</B>{tr(", nama ")}<Code>TARGETS</Code>{tr(", isinya salin dari bawah.")}</>,
-        <>{tr("Klik ")}<B>Deploy</B>.</>,
-      ],
-      frames: [
-        { menu: ["mailto-inbound", "Settings"], parts: [{ as: "row", text: "Variables and Secrets" }, { as: "button", text: "Add", hit: true }], caption: tr("Di Variables and Secrets, klik Add.") },
-        { menu: ["mailto-inbound", "Settings"], parts: [{ as: "input", text: "Type", value: "Secret", hit: true }, { as: "input", text: "Variable name", value: "TARGETS" }], caption: tr("Jenisnya Secret, bukan Text.") },
-        { menu: ["mailto-inbound", "Settings"], parts: [{ as: "input", text: "Value", value: '[{"url":"https://...","secret":"..."}]' }, { as: "button", text: "Deploy", hit: true }], caption: tr("Tempel isinya, lalu Deploy.") },
-      ],
-      extra: (
-        <>
-          {!hostname && hostForm}
-          {hostname && secret ? (
-            <Snippet label={tr("Isi TARGETS")} text={targetsText(hostname, secret)} />
-          ) : (
-            !secret && (
-              <>
-                <p className="text-sm">{tr("Secret hanya tampil sekali dan sudah tidak ada di halaman ini. Buat yang baru untuk menyusun isinya.")}</p>
-                <SecretForm source={source} onSecret={onSecret} />
-              </>
-            )
-          )}
-        </>
-      ),
-    },
-    {
       id: "code",
       group: tr("Akun"),
       title: tr("Tempel kode Worker"),
-      why: tr("Mengganti contoh Hello World dengan kode Mailto."),
+      why: tr("Kode ini sudah berisi alamat jalur dan secret akun ini, jadi tidak ada yang perlu diisi lagi."),
       todo: [
         <>{tr("Di Worker, klik ")}<B>Edit code</B>.</>,
         <>{tr("Hapus ")}<B>{tr("seluruh")}</B>{tr(" isinya, lalu tempel kode dari tombol di bawah.")}</>,
@@ -378,7 +316,18 @@ export function CloudflareGuide(props: { domain: DomainInfo; source: Source; sec
         { menu: ["mailto-inbound", "Edit code"], parts: [{ as: "code", text: 'return new Response("Hello World!")', hit: true }], caption: tr("Pilih semua, lalu hapus.") },
         { menu: ["mailto-inbound", "Edit code"], parts: [{ as: "code", text: '// src/relay.ts\nvar PREFIX = "pending/";\n...' }, { as: "button", text: "Deploy", hit: true }], caption: tr("Tempel kode Mailto, lalu Deploy.") },
       ],
-      extra: <Snippet label={tr("worker.js ({0} baris)", workerCode.split("\n").length)} text={workerCode} />,
+      extra: !hostname ? (
+        hostForm
+      ) : secret ? (
+        <>
+          <Snippet label={tr("Kode Worker")} text={workerCode(hostname, secret)} hidden />
+          <p role="status" className="text-sm">
+            {tr("Kodenya siap disalin dan hanya untuk akun ini. Jangan dibagikan, karena di dalamnya ada secret.")}
+          </p>
+        </>
+      ) : (
+        <SecretForm source={source} onSecret={onSecret} />
+      ),
     },
     {
       id: "cron",
@@ -477,7 +426,7 @@ export function CloudflareGuide(props: { domain: DomainInfo; source: Source; sec
           <Snippet label={tr("Lihat antrean")} text="SELECT rcpt_to, attempts, last_error FROM queue;" />
           <dl className="grid gap-x-4 gap-y-1 text-sm sm:grid-cols-[auto_1fr]">
             <dt className="font-medium">secret salah</dt>
-            <dd className="text-muted-foreground">{tr("TARGETS berisi secret yang lama atau salah. Buat secret baru, lalu isi ulang TARGETS.")}</dd>
+            <dd className="text-muted-foreground">{tr("Kode di Worker memakai secret lama. Di Jalur masuk, pilih Kode Worker pada akun ini, lalu tempel yang baru.")}</dd>
             <dt className="font-medium">bukan jawaban server lokal</dt>
             <dd className="text-muted-foreground">{tr("Tunnel mati, Service URL salah, atau ditolak Access.")}</dd>
             <dt className="font-medium">{tr("Antrean kosong")}</dt>

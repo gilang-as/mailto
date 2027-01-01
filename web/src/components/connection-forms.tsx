@@ -1,12 +1,14 @@
 import { useState } from "react"
 
+import { CopyButton } from "@/components/copy-button"
 import { Field, FormError } from "@/components/field"
-import { CopyField, SELECT, StatusIcon, Technical, type Ask } from "@/components/settings-parts"
+import { SELECT, StatusIcon, Technical, type Ask } from "@/components/settings-parts"
 import { Button } from "@/components/ui/button"
 import { useSubmit } from "@/hooks/use-submit"
 import { useWorkspace } from "@/hooks/use-workspace"
 import { api, type Source, type Tunnel } from "@/lib/api"
-import { cleanHost, targetsText } from "@/lib/cloudflare"
+import { cleanHost } from "@/lib/cloudflare"
+import { workerCode } from "@/lib/worker-code"
 import { tunnelOf, tunnelState } from "@/lib/health"
 import { fromServer, tr } from "@/lib/i18n"
 
@@ -160,7 +162,7 @@ export function AccountForm({ source, onDone }: { source: Source; onDone: () => 
             ))}
           </select>
           <span className="text-xs font-normal text-muted-foreground">
-            {tr("Ini catatan di Mailto. Kalau diganti, TARGETS di Cloudflare juga harus diganti: buat secret baru untuk menyusunnya.")}
+            {tr("Ini catatan di Mailto. Kalau diganti, tempel juga Kode Worker yang baru di Cloudflare.")}
           </span>
         </label>
       )}
@@ -177,7 +179,7 @@ export function AccountForm({ source, onDone }: { source: Source; onDone: () => 
   )
 }
 
-/** Secret hanya tampil sekali, jadi langsung disusun menjadi teks yang siap ditempel. */
+/** Secret hanya ada sekali, jadi langsung disusun menjadi kode yang siap ditempel. */
 export function SecretResult({ source, secret }: { source: Source; secret: string }) {
   const { status } = useWorkspace()
   const [host, setHost] = useState(tunnelOf(source, status?.tunnels ?? [])?.hostname ?? "")
@@ -188,7 +190,7 @@ export function SecretResult({ source, secret }: { source: Source; secret: strin
       {!known && (
         <Field
           label={tr("Alamat jalur")}
-          hint={tr("Diperlukan untuk menyusun teks di bawah.")}
+          hint={tr("Diperlukan untuk menyusun kodenya.")}
           placeholder={tr("mail-in.domainku.com")}
           value={host}
           onChange={(e) => setHost(e.target.value)}
@@ -197,16 +199,22 @@ export function SecretResult({ source, secret }: { source: Source; secret: strin
           spellCheck={false}
         />
       )}
-      {clean && <CopyField label={tr("Isi TARGETS")} value={targetsText(clean, secret)} />}
+      {clean && (
+        <div className="flex items-center justify-between gap-2 rounded-lg border p-3">
+          <span className="font-medium">{tr("Kode Worker")}</span>
+          <CopyButton text={workerCode(clean, secret)} />
+        </div>
+      )}
       <ol className="flex list-decimal flex-col gap-1 pl-5 marker:text-muted-foreground">
         <li>{tr("Di Cloudflare, buka Worker mailto-inbound.")}</li>
         <li>
-          {tr("Buka ")}<strong>Settings › Variables and Secrets</strong>.
+          {tr("Klik ")}<strong>Edit code</strong>{tr(", hapus seluruh isinya, lalu tempel.")}
         </li>
         <li>
-          {tr("Isi ")}<strong>TARGETS</strong>{tr(" dengan teks di atas, jenis Secret, lalu ")}<strong>Deploy</strong>.
+          {tr("Klik ")}<strong>Deploy</strong>.
         </li>
       </ol>
+      <p className="text-xs text-muted-foreground">{tr("Kode yang lama tetap bekerja sampai kode ini dipakai. Di dalamnya ada secret, jadi jangan dibagikan.")}</p>
     </div>
   )
 }

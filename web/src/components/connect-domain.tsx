@@ -53,7 +53,7 @@ export function ConnectDomain({ arg }: { arg: string | null }) {
   const [typed, setTyped] = useState("")
   const [choice, setChoice] = useState<string | null>(null)
   const [account, setAccount] = useState("")
-  /** Hanya ada di halaman ini, untuk menyusun TARGETS. */
+  /** Hanya ada di halaman ini, untuk menyusun kode Worker. */
   const [secret, setSecret] = useState<{ source: string; value: string } | null>(null)
 
   const picked = choice ?? preset ?? sources.find((s) => !neverSeen(s))?.id ?? sources[0]?.id ?? NEW

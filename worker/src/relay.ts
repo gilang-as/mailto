@@ -1,8 +1,8 @@
 export interface Env {
   DB: D1Database;
   BUCKET: R2Bucket;
-  /** Secret JSON: Target[]. Dicoba berurutan, yang pertama berhasil dipakai. */
-  TARGETS: string;
+  /** Secret JSON: Target[], untuk yang memasang lewat Wrangler. Kode dari Mailto sudah membawa isinya sendiri. */
+  TARGETS?: string;
   BATCH_SIZE?: string;
   /** Batas, lihat LIMITS dan admit(). */
   MAX_MESSAGE_MB?: string;
@@ -65,8 +65,27 @@ const LIMITS = {
 };
 const limit = (env: Env, name: keyof typeof LIMITS) => Number(env[name]) || LIMITS[name];
 
+/** Diganti Mailto dengan isi yang sebenarnya saat kode ini disalin dari dashboard. */
+const BUILT_IN = "__MAILTO_TARGETS__";
+
+/** Dicoba berurutan, yang pertama berhasil dipakai. Yang ada di kode lebih baru daripada secret TARGETS, jadi didahulukan. */
 function targets(env: Env): Target[] {
-  const list = JSON.parse(env.TARGETS) as Target[];
+  return targetList(BUILT_IN, env.TARGETS);
+}
+
+export function targetList(builtIn: string, secret: string | undefined): Target[] {
+  const own = builtIn.startsWith("[") ? parseTargets(builtIn) : [];
+  if (!secret && own.length) return own;
+  try {
+    return [...own, ...parseTargets(secret ?? "[]")];
+  } catch (e) {
+    if (own.length) return own;
+    throw e;
+  }
+}
+
+function parseTargets(text: string): Target[] {
+  const list = JSON.parse(text) as Target[];
   if (!Array.isArray(list) || list.length === 0) throw new Error("TARGETS kosong");
   for (const t of list) {
     // http hanya untuk uji lokal; secret tidak boleh lewat jaringan tanpa enkripsi
@@ -175,6 +194,30 @@ async function admit(env: Env, message: ForwardableEmailMessage): Promise<string
     ),
   );
   return null;
+}
+
+// Tabel dibuat sendiri, jadi database D1 cukup dibuat kosong. Menambah kolom kelak butuh pernyataan tersendiri di sini.
+const SCHEMA = [
+  // next_attempt_at: epoch ms, sekaligus kunci agar satu baris tidak diproses ganda. status: pending | delivered (tinggal dihapus)
+  `CREATE TABLE IF NOT EXISTS queue (id TEXT PRIMARY KEY, r2_key TEXT NOT NULL, mail_from TEXT NOT NULL, rcpt_to TEXT NOT NULL,
+   size INTEGER NOT NULL, received_at TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending', attempts INTEGER NOT NULL DEFAULT 0,
+   next_attempt_at INTEGER NOT NULL, last_error TEXT)`,
+  "CREATE INDEX IF NOT EXISTS queue_due ON queue (next_attempt_at)",
+  // 'pending_bytes' (count: jumlah emailnya) dan 'rules_version'
+  "CREATE TABLE IF NOT EXISTS usage (key TEXT PRIMARY KEY, value INTEGER NOT NULL, count INTEGER NOT NULL DEFAULT 0)",
+  // '<tanggal>:all', '<tanggal>:d:<domain>', '<tanggal>:s:<pengirim>'
+  "CREATE TABLE IF NOT EXISTS counters (key TEXT PRIMARY KEY, value INTEGER NOT NULL) WITHOUT ROWID",
+  // 'from:a@x.com', 'from:@x.com', atau 'to:info@domainku.com'. Diisi otomatis dari inbox.
+  "CREATE TABLE IF NOT EXISTS blocks (value TEXT PRIMARY KEY) WITHOUT ROWID",
+];
+
+let prepared: Promise<unknown> | undefined;
+/** Sekali per isolate. Kalau gagal, pemanggil berikutnya mencoba lagi. */
+export function prepareDatabase(env: Env): Promise<unknown> {
+  return (prepared ??= env.DB.batch(SCHEMA.map((sql) => env.DB.prepare(sql))).catch((e) => {
+    prepared = undefined;
+    throw e;
+  }));
 }
 
 /** Simpan email secara durabel, lalu kembalikan fungsi pengirimannya. `null` kalau ditolak permanen. */

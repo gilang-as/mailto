@@ -39,7 +39,7 @@ export function tunnelState(t: Tunnel): State {
 }
 
 export function sourceState(s: Source): State {
-  if (s.renewing) return { tone: "wait", text: tr("Menunggu secret baru dipasang di Cloudflare. Yang lama masih berlaku.") }
+  if (s.renewing) return { tone: "wait", text: tr("Menunggu kode Worker yang baru dipasang di Cloudflare. Yang lama masih bekerja.") }
   if (neverSeen(s)) return { tone: "todo", text: tr("Belum selesai dipasang, jadi emailnya belum masuk") }
   return { tone: "ok", text: tr("Terhubung, terakhir aktif {0}", ago(s.last_seen!)) }
 }
@@ -105,8 +105,8 @@ export function findIssues(user: User, status: Status | null): Issue[] {
     out.push({
       id: "renewing",
       level: "todo",
-      title: tr("Secret baru belum dipakai: {0}", names(renewing)),
-      text: tr("Tempel secret barunya di Cloudflare. Sampai saat itu yang lama tetap berlaku."),
+      title: tr("Kode Worker baru belum dipasang: {0}", names(renewing)),
+      text: tr("Tempel kodenya di Cloudflare. Sampai saat itu yang lama tetap bekerja."),
       action: tr("Buka jalur masuk"),
       section: "tunnels",
     })

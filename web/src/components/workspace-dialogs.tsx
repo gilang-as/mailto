@@ -56,7 +56,7 @@ export function WorkspaceDialogs({ dialog, onClose }: { dialog: DialogState | nu
       case "secret":
         return {
           title: tr("Tempel ini di Cloudflare"),
-          text: tr("Hanya ditampilkan sekali. Kalau terlewat, buat secret baru dari menu akunnya."),
+          text: tr("Hanya ditampilkan sekali. Kalau terlewat, klik Kode Worker lagi di Jalur masuk."),
           body: <SecretResult source={dialog.source} secret={dialog.secret} />,
         }
       case "tunnel":

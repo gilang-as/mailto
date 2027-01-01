@@ -1,7 +1,7 @@
 import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
-import { handleEmail, requeueOrphans, retryDue } from "../src/relay";
+import worker from "../src/index";
+import { handleEmail, prepareDatabase, requeueOrphans, retryDue, targetList } from "../src/relay";
 
 const realFetch = globalThis.fetch;
 let db: Database;
@@ -10,6 +10,15 @@ let env: any;
 let failInsert = false;
 let calls: string[];
 let onCheck: (url: string, init: any) => Response;
+
+// Tabel di akun yang dipasang sebelum Worker membuat tabelnya sendiri.
+const OLD_SCHEMA = `
+CREATE TABLE queue (id TEXT PRIMARY KEY, r2_key TEXT NOT NULL, mail_from TEXT NOT NULL, rcpt_to TEXT NOT NULL, size INTEGER NOT NULL, received_at TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending', attempts INTEGER NOT NULL DEFAULT 0, next_attempt_at INTEGER NOT NULL, last_error TEXT);
+CREATE INDEX queue_due ON queue (next_attempt_at);
+CREATE TABLE usage (key TEXT PRIMARY KEY, value INTEGER NOT NULL);
+ALTER TABLE usage ADD COLUMN count INTEGER NOT NULL DEFAULT 0;
+CREATE TABLE counters (key TEXT PRIMARY KEY, value INTEGER NOT NULL) WITHOUT ROWID;
+CREATE TABLE blocks (value TEXT PRIMARY KEY) WITHOUT ROWID;`;
 
 const row = () => db.query("SELECT * FROM queue").get() as any;
 const pendingBytes = () => (db.query("SELECT value FROM usage WHERE key = 'pending_bytes'").get() as any)?.value;
@@ -45,9 +54,7 @@ beforeEach(() => {
   failInsert = false;
   rejected = undefined;
   db = new Database(":memory:");
-  for (const f of ["0001_queue.sql", "0002_usage.sql", "0003_limits.sql"]) {
-    db.exec(readFileSync(new URL(`../migrations/${f}`, import.meta.url), "utf8"));
-  }
+  db.exec(OLD_SCHEMA);
   objects = new Map();
   env = {
     TARGETS: JSON.stringify([
@@ -68,6 +75,7 @@ beforeEach(() => {
         }
       },
       prepare: (sql: string) => ({
+        sync: () => ({ results: db.query(sql).all() }),
         first: async (col: string) => (db.query(sql).get() as any)?.[col] ?? null,
         bind: (...args: any[]) => ({
           sync: () => {
@@ -306,4 +314,37 @@ test("tunnel pertama mati: alamat ditanyakan lewat tunnel kedua", async () => {
   onCheck = (url) => (url.includes("satu") ? new Response("", { status: 530 }) : Response.json({ ok: true, known: false }));
   expect(await handleEmail(mail(), env)).toBeNull();
   expect(rejected).toBe("Address not found");
+});
+
+test("database kosong: tabel dibuat sendiri, gagal sekali dicoba lagi, dan aman untuk tabel lama", async () => {
+  const columns = () =>
+    ["queue", "usage", "counters", "blocks"].map((t) => db.query(`SELECT name, type, "notnull", dflt_value, pk FROM pragma_table_info('${t}')`).all());
+  const old = columns();
+  db = new Database(":memory:");
+  const batch = env.DB.batch;
+  env.DB.batch = async () => {
+    throw new Error("D1 mati");
+  };
+  await expect(worker.email!(mail(), env, {} as any)).rejects.toThrow("D1 mati");
+  env.DB.batch = batch;
+  onFetch((_, init) => ack(init));
+  let sent: Promise<unknown> | undefined;
+  await worker.email!(mail(), env, { waitUntil: (p: Promise<unknown>) => void (sent = p) } as any);
+  await sent;
+  expect(calls).toHaveLength(1);
+  expect(objects.size).toBe(0);
+  expect(columns()).toEqual(old);
+  await prepareDatabase(env);
+});
+
+test("tujuan di dalam kode didahulukan, TARGETS tetap dipakai", () => {
+  const a = JSON.stringify([{ url: "https://kode.test/ingest", secret: "s1" }]);
+  const b = JSON.stringify([{ url: "https://env.test/ingest", secret: "s2" }]);
+  const hosts = (code: string, env?: string) => targetList(code, env).map((t) => new URL(t.url).host);
+  expect(hosts("__MAILTO_TARGETS__", b)).toEqual(["env.test"]);
+  expect(hosts(a)).toEqual(["kode.test"]);
+  expect(hosts(a, b)).toEqual(["kode.test", "env.test"]);
+  expect(hosts(a, "rusak")).toEqual(["kode.test"]);
+  expect(() => hosts("__MAILTO_TARGETS__")).toThrow("TARGETS kosong");
+  expect(() => hosts("__MAILTO_TARGETS__", "rusak")).toThrow();
 });
