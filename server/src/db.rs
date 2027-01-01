@@ -4,7 +4,7 @@ use anyhow::Result;
 use crate::sql::{self, Connection, OptionalExtension, named_params, params};
 use serde::Serialize;
 
-use crate::{connections, mail::Summary, spam::{self, Report, Verdict}, tags, totp, users};
+use crate::{connections, mail::Summary, spam::{self, Report, Verdict}, stats, tags, totp, users};
 
 #[derive(Clone)]
 pub struct Db(Arc<Mutex<Connection>>);
@@ -254,7 +254,7 @@ impl Db {
             conn.execute_batch(tags::SCHEMA_7)?;
         }
         if version < 8 {
-            conn.execute_batch(tags::SCHEMA_8)?;
+            conn.execute_batch(&format!("{}{}", tags::SCHEMA_8.replace("COMMIT;", ""), stats::SCHEMA_8.replace("BEGIN;", "")))?;
         }
         Ok(Self(Arc::new(Mutex::new(conn))))
     }
@@ -310,10 +310,11 @@ impl Db {
                 _ if report.score >= spam::THRESHOLD => "spam",
                 _ => "inbox",
             };
+            let delay = stats::seconds(&m.received_at).map(|t| (users::now() - t).max(0));
             let inserted = tx.execute(
-                "INSERT INTO messages (id, source, s3_key, mail_from, rcpt_to, domain, from_name, from_addr, subject, snippet, size, received_at, attachments, folder, spam_score, spam_reasons, verified, cf_score, address)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (source, id) DO NOTHING",
-                params![m.id, m.source, m.s3_key, m.mail_from, m.rcpt_to, domain, s.from_name, s.from_addr, s.subject, s.snippet, m.size as i64, m.received_at, s.attachments as i64, folder, report.score, reasons.join("\n"), report.verified.as_str(), report.cf_score, address],
+                "INSERT INTO messages (id, source, s3_key, mail_from, rcpt_to, domain, from_name, from_addr, subject, snippet, size, received_at, attachments, folder, spam_score, spam_reasons, verified, cf_score, address, delay)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (source, id) DO NOTHING",
+                params![m.id, m.source, m.s3_key, m.mail_from, m.rcpt_to, domain, s.from_name, s.from_addr, s.subject, s.snippet, m.size as i64, m.received_at, s.attachments as i64, folder, report.score, reasons.join("\n"), report.verified.as_str(), report.cf_score, address, delay],
             )?;
             if inserted == 1 {
                 let seq = tx.last_id()?;
@@ -727,21 +728,21 @@ mod tests {
         }
         assert!(db.put_domain(id, "tiga.com".into(), None, true).await.unwrap().is_err());
         assert!(db.delete_domain(id, "satu.com".into()).await.unwrap().is_err());
-        assert!(db.add_address(id, "a@dua.com".into(), vec![]).await.unwrap().is_err());
+        assert!(db.add_address(id, "a@dua.com".into(), "".into(), vec![]).await.unwrap().is_err());
         assert!(db.delete_address(id, "y@dua.com".into()).await.unwrap().is_err());
         assert!(db.create_own_address(id, "a@dua.com".into()).await.unwrap().is_err());
 
         // Di domainnya sendiri bisa.
-        db.add_address(id, "sales@satu.com".into(), vec![]).await.unwrap().unwrap();
+        db.add_address(id, "sales@satu.com".into(), "".into(), vec![]).await.unwrap().unwrap();
         db.create_user(id, input("ani@satu.com", &["satu.com"], 2, &["sales@satu.com"]), link("ani")).await.unwrap().unwrap();
         db.update_user(id, near.id, input("dekat@satu.com", &[], 0, &["sales@satu.com"])).await.unwrap().unwrap();
         db.renew_access(id, near.id, link("dekat-lagi")).await.unwrap().unwrap();
 
         // User biasa dan admin yang dinonaktifkan tidak bisa apa-apa.
         assert!(db.create_user(far.id, input("b@dua.com", &[], 0, &[]), link("z")).await.unwrap().is_err());
-        assert!(db.add_address(far.id, "b@dua.com".into(), vec![]).await.unwrap().is_err());
+        assert!(db.add_address(far.id, "b@dua.com".into(), "".into(), vec![]).await.unwrap().is_err());
         db.update_user(1, id, UserInput { disabled: true, ..admin_input("dina@satu.com", &["satu.com"]) }).await.unwrap().unwrap();
-        assert!(!matches!(db.add_address(id, "b@satu.com".into(), vec![]).await, Ok(Ok(()))));
+        assert!(!matches!(db.add_address(id, "b@satu.com".into(), "".into(), vec![]).await, Ok(Ok(()))));
         assert!(db.delete_domain(1, "satu.com".into()).await.unwrap().is_err());
 
         let log = db.activity(None).await.unwrap();
@@ -765,7 +766,7 @@ mod tests {
         let readers = async |address: &str| db.overview(1).await.unwrap().addresses.into_iter().find(|a| a.address == address).unwrap().users;
         assert_eq!(readers("promo@satu.com").await, ["budi@satu.com"]);
 
-        db.add_address(boss, "sales@satu.com".into(), vec![budi]).await.unwrap().unwrap();
+        db.add_address(boss, "sales@satu.com".into(), "".into(), vec![budi]).await.unwrap().unwrap();
         assert_eq!(readers("sales@satu.com").await, ["budi@satu.com"]);
         // Super admin ikut membaca; admin domain tidak bisa menambah atau melepasnya.
         db.set_readers(1, "sales@satu.com".into(), vec![1, budi]).await.unwrap().unwrap();

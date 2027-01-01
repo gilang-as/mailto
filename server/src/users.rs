@@ -71,7 +71,7 @@ pub struct Credentials {
 }
 
 impl User {
-    fn manages(&self, domain: &str) -> bool {
+    pub fn manages(&self, domain: &str) -> bool {
         self.role == Role::Super || (self.role == Role::Admin && self.manage_domains.iter().any(|d| d == domain))
     }
 }
@@ -93,6 +93,8 @@ pub struct Address {
     pub users: Vec<String>,
     /// Email utama seseorang, jadi tidak bisa dibagi atau dihapus.
     pub primary: bool,
+    /// Nama grup, boleh kosong.
+    pub name: String,
 }
 
 #[derive(Serialize)]
@@ -257,7 +259,7 @@ fn column(c: &Connection, sql: &str, id: i64) -> sql::Result<Vec<String>> {
     c.prepare(sql)?.query_map([id], |r| r.get(0))?.collect()
 }
 
-fn load_user(c: &Connection, id: i64) -> sql::Result<User> {
+pub fn load_user(c: &Connection, id: i64) -> sql::Result<User> {
     let mut user = c.query_row(
         "SELECT id, login, name, role, max_addresses, (SELECT count(*) FROM addresses WHERE created_by = users.id), temp_until IS NOT NULL, totp IS NOT NULL
          FROM users WHERE id = ?",
@@ -294,7 +296,7 @@ fn load_member(c: &Connection, id: i64) -> sql::Result<Member> {
     Ok(Member { user: load_user(c, id)?, disabled, pending, addresses })
 }
 
-fn domain_of(address: &str) -> &str {
+pub fn domain_of(address: &str) -> &str {
     address.rsplit_once('@').map_or("", |(_, d)| d)
 }
 
@@ -383,6 +385,14 @@ fn set_readers(tx: &Transaction, by: &User, address: &str, users: &[i64]) -> sql
         .query_map([address], |r| r.get(0))?
         .collect::<sql::Result<_>>()?;
     log(tx, &by.login, "address.edit", address, &if names.is_empty() { "tanpa pembaca".into() } else { format!("dibaca {}", names.join(" ")) })?;
+    Ok(Ok(()))
+}
+
+fn name_address(tx: &Transaction, address: &str, name: &str) -> sql::Result<Checked<()>> {
+    if name.chars().count() > 50 || name.chars().any(char::is_control) {
+        return Ok(Err("Nama paling panjang 50 karakter"));
+    }
+    tx.execute("UPDATE addresses SET name = ? WHERE address = ?", [name, address])?;
     Ok(Ok(()))
 }
 
@@ -503,6 +513,8 @@ fn give_access(tx: &Transaction, id: i64, access: &Access) -> sql::Result<()> {
         Access::Link(digest) => save_link(tx, id, digest)?,
         Access::Temporary(hash) => {
             tx.execute("DELETE FROM sessions WHERE user_id = ?", [id])?;
+            // Biasanya karena akunnya bermasalah, jadi kunci AI-nya juga dicabut.
+            tx.execute("DELETE FROM api_keys WHERE user_id = ?", [id])?;
             tx.execute("DELETE FROM links WHERE user_id = ?", [id])?;
             tx.execute("UPDATE users SET password = ?, temp_until = ? WHERE id = ?", params![hash, now() + TEMP_SECS, id])?
         }
@@ -667,6 +679,8 @@ impl Db {
             let Some(id) = id else { return Ok(Err("Link sudah dipakai atau kedaluwarsa. Minta link baru ke admin.")) };
             tx.execute("UPDATE users SET password = ?, temp_until = NULL WHERE id = ?", params![password, id])?;
             tx.execute("DELETE FROM sessions WHERE user_id = ?", [id])?;
+            // Biasanya karena akunnya bermasalah, jadi kunci AI-nya juga dicabut.
+            tx.execute("DELETE FROM api_keys WHERE user_id = ?", [id])?;
             let totp: bool = tx.query_row("SELECT totp IS NOT NULL FROM users WHERE id = ?", [id], |r| r.get(0))?;
             if !totp {
                 save_session(tx, id, &session)?;
@@ -724,13 +738,13 @@ impl Db {
             }
             let mut addresses: Vec<Address> = c
                 .prepare(
-                    "SELECT a.address, a.domain, coalesce(string_agg(u.login, ' '), ''), EXISTS (SELECT 1 FROM users p WHERE p.login = a.address)
+                    "SELECT a.address, a.domain, coalesce(string_agg(u.login, ' '), ''), EXISTS (SELECT 1 FROM users p WHERE p.login = a.address), a.name
                      FROM addresses a LEFT JOIN address_users au ON au.address = a.address LEFT JOIN users u ON u.id = au.user_id
                      GROUP BY a.address ORDER BY a.domain, a.address",
                 )?
                 .query_map((), |r| {
                     let names: String = r.get(2)?;
-                    Ok(Address { address: r.get(0)?, domain: r.get(1)?, users: names.split_whitespace().map(Into::into).collect(), primary: r.get(3)? })
+                    Ok(Address { address: r.get(0)?, domain: r.get(1)?, users: names.split_whitespace().map(Into::into).collect(), primary: r.get(3)?, name: r.get(4)? })
                 })?
                 .collect::<sql::Result<_>>()?;
             addresses.retain(|a| me.manages(&a.domain));
@@ -868,7 +882,7 @@ impl Db {
         .await
     }
 
-    pub async fn add_address(&self, by: i64, address: String, users: Vec<i64>) -> Result<Checked<()>> {
+    pub async fn add_address(&self, by: i64, address: String, name: String, users: Vec<i64>) -> Result<Checked<()>> {
         self.write(move |tx| {
             let by = actor(tx, by)?;
             if !by.manages(domain_of(&address)) {
@@ -878,7 +892,10 @@ impl Db {
             if let Err(e) = add_address(tx, &address, None)? {
                 return Ok(Err(e));
             }
-            log(tx, &by.login, "address.add", &address, "")?;
+            if let Err(e) = name_address(tx, &address, &name)? {
+                return Ok(Err(e));
+            }
+            log(tx, &by.login, "address.add", &address, &name)?;
             if users.is_empty() { Ok(Ok(())) } else { set_readers(tx, &by, &address, &users) }
         })
         .await
@@ -894,6 +911,36 @@ impl Db {
                 return Ok(Err("Alamat tidak ditemukan"));
             }
             set_readers(tx, &by, &address, &users)
+        })
+        .await
+    }
+
+    /// Mengubah nama atau alamat sebuah grup. Email lamanya ikut ke alamat baru.
+    pub async fn edit_address(&self, by: i64, old: String, new: String, name: String) -> Result<Checked<()>> {
+        self.write(move |tx| {
+            let by = actor(tx, by)?;
+            if !by.manages(domain_of(&old)) || !by.manages(domain_of(&new)) {
+                return Ok(Err(DENIED));
+            }
+            if tx.query_row("SELECT EXISTS (SELECT 1 FROM users WHERE login = ?)", [&old], |r| r.get(0))? {
+                return Ok(Err("Alamat ini email utama seseorang. Ganti email utamanya dulu."));
+            }
+            let Some(owner) = tx.query_row("SELECT created_by FROM addresses WHERE address = ?", [&old], |r| r.get::<Option<i64>>(0)).optional()? else {
+                return Ok(Err("Alamat tidak ditemukan"));
+            };
+            if old != new {
+                if domain_of(&old) != domain_of(&new) {
+                    return Ok(Err("Alamat hanya bisa diganti di domain yang sama"));
+                }
+                if let Err(e) = add_address(tx, &new, owner)? {
+                    return Ok(Err(e));
+                }
+                tx.execute("UPDATE address_users SET address = ? WHERE address = ?", [&new, &old])?;
+                tx.execute("UPDATE messages SET address = ? WHERE address = ?", [&new, &old])?;
+                tx.execute("DELETE FROM addresses WHERE address = ?", [&old])?;
+                log(tx, &by.login, "address.rename", &old, &new)?;
+            }
+            name_address(tx, &new, &name)
         })
         .await
     }

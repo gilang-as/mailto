@@ -50,12 +50,6 @@ beforeAll(async () => {
 })
 afterAll(() => server.remove())
 
-test("inbox belum bisa dibuka dari internet", async () => {
-  expect((await new Outside().get("/")).status).toBe(403)
-  // Tanpa dua langkah, super admin tidak bisa membukanya.
-  expect((await boss.put("/api/admin/inbox", { host: HOST, require_all: false })).status).toBe(400)
-})
-
 test("menyalakan butuh password dan kode yang benar", async () => {
   expect((await boss.post("/api/totp/enable", { code: "000000" })).status).toBe(400)
   expect((await boss.post("/api/totp/start", { password: "salah-sekali" })).status).toBe(400)
@@ -92,9 +86,10 @@ test("masuk butuh kode, dan tiap kode hanya sekali", async () => {
 })
 
 test("dari internet: cookie aman, https, dan dua langkah wajib untuk admin", async () => {
-  expect((await boss.put("/api/admin/inbox", { host: "bukan alamat", require_all: false })).status).toBe(400)
-  expect((await boss.put("/api/admin/inbox", { host: HOST, require_all: false })).status).toBe(204)
-  expect((await new Client(server.ui).call("GET", "/", undefined, { host: "lain.domainku.com" })).status).toBe(403)
+  // Alamat apa pun boleh dipakai tanpa didaftarkan.
+  expect((await new Client(server.ui).call("GET", "/api/health", undefined, { host: "lain.domainku.com" })).status).toBe(200)
+  // Situs lain tetap tidak bisa mengirim perintah.
+  expect((await boss.call("POST", "/api/logout", {}, { "sec-fetch-site": "cross-site" })).status).toBe(403)
 
   const http = await new Outside("203.0.113.5", "http").get("/?a=1")
   expect([http.status, http.headers.get("location")]).toEqual([308, `https://${HOST}/?a=1`])
@@ -124,12 +119,9 @@ test("dari internet: cookie aman, https, dan dua langkah wajib untuk admin", asy
   const start = (await dina.post("/api/totp/start", { password: PASSWORD })).body
   expect((await dina.post("/api/totp/enable", { code: totp(start.secret, step()) })).status).toBe(200)
   expect((await dina.get("/api/messages")).status).toBe(200)
-  expect((await dina.put("/api/admin/inbox", { host: "", require_all: false })).status).toBe(403)
 
   const budi = await make("budi@satu.com", "user")
   expect((await budi.get("/api/messages")).status).toBe(200)
-  await boss.put("/api/admin/inbox", { host: HOST, require_all: true })
-  expect((await budi.get("/api/messages")).status).toBe(403)
   // Dari jaringan sendiri tetap bisa.
   const home = new Client(server.ui)
   await home.login("budi@satu.com", PASSWORD)

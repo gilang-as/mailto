@@ -6,8 +6,10 @@ mod db;
 mod import;
 mod ingest;
 mod mail;
+mod mcp;
 mod spam;
 mod sql;
+mod stats;
 mod store;
 mod tags;
 mod totp;
@@ -107,7 +109,7 @@ async fn main() -> Result<()> {
     for name in connections::ignored(&config, &saved, &db.sources().await?) {
         tracing::warn!("{name} di config.toml diabaikan. Atur dari Pengaturan > Koneksi");
     }
-    for t in saved {
+    for t in saved.into_iter().filter(|t| t.enabled) {
         match t.token {
             Some(token) => tunnels.start(t.id, t.name, token).await,
             None => tracing::error!("token tunnel {} tidak bisa dibuka karena kunci S3 berubah. Tempel ulang di Pengaturan", t.name),
@@ -115,11 +117,10 @@ async fn main() -> Result<()> {
     }
 
     let instance = auth::token()?;
-    let inbox = std::sync::RwLock::new(db.inbox().await?);
     let ingest_app = ingest::router(Arc::new(ingest::Ingest::new(db.clone(), store.clone(), instance.clone())));
     tracing::info!("inbox: http://{}", config.ui.listen);
     tracing::info!("ingest untuk tunnel: http://{}", config.ingest.listen);
-    let ui_app = ui::router(Arc::new(ui::Ui { db, store, config: config.ui, tunnels: tunnels.clone(), vault, instance, limiter: Default::default(), setup_code, inbox }));
+    let ui_app = ui::router(Arc::new(ui::Ui { db, store, started: users::now(), tunnels: tunnels.clone(), vault, instance, limiter: Default::default(), setup_code }));
 
     tokio::spawn(async move {
         let mut term = signal(SignalKind::terminate()).expect("handler SIGTERM");

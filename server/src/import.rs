@@ -7,8 +7,8 @@ use anyhow::{Result, ensure};
 use crate::{db::{self, Db}, sql::{self, Connection, Value}};
 
 /// Urut supaya yang dirujuk selalu masuk lebih dulu.
-const TABLES: [&str; 20] = [
-    "messages", "rules", "users", "sessions", "links", "recovery_codes", "tunnels", "sources", "settings", "domains", "user_domains", "admin_domains",
+const TABLES: [&str; 22] = [
+    "messages", "rules", "users", "sessions", "links", "recovery_codes", "tunnels", "sources", "settings", "domains", "user_domains", "admin_domains", "rejected", "api_keys",
     "addresses", "address_users", "reads", "user_rules", "audit", "tags", "message_tags", "tag_filters",
 ];
 const PAGE: i64 = 500;

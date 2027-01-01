@@ -1,6 +1,6 @@
 //! API dan web inbox, di port terpisah dari penerima email.
 
-use std::{path::PathBuf, sync::{Arc, RwLock}};
+use std::{path::PathBuf, sync::Arc};
 
 use axum::{
     Extension, Json, Router,
@@ -15,7 +15,7 @@ use rust_embed::RustEmbed;
 use serde::Deserialize;
 use serde_json::json;
 
-use crate::{account, auth::Limiter, config, connections::{self, INSTANCE_HEADER, Vault}, db::{self, Db, Filter, Row}, mail, store::Store, tags, totp::{self, Inbox}, tunnel::Tunnels, users::{Role, User}};
+use crate::{account, auth::Limiter, connections::{self, INSTANCE_HEADER, Vault}, db::{self, Db, Filter, Row}, mail, mcp, stats, store::Store, tags, totp, tunnel::Tunnels, users::{Role, User}};
 
 #[derive(RustEmbed)]
 #[folder = "../web/dist"]
@@ -24,14 +24,14 @@ struct Assets;
 pub struct Ui {
     pub db: Db,
     pub store: Store,
-    pub config: config::Ui,
+    /// Detik sejak 1970 saat server dinyalakan.
+    pub started: i64,
     pub tunnels: Tunnels,
     pub vault: Vault,
     pub instance: String,
     pub limiter: Limiter,
     /// File berisi kode untuk wizard, dihapus setelah admin pertama dibuat.
     pub setup_code: PathBuf,
-    pub inbox: RwLock<Inbox>,
 }
 
 /// Dari mana permintaan ini datang. Ditentukan sekali di `guard`.
@@ -40,6 +40,13 @@ pub struct Origin {
     /// Lewat internet, bukan dari jaringan sendiri.
     pub public: bool,
     pub https: bool,
+}
+
+impl Origin {
+    /// Dari internet, password saja tidak cukup untuk admin.
+    pub fn must_enroll(self, user: &User) -> bool {
+        self.public && !user.totp && user.role != Role::User
+    }
 }
 
 /// Hash token sesi yang sedang dipakai.
@@ -63,8 +70,8 @@ pub type Result<T> = std::result::Result<T, Error>;
 pub type App = State<Arc<Ui>>;
 
 pub fn router(state: Arc<Ui>) -> Router {
-    let admin = account::admin().merge(totp::admin()).layer(middleware::from_fn(require_admin));
-    let owner = account::owner().merge(connections::routes()).merge(totp::owner()).layer(middleware::from_fn(require_super));
+    let admin = account::admin().merge(totp::admin()).merge(stats::routes()).layer(middleware::from_fn(require_admin));
+    let owner = account::owner().merge(connections::routes()).layer(middleware::from_fn(require_super));
     let private = Router::new()
         .route("/api/domains", get(domains))
         .route("/api/status", get(status))
@@ -79,6 +86,7 @@ pub fn router(state: Arc<Ui>) -> Router {
         .route("/api/messages/{seq}/attachments/{index}", get(attachment))
         .merge(account::member())
         .merge(totp::member())
+        .merge(mcp::member())
         .merge(tags::routes())
         .merge(admin)
         .merge(owner)
@@ -87,20 +95,13 @@ pub fn router(state: Arc<Ui>) -> Router {
         .merge(private)
         .route("/api/health", get(health))
         .merge(account::public())
+        .merge(mcp::public())
         .fallback(asset)
         .layer(middleware::from_fn_with_state(state.clone(), guard))
         .with_state(state)
 }
 
-fn host_allowed(host: &str, allowed: &[String]) -> bool {
-    let name = match host.strip_prefix('[') {
-        Some(v6) => v6.split(']').next().unwrap_or_default(),
-        None => host.split(':').next().unwrap_or_default(),
-    };
-    matches!(name, "localhost" | "127.0.0.1" | "::1") || allowed.iter().any(|a| a.eq_ignore_ascii_case(name))
-}
-
-/// Supaya tes alamat inbox tahu ia sampai ke server yang benar.
+/// Untuk pemantauan dari luar dan healthcheck.
 async fn health(State(ui): App) -> Response {
     ([(INSTANCE_HEADER, ui.instance.clone())], Json(json!({ "ok": true }))).into_response()
 }
@@ -113,7 +114,7 @@ async fn require_user(State(ui): App, Extension(origin): Extension<Origin>, mut 
     if user.must_change && path != "/api/password" {
         return Err(Error(StatusCode::FORBIDDEN, "Ganti password sementaramu dulu".into()));
     }
-    if origin.public && path != "/api/password" && !totp::ENROLL.contains(&path) && ui.inbox.read().unwrap().must_enroll(&user) {
+    if path != "/api/password" && !totp::ENROLL.contains(&path) && origin.must_enroll(&user) {
         return Err(Error(StatusCode::FORBIDDEN, "Nyalakan dulu verifikasi dua langkah".into()));
     }
     req.extensions_mut().insert(user);
@@ -140,32 +141,26 @@ fn text<'a>(headers: &'a HeaderMap, name: &str) -> &'a str {
 }
 
 /// Berlaku untuk semua halaman, termasuk sebelum login.
-async fn guard(State(ui): App, mut req: Request, next: Next) -> Response {
-    // Cek Host mencegah DNS rebinding dari situs lain.
-    let host = text(req.headers(), "host");
-    let inbox = ui.inbox.read().unwrap().host.clone();
-    let official = !inbox.is_empty() && host.eq_ignore_ascii_case(&inbox);
-    if !official && !host_allowed(host, &ui.config.allowed_hosts) {
-        return (StatusCode::FORBIDDEN, "Alamat ini belum didaftarkan di Mailto. Buka inbox dari jaringan sendiri, lalu isi di Buka dari internet.").into_response();
-    }
-    // Cloudflare selalu menambahkan header ini. Kalau orang lain memalsukannya, ia hanya memperketat untuk dirinya sendiri.
-    let public = official || req.headers().contains_key("cf-connecting-ip");
+async fn guard(mut req: Request, next: Next) -> Response {
+    // Inbox boleh dibuka dari alamat mana pun. Situs lain yang mengarahkan alamatnya ke sini tidak mendapat apa-apa: cookie
+    // sesi milik alamat aslinya, dan percobaan login dibatasi.
+    let public = req.headers().contains_key("cf-connecting-ip");
     let proto = text(req.headers(), "x-forwarded-proto");
-    if official && proto == "http" {
+    if public && proto == "http" {
         if req.method() != Method::GET {
             return (StatusCode::FORBIDDEN, "Pakai https").into_response();
         }
         let path = req.uri().path_and_query().map_or("/", |p| p.as_str());
-        return Redirect::permanent(&format!("https://{inbox}{path}")).into_response();
+        return Redirect::permanent(&format!("https://{}{path}", text(req.headers(), "host"))).into_response();
     }
-    let origin = Origin { public, https: official || proto == "https" };
+    let origin = Origin { public, https: proto == "https" };
     req.extensions_mut().insert(origin);
     // Subdomain lain dianggap satu situs oleh cookie SameSite, jadi asal permintaan diperiksa juga.
     let foreign = req.headers().get("sec-fetch-site").is_some_and(|v| v != "same-origin" && v != "none");
     if foreign && req.method() != Method::GET {
         return (StatusCode::FORBIDDEN, "Permintaan dari situs lain ditolak").into_response();
     }
-    let api = req.uri().path().starts_with("/api/");
+    let api = req.uri().path().starts_with("/api/") || req.uri().path() == "/mcp";
     let mut res = next.run(req).await;
     let h = res.headers_mut();
     h.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
@@ -175,7 +170,7 @@ async fn guard(State(ui): App, mut req: Request, next: Next) -> Response {
         header::CONTENT_SECURITY_POLICY,
         HeaderValue::from_static("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; object-src 'none'; form-action 'none'; base-uri 'self'; frame-ancestors 'none'"),
     );
-    if official {
+    if public {
         h.insert(header::STRICT_TRANSPORT_SECURITY, HeaderValue::from_static("max-age=31536000"));
         h.insert("x-robots-tag", HeaderValue::from_static("noindex"));
     }
@@ -191,16 +186,15 @@ async fn domains(State(ui): App, Extension(user): Extension<User>) -> Result<Res
 
 async fn status(State(ui): App, Extension(user): Extension<User>) -> Result<Response> {
     let spam_unread = ui.db.spam_unread(user.id).await?;
-    let inbox = ui.inbox.read().unwrap().clone();
     if user.role != Role::Super {
-        return Ok(Json(json!({ "spam_unread": spam_unread, "inbox": inbox })).into_response());
+        return Ok(Json(json!({ "spam_unread": spam_unread })).into_response());
     }
     let (storage, tunnels, sources) = tokio::join!(ui.store.healthy(), ui.db.tunnels(&ui.vault), ui.db.sources());
     let tunnels: Vec<_> = tunnels?
         .into_iter()
-        .map(|t| json!({ "id": t.id, "name": t.name, "hostname": t.hostname, "readable": t.token.is_some(), "status": ui.tunnels.status(t.id) }))
+        .map(|t| json!({ "id": t.id, "name": t.name, "hostname": t.hostname, "enabled": t.enabled, "readable": t.token.is_some(), "status": ui.tunnels.status(t.id) }))
         .collect();
-    Ok(Json(json!({ "spam_unread": spam_unread, "storage": storage, "tunnels": tunnels, "sources": sources?, "inbox": inbox })).into_response())
+    Ok(Json(json!({ "spam_unread": spam_unread, "storage": storage, "tunnels": tunnels, "sources": sources? })).into_response())
 }
 
 #[derive(Deserialize)]
@@ -221,7 +215,7 @@ async fn list(State(ui): App, Extension(user): Extension<User>, Query(p): Query<
     Ok(Json(ui.db.list(filter).await?).into_response())
 }
 
-async fn load(ui: &Ui, user: i64, seq: i64) -> Result<(Row, Vec<u8>)> {
+pub async fn load(ui: &Ui, user: i64, seq: i64) -> Result<(Row, Vec<u8>)> {
     let row = ui.db.get(user, seq).await?.ok_or_else(|| Error(StatusCode::NOT_FOUND, "Email tidak ditemukan".into()))?;
     let raw = ui.store.get(&row.s3_key).await.map_err(|e| {
         tracing::error!("{e:#}");
@@ -373,20 +367,5 @@ async fn asset(uri: Uri) -> Response {
             ([(header::CONTENT_TYPE, mime.as_ref().to_owned())], file.data).into_response()
         }
         None => StatusCode::NOT_FOUND.into_response(),
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::host_allowed;
-
-    #[test]
-    fn checks_host() {
-        for ok in ["localhost:8788", "127.0.0.1:8788", "[::1]:8788", "mail.lan"] {
-            assert!(host_allowed(ok, &["mail.lan".into()]), "{ok}");
-        }
-        for bad in ["", "jahat.com:8788", "localhost.jahat.com"] {
-            assert!(!host_allowed(bad, &[]), "{bad}");
-        }
     }
 }

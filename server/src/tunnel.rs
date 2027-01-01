@@ -1,7 +1,7 @@
 //! Menjalankan satu proses cloudflared per tunnel dan menghidupkannya lagi kalau berhenti.
 
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{BTreeMap, HashMap, VecDeque},
     process::Stdio,
     sync::{Arc, Mutex},
     time::{Duration, Instant},
@@ -32,7 +32,14 @@ pub struct Status {
     pub since: i64,
     pub restarts: u32,
     pub last_error: Option<String>,
+    /// Pusat data Cloudflare yang sedang tersambung, satu per koneksi.
+    pub locations: Vec<String>,
+    /// Baris terakhir dari cloudflared, untuk mencari masalah.
+    #[serde(skip)]
+    pub log: VecDeque<String>,
 }
+
+const LOG_LINES: usize = 200;
 
 impl Status {
     fn set(&mut self, state: State) {
@@ -68,7 +75,7 @@ impl Tunnels {
     pub async fn start(&self, id: i64, name: String, token: String) {
         let _guard = self.changing.lock().await;
         self.halt(id).await;
-        let status = Arc::new(Mutex::new(Status { state: State::Starting, since: now(), restarts: 0, last_error: None }));
+        let status = Arc::new(Mutex::new(Status { state: State::Starting, since: now(), restarts: 0, last_error: None, locations: vec![], log: VecDeque::new() }));
         let (stop, stopped) = watch::channel(false);
         let task = tokio::spawn(supervise(name, token, self.program.clone(), status.clone(), stopped, self.shutdown.clone()));
         self.running.lock().unwrap().insert(id, Running { status, stop, task });
@@ -123,6 +130,7 @@ async fn supervise(
         update(&|s| {
             s.set(State::Stopped);
             s.restarts += 1;
+            s.locations.clear();
             s.last_error = Some(error.clone());
         });
         if started.elapsed() > Duration::from_secs(60) {
@@ -139,10 +147,11 @@ async fn supervise(
 
 /// cloudflared memakai beberapa koneksi sekaligus dan tetap hidup saat semuanya putus, jadi tiap koneksi dihitung.
 /// `Some(jumlah)` kalau baris log ini mengubahnya.
-fn track(open: &mut HashSet<String>, line: &str) -> Option<usize> {
+fn track(open: &mut BTreeMap<String, String>, line: &str) -> Option<usize> {
     let index = line.split_once("connIndex=")?.1.split_whitespace().next()?.to_owned();
     if line.contains("Registered tunnel connection") {
-        open.insert(index);
+        let place = line.split_once("location=").and_then(|(_, r)| r.split_whitespace().next()).unwrap_or_default();
+        open.insert(index, place.to_owned());
     } else if ["Unregistered tunnel connection", "Connection terminated", "Lost connection", "Serve tunnel error", "Retrying connection"]
         .iter()
         .any(|t| line.contains(t))
@@ -169,10 +178,19 @@ async fn run(name: &str, token: &str, program: &str, update: &(impl Fn(&dyn Fn(&
     };
     let mut lines = BufReader::new(child.stderr.take().expect("stderr dipipe")).lines();
     let mut last = String::new();
-    let mut open = HashSet::new();
+    let mut open = BTreeMap::new();
     while let Ok(Some(line)) = lines.next_line().await {
         tracing::debug!(tunnel = name, "{line}");
-        match track(&mut open, &line) {
+        let line = line.replace(token, "***");
+        let changed = track(&mut open, &line);
+        update(&|s| {
+            s.locations = open.values().cloned().collect();
+            if s.log.len() == LOG_LINES {
+                s.log.pop_front();
+            }
+            s.log.push_back(line.chars().take(500).collect());
+        });
+        match changed {
             Some(0) => update(&|s| s.set(State::Starting)),
             Some(n) => {
                 if n == 1 && line.contains("Registered tunnel connection") {
@@ -201,9 +219,9 @@ mod tests {
 
     #[test]
     fn counts_connections() {
-        let mut open = HashSet::new();
+        let mut open = BTreeMap::new();
         let steps = [
-            ("INF Registered tunnel connection connIndex=0 connection=x", Some(1)),
+            ("INF Registered tunnel connection connIndex=0 connection=x ip=1.2.3.4 location=sin06 protocol=quic", Some(1)),
             ("INF Registered tunnel connection connIndex=1 connection=y", Some(2)),
             ("ERR Unable to reach the origin service connIndex=1 dest=z", None),
             ("ERR Serve tunnel error error=\"timeout\" connIndex=0", Some(1)),
@@ -213,6 +231,7 @@ mod tests {
         ];
         for (line, want) in steps {
             assert_eq!(track(&mut open, line), want, "{line}");
+            assert!(open.get("0").is_none_or(|p| p == "sin06"));
         }
     }
 

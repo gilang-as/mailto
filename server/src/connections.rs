@@ -20,7 +20,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sha2::{Digest, Sha256};
 
-use crate::{
+use crate::{account, 
     auth,
     config::{self, Config},
     db::Db,
@@ -101,6 +101,8 @@ pub struct Tunnel {
     pub hostname: String,
     /// `None` kalau tidak bisa didekripsi.
     pub token: Option<String>,
+    /// Mati kalau sengaja dihentikan.
+    pub enabled: bool,
 }
 
 #[derive(Clone, Serialize)]
@@ -142,6 +144,16 @@ pub struct Overview {
     pub users: i64,
     /// User yang belum pernah masuk.
     pub waiting: i64,
+    pub server: Server,
+}
+
+#[derive(Serialize)]
+pub struct Server {
+    pub version: &'static str,
+    /// Detik sejak 1970 saat server ini dinyalakan.
+    pub started: i64,
+    pub database: &'static str,
+    pub database_bytes: i64,
 }
 
 fn valid_name(name: &str) -> bool {
@@ -198,9 +210,9 @@ impl Db {
     pub async fn tunnels(&self, vault: &Vault) -> Result<Vec<Tunnel>> {
         let vault = vault.clone();
         self.call(move |c| {
-            c.prepare("SELECT id, name, hostname, token FROM tunnels ORDER BY id")?
+            c.prepare("SELECT id, name, hostname, token, enabled FROM tunnels ORDER BY id")?
                 .query_map((), |r| {
-                    Ok(Tunnel { id: r.get(0)?, name: r.get(1)?, hostname: r.get(2)?, token: vault.open(&r.get::<Vec<u8>>(3)?) })
+                    Ok(Tunnel { id: r.get(0)?, name: r.get(1)?, hostname: r.get(2)?, token: vault.open(&r.get::<Vec<u8>>(3)?), enabled: r.get(4)? })
                 })?
                 .collect()
         })
@@ -230,11 +242,28 @@ impl Db {
                 log(tx, &by.login, "tunnel.add", &name, "")?;
                 return Ok(Ok(id));
             };
-            if tx.execute("UPDATE tunnels SET name = ?, hostname = ?, token = coalesce(?, token) WHERE id = ?", params![name, hostname, token, id])? == 0 {
+            if tx.execute("UPDATE tunnels SET name = ?, hostname = ?, enabled = CASE WHEN ? = 1 THEN 1 ELSE enabled END, token = coalesce(?, token) WHERE id = ?", params![name, hostname, token.is_some(), token, id])? == 0 {
                 return Ok(Err("Jalur tidak ditemukan"));
             }
             log(tx, &by.login, "tunnel.edit", &name, if token.is_some() { "token diganti" } else { "" })?;
             Ok(Ok(id))
+        })
+        .await
+    }
+
+    /// `action`: tunnel.start, tunnel.restart, atau tunnel.stop.
+    async fn enable_tunnel(&self, by: i64, id: i64, action: &'static str) -> Result<Checked<()>> {
+        self.write(move |tx| {
+            let by = match owner(tx, by)? {
+                Ok(u) => u,
+                Err(e) => return Ok(Err(e)),
+            };
+            let name: Option<String> = tx
+                .query_row("UPDATE tunnels SET enabled = ? WHERE id = ? RETURNING name", params![action != "tunnel.stop", id], |r| r.get(0))
+                .optional()?;
+            let Some(name) = name else { return Ok(Err("Jalur tidak ditemukan")) };
+            log(tx, &by.login, action, &name, "")?;
+            Ok(Ok(()))
         })
         .await
     }
@@ -389,7 +418,7 @@ impl Db {
     }
 
     /// Angka untuk halaman Ringkasan, tanpa isi atau pengirim email. `offset`: selisih menit zona waktu dari UTC.
-    async fn summary(&self, offset: i32) -> Result<Overview> {
+    async fn summary(&self, offset: i32, started: i64) -> Result<Overview> {
         let offset = i64::from(offset.clamp(-900, 900));
         self.call(move |c| {
             let (mails, bytes, last_mail) =
@@ -420,7 +449,14 @@ impl Db {
                 (),
                 |r| Ok((r.get(0)?, r.get(1)?)),
             )?;
-            Ok(Overview { mails, bytes, last_mail, days, domains, users, waiting })
+            let size = if c.is_postgres() { "SELECT pg_database_size(current_database())" } else { "SELECT page_count * page_size FROM pragma_page_count(), pragma_page_size()" };
+            let server = Server {
+                version: env!("CARGO_PKG_VERSION"),
+                started,
+                database: if c.is_postgres() { "postgres" } else { "sqlite" },
+                database_bytes: c.query_row(size, (), |r| r.get(0))?,
+            };
+            Ok(Overview { mails, bytes, last_mail, days, domains, users, waiting, server })
         })
         .await
     }
@@ -433,6 +469,9 @@ pub fn routes() -> Router<Arc<Ui>> {
         .route("/api/admin/tunnels", post(add_tunnel))
         .route("/api/admin/tunnels/{id}", put(edit_tunnel).delete(remove_tunnel))
         .route("/api/admin/tunnels/{id}/test", post(test_tunnel))
+        .route("/api/admin/tunnels/{id}/restart", post(restart_tunnel))
+        .route("/api/admin/tunnels/{id}/stop", post(stop_tunnel))
+        .route("/api/admin/tunnels/{id}/log", get(tunnel_log))
         .route("/api/admin/sources", post(add_source))
         .route("/api/admin/sources/{id}", put(edit_source).delete(remove_source))
         .route("/api/admin/sources/{id}/secret", post(renew_source))
@@ -449,7 +488,7 @@ struct OverviewParams {
 }
 
 async fn overview(State(ui): App, Query(p): Query<OverviewParams>) -> ui::Result<Response> {
-    Ok(Json(ui.db.summary(p.offset).await?).into_response())
+    Ok(Json(ui.db.summary(p.offset, ui.started).await?).into_response())
 }
 
 #[derive(Deserialize)]
@@ -491,13 +530,34 @@ async fn remove_tunnel(State(ui): App, Extension(me): Extension<User>, Path(id):
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// Juga menyalakan jalur yang sedang dihentikan.
+async fn restart_tunnel(State(ui): App, Extension(me): Extension<User>, Path(id): Path<i64>) -> ui::Result<StatusCode> {
+    let tunnel = ui.db.tunnels(&ui.vault).await?.into_iter().find(|t| t.id == id).ok_or_else(|| account::bad("Jalur tidak ditemukan"))?;
+    let token = tunnel.token.ok_or_else(|| account::bad("Token jalur ini tidak bisa dibuka lagi. Tempel ulang tokennya."))?;
+    checked(ui.db.enable_tunnel(me.id, id, if tunnel.enabled { "tunnel.restart" } else { "tunnel.start" }).await?)?;
+    ui.tunnels.start(id, tunnel.name, token).await;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Tetap berhenti setelah server dimulai ulang, sampai dijalankan lagi.
+async fn stop_tunnel(State(ui): App, Extension(me): Extension<User>, Path(id): Path<i64>) -> ui::Result<StatusCode> {
+    checked(ui.db.enable_tunnel(me.id, id, "tunnel.stop").await?)?;
+    ui.tunnels.stop(id).await;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn tunnel_log(State(ui): App, Path(id): Path<i64>) -> ui::Result<Response> {
+    let lines = ui.tunnels.status(id).map(|s| s.log).unwrap_or_default();
+    Ok(Json(json!({ "lines": lines })).into_response())
+}
+
 /// Memanggil server ini lewat internet, jadi DNS, Cloudflare, dan tunnel ikut teruji.
 async fn test_tunnel(State(ui): App, Path(id): Path<i64>) -> ui::Result<Response> {
     let host = ui.db.tunnels(&ui.vault).await?.into_iter().find(|t| t.id == id).map(|t| t.hostname).unwrap_or_default();
     if host.is_empty() {
         return Err(Error(StatusCode::BAD_REQUEST, "Isi dulu alamat jalurnya".into()));
     }
-    let problem = match probe(&format!("https://{host}/health"), &ui.instance, 8787).await {
+    let problem = match probe(&format!("https://{host}/health"), &ui.instance).await {
         Ok(()) => None,
         Err(text) => Some(text),
     };
@@ -506,8 +566,7 @@ async fn test_tunnel(State(ui): App, Path(id): Path<i64>) -> ui::Result<Response
 
 pub const INSTANCE_HEADER: &str = "x-mailto-instance";
 
-/// `port`: yang seharusnya ditulis di Service URL.
-pub async fn probe(url: &str, instance: &str, port: u16) -> std::result::Result<(), String> {
+async fn probe(url: &str, instance: &str) -> std::result::Result<(), String> {
     let client = reqwest::Client::builder()
         .timeout(Duration::from_secs(10))
         .redirect(reqwest::redirect::Policy::none())
@@ -522,13 +581,9 @@ pub async fn probe(url: &str, instance: &str, port: u16) -> std::result::Result<
         Some(_) => Err("Alamat ini menuju Mailto lain, bukan yang ini.".into()),
         None if res.status().as_u16() == 530 => Err("Alamatnya ada, tetapi jalurnya tidak tersambung.".into()),
         None if res.status().is_redirection() || res.status() == StatusCode::FORBIDDEN => {
-            Err(if port == 8787 {
-                "Alamat ini dijaga Cloudflare Access, jadi tidak bisa dites dari sini. Pastikan TARGETS berisi token Access-nya.".into()
-            } else {
-                "Alamat ini dijaga Cloudflare, jadi tidak bisa dites dari sini. Coba buka sendiri di browser.".into()
-            })
+            Err("Alamat ini dijaga Cloudflare Access, jadi tidak bisa dites dari sini. Pastikan TARGETS berisi token Access-nya.".into())
         }
-        None => Err(format!("Alamat ini tidak sampai ke Mailto. Di Cloudflare, Service URL harus http://127.0.0.1:{port}.")),
+        None => Err("Alamat ini tidak sampai ke Mailto. Di Cloudflare, Service URL harus http://127.0.0.1:8787.".into()),
     }
 }
 

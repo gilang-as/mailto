@@ -105,8 +105,14 @@ async fn check(State(state): State<Arc<Ingest>>, headers: HeaderMap, body: Body)
         return fail(StatusCode::BAD_REQUEST, "permintaan tidak valid");
     };
     link(&state.db, &source, &b.to).await;
+    let to = b.to.clone();
     match state.db.accepts(b.to).await {
-        Ok(known) => (StatusCode::OK, Json(json!({ "ok": true, "known": known }))),
+        Ok(known) => {
+            if !known {
+                state.db.count_rejected(&to).await;
+            }
+            (StatusCode::OK, Json(json!({ "ok": true, "known": known })))
+        }
         Err(e) => {
             tracing::error!("gagal memeriksa alamat: {e:#}");
             fail(StatusCode::SERVICE_UNAVAILABLE, "database lokal gagal")
@@ -170,6 +176,7 @@ async fn save(state: &Ingest, source: &str, meta: Meta, body: Bytes) -> Result<b
     }
     // Diterima Worker selagi server mati: sudah terlambat untuk ditolak, jadi dibuang tanpa disimpan.
     if !state.db.accepts(meta.to.clone()).await? {
+        state.db.count_rejected(&meta.to).await;
         tracing::info!(source, id = meta.id, "dibuang, alamat tujuan tidak terdaftar");
         return Ok(true);
     }

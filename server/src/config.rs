@@ -49,8 +49,8 @@ pub struct Ui {
     /// Sisa versi lama, diabaikan. Login sekarang memakai akun user.
     #[serde(default, rename = "password")]
     pub _password: Option<String>,
-    #[serde(default)]
-    pub allowed_hosts: Vec<String>,
+    #[serde(default, rename = "allowed_hosts")]
+    _allowed_hosts: Option<Vec<String>>,
 }
 
 #[derive(Deserialize)]
@@ -88,17 +88,16 @@ impl Default for Ingest {
 
 impl Default for Ui {
     fn default() -> Self {
-        Self { listen: default_ui(), _password: None, allowed_hosts: vec![] }
+        Self { listen: default_ui(), _password: None, _allowed_hosts: None }
     }
 }
 
 /// Variabel lingkungan menggantikan isi file. Yang kosong diabaikan.
-const ENV: [(&str, &str, &str); 12] = [
+const ENV: [(&str, &str, &str); 11] = [
     ("MAILTO_DATA_DIR", "", "data_dir"),
     ("MAILTO_CLOUDFLARED", "", "cloudflared"),
     ("MAILTO_INGEST_LISTEN", "ingest", "listen"),
     ("MAILTO_UI_LISTEN", "ui", "listen"),
-    ("MAILTO_ALLOWED_HOSTS", "ui", "allowed_hosts"),
     ("MAILTO_DATABASE_URL", "database", "url"),
     ("MAILTO_DATABASE_CA", "database", "ca"),
     ("MAILTO_S3_ENDPOINT", "s3", "endpoint"),
@@ -135,18 +134,13 @@ impl Config {
         let mut table: toml::Table = toml::from_str(text)?;
         for (name, section, key) in ENV {
             let Some(value) = env(name).map(|v| v.trim().to_owned()).filter(|v| !v.is_empty()) else { continue };
-            let value = if key == "allowed_hosts" {
-                toml::Value::Array(value.split(',').map(|h| h.trim().into()).collect())
-            } else {
-                value.into()
-            };
             let target = if section.is_empty() {
                 &mut table
             } else {
                 let entry = table.entry(section).or_insert_with(|| toml::Table::new().into());
                 entry.as_table_mut().with_context(|| format!("{section} harus berupa tabel"))?
             };
-            target.insert(key.into(), value);
+            target.insert(key.into(), value.into());
         }
         ensure!(table.contains_key("s3"), "penyimpanan S3 belum diisi. Isi [s3] di file konfigurasi, atau MAILTO_S3_ENDPOINT dan teman-temannya");
         let config: Self = table.try_into()?;
@@ -211,14 +205,13 @@ mod tests {
                 "MAILTO_DATABASE_URL" => "postgres://a@b/c",
                 "MAILTO_S3_ENDPOINT" => "https://s3.contoh.com",
                 "MAILTO_S3_BUCKET" | "MAILTO_S3_ACCESS_KEY" | "MAILTO_S3_SECRET_KEY" => "x",
-                "MAILTO_ALLOWED_HOSTS" => "a.lan, b.lan",
                 "MAILTO_S3_REGION" => " ",
                 _ => return None,
             }
             .to_owned())
         };
         let c = super::Config::parse("", env).unwrap();
-        assert_eq!((c.ui.listen.port(), c.ui.allowed_hosts.len(), c.s3.region.as_str()), (8788, 2, "us-east-1"));
+        assert_eq!((c.ui.listen.port(), c.s3.region.as_str()), (8788, "us-east-1"));
         let c = super::Config::parse("[ui]\nlisten = \"0.0.0.0:1\"\n[s3]\nendpoint = \"lama\"", env).unwrap();
         assert_eq!((c.ui.listen.port(), c.s3.endpoint.as_str(), c.database.url.as_deref()), (1, "https://s3.contoh.com", Some("postgres://a@b/c")));
         assert!(super::Config::parse("", |_| None).is_err());

@@ -51,7 +51,6 @@ pub const SCHEMA_8: &str = "
     BEGIN;
     ALTER TABLE tags ADD COLUMN parent INTEGER REFERENCES tags ON DELETE SET NULL;
     CREATE INDEX tags_parent ON tags (parent);
-    PRAGMA user_version = 8;
     COMMIT;";
 
 const COLORS: [&str; 8] = ["red", "orange", "yellow", "green", "teal", "blue", "purple", "pink"];

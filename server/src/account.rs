@@ -102,13 +102,13 @@ fn check_password(p: &str) -> Result<()> {
 }
 
 /// Kunci pembatas untuk satu pengirim. Lewat Cloudflare header ini tidak bisa dipalsukan pengunjung.
-fn client(headers: &HeaderMap) -> &str {
+pub fn client(headers: &HeaderMap) -> &str {
     headers.get("cf-connecting-ip").and_then(|h| h.to_str().ok()).unwrap_or("lokal")
 }
 
 async fn session(State(ui): App, Extension(origin): Extension<Origin>, headers: HeaderMap) -> Result<Response> {
     let user = current_user(&ui, &headers, origin).await?.map(|(u, _)| u);
-    let must_totp = origin.public && user.as_ref().is_some_and(|u| ui.inbox.read().unwrap().must_enroll(u));
+    let must_totp = user.as_ref().is_some_and(|u| origin.must_enroll(u));
     let setup = user.is_none() && !ui.db.setup_done().await?;
     Ok(Json(json!({ "setup": setup, "user": user, "must_totp": must_totp })).into_response())
 }
@@ -260,6 +260,8 @@ struct AddressBody {
     /// Siapa yang membacanya. Hanya dipakai route admin.
     #[serde(default)]
     users: Vec<i64>,
+    #[serde(default)]
+    name: String,
 }
 
 async fn create_address(State(ui): App, Extension(user): Extension<User>, Json(b): Json<AddressBody>) -> Result<StatusCode> {
@@ -353,6 +355,9 @@ struct MoveBody {
 #[derive(Deserialize)]
 struct ReadersBody {
     users: Vec<i64>,
+    /// Alamat dan nama baru. Kosong kalau hanya pembacanya yang diubah.
+    address: Option<String>,
+    name: Option<String>,
 }
 
 async fn add_domain(State(ui): App, Extension(me): Extension<User>, Json(b): Json<DomainBody>) -> Result<StatusCode> {
@@ -368,11 +373,15 @@ async fn delete_domain(State(ui): App, Extension(me): Extension<User>, Path(name
 }
 
 async fn add_address(State(ui): App, Extension(me): Extension<User>, Json(b): Json<AddressBody>) -> Result<StatusCode> {
-    done(ui.db.add_address(me.id, b.address.trim().to_lowercase(), b.users).await?)
+    done(ui.db.add_address(me.id, b.address.trim().to_lowercase(), b.name.trim().to_owned(), b.users).await?)
 }
 
 async fn set_readers(State(ui): App, Extension(me): Extension<User>, Path(address): Path<String>, Json(b): Json<ReadersBody>) -> Result<StatusCode> {
-    done(ui.db.set_readers(me.id, address, b.users).await?)
+    let next = b.address.map_or_else(|| address.clone(), |a| a.trim().to_lowercase());
+    if let Some(name) = b.name {
+        ui.db.edit_address(me.id, address, next.clone(), name.trim().to_owned()).await?.map_err(bad)?;
+    }
+    done(ui.db.set_readers(me.id, next, b.users).await?)
 }
 
 async fn delete_address(State(ui): App, Extension(me): Extension<User>, Path(address): Path<String>) -> Result<StatusCode> {

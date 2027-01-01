@@ -17,10 +17,16 @@ const freePort = () =>
 export class Server {
   readonly dir = mkdtempSync(join(tmpdir(), "mailto-"))
   ui = ""
+  /** Ganti dengan `fakeStorage()` kalau tesnya menyimpan email. */
+  storage = "http://127.0.0.1:1"
   ingest = ""
   private process?: Bun.Subprocess
   /** Kalau MAILTO_TEST_POSTGRES berisi alamat Postgres, tiap server memakai skema kosongnya sendiri di sana. */
   private env: Record<string, string | undefined> = { ...process.env }
+
+  get schema() {
+    return this.env.MAILTO_DATABASE_URL?.split("%3D")[1]
+  }
 
   /** `same`: memakai database Postgres yang sama. */
   constructor(same?: Server) {
@@ -45,7 +51,7 @@ export class Server {
       `data_dir = ${JSON.stringify(join(this.dir, "data"))}
 ingest = { listen = "127.0.0.1:${b}" }
 ui = { listen = "127.0.0.1:${a}" }
-s3 = { endpoint = "http://127.0.0.1:1", bucket = "tes", access_key = "a", secret_key = "b" }
+s3 = { endpoint = "${this.storage}", bucket = "tes", access_key = "a", secret_key = "b" }
 ${extra}`
     )
     this.process = Bun.spawn([binary, join(this.dir, "config.toml")], { env: this.env, stdout: "ignore", stderr: "ignore" })
@@ -79,11 +85,39 @@ ${extra}`
     const res = await fetch(this.ingest + "/check", { method: "POST", headers: { authorization: `Bearer ${secret}` }, body: JSON.stringify({ to }) })
     return { status: res.status, body: await res.json() }
   }
+
+  /** Mengirim satu email seperti Worker. */
+  send = async (secret: string, to: string, mail: { from: string; subject: string; text: string; at?: Date; headers?: string }) => {
+    const body = `From: ${mail.from}\r\nTo: ${to}\r\nSubject: ${mail.subject}\r\n${mail.headers ?? ""}\r\n${mail.text}`
+    const size = new TextEncoder().encode(body).length
+    const meta = { id: crypto.randomUUID(), from: mail.from, to, received_at: (mail.at ?? new Date()).toISOString(), size }
+    const res = await fetch(this.ingest + "/ingest", {
+      method: "POST",
+      headers: { authorization: `Bearer ${secret}`, "x-mail-meta": encodeURIComponent(JSON.stringify(meta)) },
+      body,
+    })
+    return { status: res.status, body: await res.json() }
+  }
+}
+
+/** S3 tiruan di memori. */
+export function fakeStorage() {
+  const files = new Map<string, ArrayBuffer>()
+  return Bun.serve({
+    port: 0,
+    hostname: "127.0.0.1",
+    async fetch(req) {
+      const { pathname } = new URL(req.url)
+      if (req.method === "PUT") files.set(pathname, await req.arrayBuffer())
+      const file = files.get(pathname)
+      return req.method === "GET" && !file ? new Response(null, { status: 404 }) : new Response(req.method === "GET" ? file : null, { headers: { etag: '"x"' } })
+    },
+  })
 }
 
 /** Satu browser: menyimpan cookie-nya sendiri. */
 export class Client {
-  constructor(readonly base: string) {}
+  constructor(public base: string) {}
   cookie = ""
   async call(method: string, path: string, body?: unknown, headers: Record<string, string> = {}) {
     const res = await fetch(this.base + path, {

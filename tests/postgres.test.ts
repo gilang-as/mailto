@@ -14,7 +14,10 @@ test.skipIf(!url)("tersambung lagi setelah putus, dan satu database hanya untuk 
     const other = new Server(server)
     await expect(other.start("", 15)).rejects.toThrow("tidak menyala")
     await other.remove()
-    await sql.unsafe("SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE application_name = 'mailto' AND pid <> pg_backend_pid()")
+    // Hanya koneksi server ini, dikenali dari kuncinya. Tes lain bisa memakai Postgres yang sama.
+    const cut = await sql.unsafe(`SELECT pg_terminate_backend(pid) FROM pg_locks WHERE locktype = 'advisory' AND classid = 72617
+      AND CAST(objid AS BIGINT) = (CAST(hashtext('${server.schema}') AS BIGINT) & 4294967295)`)
+    expect(cut.length).toBe(1)
     await Bun.sleep(300)
     let ok = false
     for (let i = 0; i < 20 && !ok; i++) {
