@@ -1,7 +1,7 @@
 import { CodeIcon, CloudIcon, PencilIcon, PlusIcon, RefreshCwIcon, ScrollTextIcon, SquareIcon, Trash2Icon, WaypointsIcon } from "lucide-react"
 import { useState } from "react"
 
-import { deleteTunnel, TestTunnel } from "@/components/connection-forms"
+import { deleteTunnel, TestTunnel, TunnelAddress } from "@/components/connection-forms"
 import { CopyButton } from "@/components/copy-button"
 import { FormError } from "@/components/field"
 import { Panel, StatusIcon, Technical } from "@/components/settings-parts"
@@ -12,7 +12,7 @@ import { useSubmit } from "@/hooks/use-submit"
 import { useWorkspace } from "@/hooks/use-workspace"
 import { api, type Source, type Tunnel } from "@/lib/api"
 import { ago } from "@/lib/format"
-import { neverSeen, sourceState, tunnelOf, tunnelState } from "@/lib/health"
+import { isUp, neverSeen, sourceState, tunnelOf, tunnelState } from "@/lib/health"
 import { tr } from "@/lib/i18n"
 
 function Log({ load }: { load: () => Promise<{ lines: string[] }> }) {
@@ -112,7 +112,7 @@ function TunnelCard({ tunnel: t, sources, tunnels }: { tunnel: Tunnel; sources: 
         </Button>
       </div>
       <FormError>{restart.error}</FormError>
-      {t.hostname && <TestTunnel tunnel={t} />}
+      {t.hostname ? <TestTunnel tunnel={t} /> : isUp(t) && <TunnelAddress tunnel={t} onSaved={reload} />}
       {log && <Log load={log} />}
     </li>
   )

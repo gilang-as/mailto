@@ -14,7 +14,7 @@ import { LOCALE, tr } from "@/lib/i18n"
 type Stop = { icon: LucideIcon; title: string; what: string; tone: Tone; state: string }
 
 /** The four stops of an email from the internet until it is stored. */
-function journey({ tunnels = [], sources = [], storage }: Status): Stop[] {
+function journey({ tunnels = [], sources = [], storage }: Status, ready: boolean): Stop[] {
   const up = tunnels.filter(isUp).length
   const seen = sources.filter((s) => !neverSeen(s)).length
   const starting = tunnels.some((t) => t.status?.state === "starting")
@@ -33,22 +33,23 @@ function journey({ tunnels = [], sources = [], storage }: Status): Stop[] {
       tone: up > 0 ? "ok" : tunnels.length === 0 ? "off" : starting ? "wait" : "bad",
       state: up > 0 ? tr("Connected") : tunnels.length === 0 ? tr("Not set up") : starting ? tr("Connecting") : tr("Disconnected"),
     },
-    { icon: InboxIcon, title: "Mailto", what: tr("Sorts mail and hands it out"), tone: "ok", state: tr("On") },
+    { icon: InboxIcon, title: "Mailto", what: ready ? tr("Sorts mail and hands it out") : tr("Runs on this server"), tone: "ok", state: tr("On") },
     {
       icon: HardDriveIcon,
       title: tr("Storage"),
-      what: tr("Keeps all your mail"),
+      what: ready ? tr("Keeps all your mail") : tr("Runs on this server"),
       tone: storage ? "ok" : "bad",
       state: storage ? tr("Ready") : tr("Not running"),
     },
   ]
 }
 
-function Journey({ stops }: { stops: Stop[] }) {
+function Journey({ stops, ready }: { stops: Stop[]; ready: boolean }) {
   return (
     <ol className="grid md:grid-cols-4">
       {stops.map(({ icon: Icon, ...s }, i) => {
-        const flowing = s.tone === "ok" && stops[i + 1]?.tone === "ok"
+        // Nothing flows before the setup is finished, even though this server already runs.
+        const flowing = ready && s.tone === "ok" && stops[i + 1]?.tone === "ok"
         return (
           <li key={s.title} className="relative flex gap-3 pb-6 last:pb-0 md:flex-col md:items-center md:gap-2 md:pb-0 md:text-center">
             {i < stops.length - 1 && (
@@ -105,7 +106,7 @@ export function SettingsOverview() {
             <p className="text-sm text-muted-foreground">{head.text}</p>
           </div>
         </div>
-        <Journey stops={journey(status)} />
+        <Journey stops={journey(status, ready)} ready={ready} />
       </section>
 
       {!ready && (
@@ -125,10 +126,10 @@ export function SettingsOverview() {
                   </h3>
                   <p className="text-muted-foreground">{s.text}</p>
                 </div>
-                {!s.done && (
-                  <Button variant={s === next ? "default" : "outline"} onClick={() => onOpen(s.section, s.arg)}>
-                    {tr("Start")}
-                  </Button>
+                {s === next ? (
+                  <Button onClick={() => onOpen(s.section, s.arg)}>{tr("Start")}</Button>
+                ) : (
+                  !s.done && <span className="text-xs text-muted-foreground">{tr("After step {0}", i)}</span>
                 )}
               </li>
             ))}
@@ -170,30 +171,33 @@ export function SettingsOverview() {
         ))}
       </dl>
 
-      <div className="grid gap-4 @2xl:grid-cols-[1fr_15rem]">
-        <div className="rounded-xl border p-4 sm:p-5">
-          <DailyChart days={data.days} />
-          <p className="mt-3 text-sm text-muted-foreground">
-            {tr("{0} email stored, {1}.|{0} emails stored, {1}.", data.mails.toLocaleString(LOCALE), fileSize(data.bytes))}
-          </p>
+      {/* Empty charts and zeros say nothing before the setup is finished. */}
+      {(ready || data.mails > 0) && (
+        <div className="grid gap-4 @2xl:grid-cols-[1fr_15rem]">
+          <div className="rounded-xl border p-4 sm:p-5">
+            <DailyChart days={data.days} />
+            <p className="mt-3 text-sm text-muted-foreground">
+              {tr("{0} email stored, {1}.|{0} emails stored, {1}.", data.mails.toLocaleString(LOCALE), fileSize(data.bytes))}
+            </p>
+          </div>
+          <div className="grid grid-cols-2 gap-4 @2xl:grid-cols-1">
+            {tiles.map((t) => (
+              <button
+                key={t.label}
+                type="button"
+                onClick={() => onOpen(t.section)}
+                className="flex flex-col justify-between gap-2 rounded-xl border p-4 text-left sm:p-5 outline-none hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50"
+              >
+                <span className="flex items-center justify-between text-sm font-medium">
+                  {t.label} <ArrowRightIcon className="size-4 text-muted-foreground" aria-hidden />
+                </span>
+                <span className="text-3xl font-semibold">{t.value}</span>
+                <span className="text-xs text-muted-foreground">{t.note}</span>
+              </button>
+            ))}
+          </div>
         </div>
-        <div className="grid grid-cols-2 gap-4 @2xl:grid-cols-1">
-          {tiles.map((t) => (
-            <button
-              key={t.label}
-              type="button"
-              onClick={() => onOpen(t.section)}
-              className="flex flex-col justify-between gap-2 rounded-xl border p-4 text-left sm:p-5 outline-none hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50"
-            >
-              <span className="flex items-center justify-between text-sm font-medium">
-                {t.label} <ArrowRightIcon className="size-4 text-muted-foreground" aria-hidden />
-              </span>
-              <span className="text-3xl font-semibold">{t.value}</span>
-              <span className="text-xs text-muted-foreground">{t.note}</span>
-            </button>
-          ))}
-        </div>
-      </div>
+      )}
     </>
   )
 }

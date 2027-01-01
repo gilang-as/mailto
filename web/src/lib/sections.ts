@@ -27,7 +27,7 @@ type Info = { id: Section; area: Area; icon: LucideIcon; label: string; hint: st
 const ALL: Role[] = ["super", "admin", "user"]
 
 export const SECTIONS: Info[] = [
-  { id: "overview", area: "workspace", icon: LayoutDashboardIcon, label: tr("Overview"), hint: tr("Is mail arriving normally"), roles: ["super"] },
+  { id: "overview", area: "workspace", icon: LayoutDashboardIcon, label: tr("Overview"), hint: tr("Is mail arriving normally?"), roles: ["super"] },
   { id: "workspace", area: "workspace", icon: Building2Icon, label: "Workspace", hint: tr("How each domain is doing. Click one to see everything."), roles: ["super", "admin"] },
   { id: "tunnels", area: "workspace", icon: WaypointsIcon, label: tr("Tunnels"), hint: tr("How mail travels from Cloudflare to this server."), roles: ["super"] },
   { id: "people", area: "workspace", icon: UsersIcon, label: tr("People"), hint: tr("Everyone with an account. There is no sign-up, you create the accounts."), roles: ["super", "admin"] },

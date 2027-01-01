@@ -149,7 +149,7 @@ export const isReady = (status: Status, summary: Summary, people: Overview) =>
 /** One sentence about the state of mail, for Overview and the Status button. */
 export function headline(status: Status, issues: Issue[], ready: boolean, last: string | null): { tone: Tone; title: string; text: string } {
   const tunnels = status.tunnels ?? []
-  if (!ready) return { tone: "todo", title: tr("Mailto is not ready to receive mail yet"), text: tr("Finish the steps below. Only once.") }
+  if (!ready) return { tone: "todo", title: tr("Mailto is not ready to receive mail yet"), text: tr("Finish the steps below. You only do this once.") }
   const lastMail = last ? tr("Last email arrived {0}.", ago(last)) : tr("No mail has arrived yet.")
   if (!status.storage || !tunnels.some(isUp)) {
     if (status.storage && tunnels.some((t) => t.status?.state === "starting"))

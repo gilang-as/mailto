@@ -37,20 +37,69 @@ export function TunnelForm({ tunnel, count, onSaved }: { tunnel: Tunnel | null; 
         autoComplete="off"
         required={!tunnel}
       />
+      {/* A new tunnel has no address yet: it is created in Cloudflare after the tunnel, and TunnelAddress asks for it. */}
+      {tunnel && (
+        <Field
+          label={tr("Tunnel address")}
+          hint={tr("The address you created in the tunnel's Routes tab.")}
+          placeholder={tr("mail-in.example.com")}
+          value={hostname}
+          onChange={(e) => setHostname(e.target.value)}
+          autoCapitalize="none"
+          autoComplete="off"
+          spellCheck={false}
+        />
+      )}
+      <Field label={tr("Name")} hint={tr("Only for you.")} value={name} onChange={(e) => setName(e.target.value)} maxLength={50} autoComplete="off" required />
+      <FormError>{form.error}</FormError>
+      <Button type="submit" disabled={form.busy}>
+        {tunnel ? tr("Save") : tr("Connect")}
+      </Button>
+    </form>
+  )
+}
+
+/** The step after adding a tunnel: the address the Worker sends mail to. */
+export function TunnelAddress({ tunnel, onSaved }: { tunnel: Tunnel; onSaved: () => Promise<void> }) {
+  const [hostname, setHostname] = useState("")
+  const form = useSubmit(async () => {
+    await api.admin.saveTunnel(tunnel.id, { name: tunnel.name, hostname: cleanHost(hostname), token: "" })
+    await onSaved()
+  })
+  return (
+    <form className="flex flex-col gap-3 rounded-xl border p-4 text-sm" onSubmit={form.submit}>
+      <div className="flex items-start gap-3">
+        <StatusIcon tone="todo" className="size-6" />
+        <div>
+          <h3 className="font-medium">{tr("One step left: give this tunnel an address")}</h3>
+          <p className="text-muted-foreground">{tr("Cloudflare sends mail to this address.")}</p>
+        </div>
+      </div>
+      <ol className="flex list-decimal flex-col gap-1 pl-5 marker:text-muted-foreground">
+        <li>
+          {tr("In Cloudflare, open the tunnel, tab ")}<strong>Routes › Add route › Published application</strong>.
+        </li>
+        <li>
+          {tr("Enter a one-level subdomain, for example ")}<code>mail-in</code>{tr(", then choose your domain.")}
+        </li>
+        <li>
+          Service URL: <code>http://127.0.0.1:8787</code>
+        </li>
+        <li>{tr("Enter the address you just created:")}</li>
+      </ol>
       <Field
         label={tr("Tunnel address")}
-        hint={tr("The address you created in the tunnel's Routes tab. You can fill this in later.")}
         placeholder={tr("mail-in.example.com")}
         value={hostname}
         onChange={(e) => setHostname(e.target.value)}
         autoCapitalize="none"
         autoComplete="off"
         spellCheck={false}
+        required
       />
-      <Field label={tr("Name")} hint={tr("Only for you.")} value={name} onChange={(e) => setName(e.target.value)} maxLength={50} autoComplete="off" required />
       <FormError>{form.error}</FormError>
-      <Button type="submit" disabled={form.busy}>
-        {tunnel ? tr("Save") : tr("Connect")}
+      <Button type="submit" className="w-fit" disabled={form.busy}>
+        {tr("Save")}
       </Button>
     </form>
   )
