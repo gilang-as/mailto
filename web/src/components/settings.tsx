@@ -2,8 +2,10 @@ import { ChevronLeftIcon } from "lucide-react"
 import { useEffect, useRef } from "react"
 
 import { ActivityLog } from "@/components/activity"
+import { Credits } from "@/components/credits"
 import { ConnectDomain } from "@/components/connect-domain"
 import { FormError } from "@/components/field"
+import { SettingsAbout } from "@/components/settings-about"
 import { SettingsProfile, SettingsSecurity } from "@/components/settings-account"
 import { SettingsAppearance } from "@/components/settings-appearance"
 import { SettingsAi } from "@/components/settings-ai"
@@ -65,6 +67,7 @@ export function Settings({ section, arg, onAccount }: { section: Section; arg: s
         {section === "tunnels" && <SettingsTunnels />}
         {section === "ai" && <SettingsAi />}
         {section === "activity" && <ActivityLog />}
+        {section === "about" ? <SettingsAbout /> : <Credits className="mt-4 border-t pt-4" />}
       </div>
     </div>
   )

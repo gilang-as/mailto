@@ -30,7 +30,7 @@ export function Root() {
 
   useEffect(() => {
     void Promise.resolve().then(load)
-    const signedOut = () => setSession({ setup: false, user: null, must_totp: false })
+    const signedOut = () => setSession({ setup: false, user: null, must_totp: false, version: null })
     const hash = () => setInvite(readInvite())
     addEventListener(SIGNED_OUT, signedOut)
     addEventListener("hashchange", hash)

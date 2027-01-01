@@ -36,6 +36,11 @@ FROM scratch AS paket
 COPY --from=pack /out /
 
 FROM debian:trixie-slim
+LABEL org.opencontainers.image.title="Mailto" \
+      org.opencontainers.image.authors="Gilang Adi S" \
+      org.opencontainers.image.source="https://github.com/gilang-as/mailto" \
+      org.opencontainers.image.url="https://apps.gilang.dev/apps/mailto" \
+      org.opencontainers.image.licenses="MIT"
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates && rm -rf /var/lib/apt/lists/*
 COPY --from=cloudflared /usr/local/bin/cloudflared /usr/local/bin/cloudflared
 COPY --from=server /app/server/target/release/mailto-server /usr/local/bin/mailto-server

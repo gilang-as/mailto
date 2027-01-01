@@ -74,6 +74,7 @@ RustFS + SQLite. The full picture and the installation steps are in [README.md](
 | `web/src/components/email-frame.tsx`, `web/src/lib/email-html.ts` | The HTML email body: cleaned, with its own CSP, in an iframe without scripts, centred, and scaled down when wide |
 | `web/src/lib/{invite,headers,zip,attachments}.ts` | Reads invitations, contacts, and headers, creates ZIP files, and lists the attachment types that may be shown. Tests are in `tests/reader.test.ts` |
 | `web/src/lib/face.ts`, `web/src/components/face.tsx`, `face-editor.tsx`, `web/src/hooks/use-reactions.ts` | The face (`boopface` package): options, display, editor, and the events it reacts to through `feel()` |
+| `web/src/components/credits.tsx`, `settings-about.tsx` | Copyright and links on the sign-in and settings pages, and My account > About Mailto |
 | `web/src/lib/i18n.ts`, `en.ts` | Two languages: `tr()`, `fromServer()`, and the English dictionary |
 | `web/src/lib/api.ts` | Every API call and its types |
 | `web/src/components/ui/` | shadcn/ui components |

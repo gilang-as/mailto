@@ -78,7 +78,7 @@ export type User = {
 }
 
 /** `must_totp`: dibuka dari internet dan harus menyalakan dua langkah dulu. */
-export type Session = { setup: boolean; user: User | null; must_totp: boolean }
+export type Session = { setup: boolean; user: User | null; must_totp: boolean; version: string | null }
 /** `qr`: gambar kotak-kotak hitam sebagai path SVG. */
 export type TotpStart = { secret: string; uri: string; qr: { size: number; path: string } }
 export type Member = User & { disabled: boolean; pending: boolean; addresses: string[] }

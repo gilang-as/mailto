@@ -2,6 +2,7 @@ import {
   Building2Icon,
   BotIcon,
   HistoryIcon,
+  InfoIcon,
   LayoutDashboardIcon,
   LockKeyholeIcon,
   PaletteIcon,
@@ -39,6 +40,7 @@ export const SECTIONS: Info[] = [
   { id: "ai", area: "personal", icon: BotIcon, label: tr("Akses AI"), hint: tr("Supaya asisten AI bisa membaca emailmu lewat MCP"), roles: ALL },
   // Blokir dari selain super admin hanya berlaku untuk dirinya sendiri.
   { id: "rules", area: "personal", icon: ShieldIcon, label: tr("Pengirim diblokir"), hint: tr("Pengirim yang tidak kamu inginkan"), roles: ["admin", "user"] },
+  { id: "about", area: "personal", icon: InfoIcon, label: tr("Tentang Mailto"), hint: tr("Versi, lisensi, dan pembuatnya"), roles: ALL },
 ]
 
 const CONNECT: Info = { id: "connect", area: "workspace", icon: Building2Icon, label: tr("Hubungkan domain"), hint: tr("Ikuti langkahnya sampai email pertama masuk"), roles: ["super"] }

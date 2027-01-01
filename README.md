@@ -227,4 +227,4 @@ See [CONTRIBUTING.md](CONTRIBUTING.md). Detailed guides, in Indonesian: [install
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE) © 2026-2027 [Gilang Adi S](https://github.com/gilang-as) · [apps.gilang.dev](https://apps.gilang.dev)

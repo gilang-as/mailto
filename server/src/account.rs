@@ -109,9 +109,11 @@ pub fn client(headers: &HeaderMap) -> &str {
 
 async fn session(State(ui): App, Extension(origin): Extension<Origin>, headers: HeaderMap) -> Result<Response> {
     let user = current_user(&ui, &headers, origin).await?.map(|(u, _)| u);
+    // Versi hanya untuk yang sudah masuk, supaya orang luar tidak tahu celah mana yang mungkin ada.
+    let version = user.as_ref().map(|_| env!("CARGO_PKG_VERSION"));
     let must_totp = user.as_ref().is_some_and(|u| origin.must_enroll(u));
     let setup = user.is_none() && !ui.db.setup_done().await?;
-    Ok(Json(json!({ "setup": setup, "user": user, "must_totp": must_totp })).into_response())
+    Ok(Json(json!({ "setup": setup, "user": user, "must_totp": must_totp, "version": version })).into_response())
 }
 
 #[derive(Deserialize)]

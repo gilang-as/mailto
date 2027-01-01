@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react"
 
+import { Credits } from "@/components/credits"
 import { Field, FormError, PASSWORD } from "@/components/field"
 import { LanguageMenu } from "@/components/language-menu"
 import { ThemeMenu } from "@/components/theme-menu"
@@ -29,6 +30,7 @@ function Shell({ title, description, children }: { title: string; description?: 
         </div>
         {children}
       </div>
+      <Credits />
     </main>
   )
 }

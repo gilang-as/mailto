@@ -229,4 +229,4 @@ Lihat [CONTRIBUTING.md](CONTRIBUTING.md). Panduan rinci: [memasang di server](do
 
 ## Lisensi
 
-[MIT](LICENSE)
+[MIT](LICENSE) © 2026-2027 [Gilang Adi S](https://github.com/gilang-as) · [apps.gilang.dev](https://apps.gilang.dev)

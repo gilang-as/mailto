@@ -17,6 +17,7 @@ const PATHS: Record<Section, string> = {
   groups: "groups",
   ai: "ai",
   tags: "tags",
+  about: "about",
 }
 
 /** Alamat dari versi lama, supaya tautan yang sudah disimpan orang tetap bekerja. */
