@@ -92,8 +92,6 @@ supaya tetap di dalam kuota gratis, tetapi periksa juga pemakaianmu sendiri.
 
 Pilih salah satu. Dua cara pertama dimulai dengan SQLite dan RustFS, yang cocok untuk kebanyakan orang.
 
-> Dua cara pertama mengunduh rilis yang sudah diterbitkan. Selama belum ada rilis, build dari kode.
-
 <details open>
 <summary><b>Docker</b></summary>
 

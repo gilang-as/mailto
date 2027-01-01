@@ -90,8 +90,6 @@ within the free allowances, but check your own usage.
 
 Pick one. Both options start with SQLite and RustFS, which suits most people.
 
-> The first two options download a published release. Until there is one, build from source.
-
 <details open>
 <summary><b>Docker</b></summary>
 
