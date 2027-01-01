@@ -45,25 +45,26 @@ function AuthPage(props: {
 }
 
 export function LoginPage({ onDone }: { onDone: () => Promise<void> }) {
-  const [username, setUsername] = useState("")
+  const [login, setLogin] = useState("")
   const [password, setPassword] = useState("")
   const form = useSubmit(async () => {
-    await api.login(username, password)
+    await api.login(login, password)
     await onDone()
   })
   return (
     <AuthPage
       title="Masuk"
-      description="Belum punya akun? Minta undangan ke admin."
+      description="Belum punya akun? Minta ke admin."
       action="Masuk"
       {...form}
       onSubmit={form.submit}
     >
       <Field
-        label="Username"
-        value={username}
-        onChange={(e) => setUsername(e.target.value)}
+        label="Email"
+        value={login}
+        onChange={(e) => setLogin(e.target.value)}
         autoComplete="username"
+        inputMode="email"
         autoCapitalize="none"
         spellCheck={false}
         required
@@ -81,18 +82,56 @@ export function LoginPage({ onDone }: { onDone: () => Promise<void> }) {
   )
 }
 
-export function SetupPage({ onDone }: { onDone: () => Promise<void> }) {
-  const [code, setCode] = useState("")
-  const [name, setName] = useState("")
-  const [username, setUsername] = useState("")
+/** Hanya muncul setelah masuk dengan password sementara. */
+export function NewPasswordPage({ login, onDone }: { login: string; onDone: () => Promise<void> }) {
+  const [current, setCurrent] = useState("")
   const [password, setPassword] = useState("")
   const form = useSubmit(async () => {
-    await api.setup({ code, name, username, password })
+    await api.changePassword(current, password)
     await onDone()
   })
   return (
     <AuthPage
-      title="Buat akun admin"
+      title="Buat password sendiri"
+      description="Password sementara dari admin harus diganti sebelum inbox bisa dibuka."
+      action="Simpan dan lanjut"
+      {...form}
+      onSubmit={form.submit}
+    >
+      <input type="text" name="username" autoComplete="username" value={login} readOnly hidden />
+      <Field
+        label="Password sementara"
+        type="password"
+        value={current}
+        onChange={(e) => setCurrent(e.target.value)}
+        autoComplete="current-password"
+        required
+        autoFocus
+      />
+      <Field
+        label="Password baru"
+        hint="Minimal 10 karakter."
+        {...PASSWORD}
+        value={password}
+        onChange={(e) => setPassword(e.target.value)}
+        autoComplete="new-password"
+      />
+    </AuthPage>
+  )
+}
+
+export function SetupPage({ onDone }: { onDone: () => Promise<void> }) {
+  const [code, setCode] = useState("")
+  const [name, setName] = useState("")
+  const [email, setEmail] = useState("")
+  const [password, setPassword] = useState("")
+  const form = useSubmit(async () => {
+    await api.setup({ code, name, email, password })
+    await onDone()
+  })
+  return (
+    <AuthPage
+      title="Buat super admin"
       description="Hanya sekali. Setelah ini halaman setup tertutup."
       action="Buat akun"
       {...form}
@@ -110,9 +149,11 @@ export function SetupPage({ onDone }: { onDone: () => Promise<void> }) {
       />
       <Field label="Nama" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" maxLength={100} required />
       <Field
-        label="Username"
-        value={username}
-        onChange={(e) => setUsername(e.target.value)}
+        label="Email"
+        hint="Untuk masuk. Boleh email di luar Mailto, karena domainnya baru ditambahkan nanti."
+        type="email"
+        value={email}
+        onChange={(e) => setEmail(e.target.value)}
         autoComplete="username"
         autoCapitalize="none"
         spellCheck={false}
@@ -131,12 +172,12 @@ export function SetupPage({ onDone }: { onDone: () => Promise<void> }) {
 }
 
 export function InvitePage({ token, onDone }: { token: string; onDone: () => void }) {
-  const [username, setUsername] = useState<string | null>(null)
+  const [login, setLogin] = useState<string | null>(null)
   const [dead, setDead] = useState<string | null>(null)
   const [password, setPassword] = useState("")
   useEffect(() => {
     api.linkInfo(token).then(
-      (r) => setUsername(r.username),
+      (r) => setLogin(r.login),
       (e: Error) => setDead(e.message)
     )
   }, [token])
@@ -151,20 +192,20 @@ export function InvitePage({ token, onDone }: { token: string; onDone: () => voi
       </AuthPage>
     )
   }
-  if (!username) return null
+  if (!login) return null
   return (
     <AuthPage
       title="Buat password"
       description={
         <>
-          Untuk akun <strong className="text-foreground">{username}</strong>. Pakai username ini untuk masuk nanti.
+          Untuk akun <strong className="text-foreground">{login}</strong>. Pakai ini untuk masuk nanti.
         </>
       }
       action="Simpan dan masuk"
       {...form}
       onSubmit={form.submit}
     >
-      <input type="text" name="username" autoComplete="username" value={username} readOnly hidden />
+      <input type="text" name="username" autoComplete="username" value={login} readOnly hidden />
       <Field
         label="Password baru"
         hint="Minimal 10 karakter."

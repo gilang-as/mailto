@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react"
 
 import App from "@/App"
-import { InvitePage, LoginPage, SetupPage } from "@/components/auth-pages"
+import { InvitePage, LoginPage, NewPasswordPage, SetupPage } from "@/components/auth-pages"
 import { Button } from "@/components/ui/button"
 import { api, SIGNED_OUT, type Session } from "@/lib/api"
 import { hideSplash } from "@/lib/splash"
@@ -19,7 +19,7 @@ export function Root() {
       const s = await api.session()
       setSession(s)
       setError(null)
-      if (!s.user) hideSplash() // selain itu ditutup setelah daftar email siap
+      if (!s.user || s.user.must_change) hideSplash() // selain itu ditutup setelah daftar email siap
     } catch (e) {
       setError((e as Error).message)
       hideSplash()
@@ -60,5 +60,6 @@ export function Root() {
   if (session.setup) return <SetupPage onDone={load} />
   if (invite) return <InvitePage key={invite} token={invite} onDone={leaveInvite} />
   if (!session.user) return <LoginPage onDone={load} />
+  if (session.user.must_change) return <NewPasswordPage login={session.user.login} onDone={load} />
   return <App key={session.user.id} user={session.user} onAccount={load} />
 }

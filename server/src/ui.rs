@@ -15,7 +15,7 @@ use rust_embed::RustEmbed;
 use serde::Deserialize;
 use serde_json::json;
 
-use crate::{account, auth::Limiter, config, db::{self, Db, Filter, Row}, mail, store::Store, tunnel::Statuses, users::User};
+use crate::{account, auth::Limiter, config, db::{self, Db, Filter, Row}, mail, store::Store, tunnel::Statuses, users::{Role, User}};
 
 #[derive(RustEmbed)]
 #[folder = "../web/dist"]
@@ -50,6 +50,7 @@ pub type App = State<Arc<Ui>>;
 
 pub fn router(state: Arc<Ui>) -> Router {
     let admin = account::admin().layer(middleware::from_fn(require_admin));
+    let owner = account::owner().layer(middleware::from_fn(require_super));
     let private = Router::new()
         .route("/api/domains", get(domains))
         .route("/api/status", get(status))
@@ -64,6 +65,7 @@ pub fn router(state: Arc<Ui>) -> Router {
         .route("/api/messages/{seq}/attachments/{index}", get(attachment))
         .merge(account::member())
         .merge(admin)
+        .merge(owner)
         .layer(middleware::from_fn_with_state(state.clone(), require_user));
     Router::new()
         .merge(private)
@@ -85,13 +87,23 @@ async fn require_user(State(ui): App, mut req: Request, next: Next) -> Result<Re
     let user = account::current_user(&ui, req.headers())
         .await?
         .ok_or_else(|| Error(StatusCode::UNAUTHORIZED, "Silakan masuk dulu".into()))?;
+    if user.must_change && req.uri().path() != "/api/password" {
+        return Err(Error(StatusCode::FORBIDDEN, "Ganti password sementaramu dulu".into()));
+    }
     req.extensions_mut().insert(user);
     Ok(next.run(req).await)
 }
 
 async fn require_admin(Extension(user): Extension<User>, req: Request, next: Next) -> Result<Response> {
-    if !user.admin {
+    if user.role == Role::User {
         return Err(Error(StatusCode::FORBIDDEN, "Hanya untuk admin".into()));
+    }
+    Ok(next.run(req).await)
+}
+
+async fn require_super(Extension(user): Extension<User>, req: Request, next: Next) -> Result<Response> {
+    if user.role != Role::Super {
+        return Err(Error(StatusCode::FORBIDDEN, "Hanya untuk super admin".into()));
     }
     Ok(next.run(req).await)
 }
@@ -130,7 +142,7 @@ async fn domains(State(ui): App, Extension(user): Extension<User>) -> Result<Res
 
 async fn status(State(ui): App, Extension(user): Extension<User>) -> Result<Response> {
     let spam_unread = ui.db.spam_unread(user.id).await?;
-    if !user.admin {
+    if user.role != Role::Super {
         return Ok(Json(json!({ "spam_unread": spam_unread })).into_response());
     }
     let storage = ui.store.healthy().await;
@@ -189,16 +201,18 @@ fn sender(row: &Row) -> &str {
     if row.from_addr.is_empty() { &row.mail_from } else { &row.from_addr }
 }
 
-/// Blokir dari admin berlaku untuk semua dan ditolak di Cloudflare; blokir dari user hanya memindahkan ke Spam miliknya.
+/// Blokir dari super admin berlaku untuk semua dan ditolak di Cloudflare; dari yang lain hanya memindahkan ke Spam miliknya.
 async fn save_block(ui: &Ui, user: &User, value: String) -> Result<()> {
     if !db::valid_rule(&value) {
         return Err(Error(StatusCode::BAD_REQUEST, "Alamat tidak valid".into()));
     }
-    Ok(if user.admin {
-        ui.db.set_rule(value, "block").await?
+    if user.role == Role::Super {
+        ui.db.set_rule(value.clone(), "block").await?;
+        ui.db.note(user.login.clone(), "rule.add", value).await?;
     } else {
-        ui.db.set_user_rule(user.id, value, Some("spam")).await?
-    })
+        ui.db.set_user_rule(user.id, value, Some("spam")).await?;
+    }
+    Ok(())
 }
 
 #[derive(Deserialize)]
@@ -236,7 +250,7 @@ async fn block(State(ui): App, Extension(user): Extension<User>, Path(seq): Path
     let value = match b.scope {
         Scope::Sender => format!("from:{}", sender(&row)),
         Scope::Domain => format!("from:@{}", sender(&row).rsplit_once('@').map(|(_, d)| d).unwrap_or_default()),
-        Scope::Recipient if !user.admin => return Err(Error(StatusCode::FORBIDDEN, "Hanya admin yang bisa menutup alamat".into())),
+        Scope::Recipient if user.role != Role::Super => return Err(Error(StatusCode::FORBIDDEN, "Hanya super admin yang bisa menutup alamat".into())),
         Scope::Recipient => format!("to:{}", row.address),
     };
     save_block(&ui, &user, value).await?;
@@ -245,7 +259,7 @@ async fn block(State(ui): App, Extension(user): Extension<User>, Path(seq): Path
 }
 
 async fn rules(State(ui): App, Extension(user): Extension<User>) -> Result<Response> {
-    Ok(Json(ui.db.rules(user.id, user.admin).await?).into_response())
+    Ok(Json(ui.db.rules(user.id, user.role == Role::Super).await?).into_response())
 }
 
 #[derive(Deserialize)]
@@ -267,10 +281,11 @@ async fn add_rule(State(ui): App, Extension(user): Extension<User>, Json(b): Jso
 async fn remove_rule(State(ui): App, Extension(user): Extension<User>, Json(b): Json<RemoveBody>) -> Result<StatusCode> {
     if !b.global {
         ui.db.set_user_rule(user.id, b.value, None).await?;
-    } else if user.admin && db::valid_rule(&b.value) {
-        ui.db.set_rule(b.value, "none").await?;
+    } else if user.role == Role::Super && db::valid_rule(&b.value) {
+        ui.db.set_rule(b.value.clone(), "none").await?;
+        ui.db.note(user.login, "rule.delete", b.value).await?;
     } else {
-        return Err(Error(StatusCode::FORBIDDEN, "Hanya admin yang bisa menghapus aturan ini".into()));
+        return Err(Error(StatusCode::FORBIDDEN, "Hanya super admin yang bisa menghapus aturan ini".into()));
     }
     Ok(StatusCode::NO_CONTENT)
 }

@@ -132,11 +132,11 @@ Kalau berhasil, pasang ke domain lain, atau semuanya dengan `--all`.
 
 ## 8. Membuka inbox
 
-Lewat SSH dari komputermu, lalu buka <http://localhost:8788>. Pertama kali, buat akun admin dengan kode
+Lewat SSH dari komputermu, lalu buka <http://localhost:8788>. Pertama kali, buat super admin dengan kode
 dari `cat /opt/mailto/data/setup-code.txt`, lalu daftarkan domain dan alamat emailmu di menu **Console**. Lakukan ini
 sebelum email sungguhan diarahkan ke sini: setelah admin dibuat, email ke alamat yang belum terdaftar ditolak.
 
-User lain diundang dari Console. Link undangannya memakai alamat yang sedang kamu buka, jadi kalau kamu membukanya lewat
+Akun lain dibuat dari Console. Link undangannya memakai alamat yang sedang kamu buka, jadi kalau kamu membukanya lewat
 `localhost`, link itu hanya bisa dipakai di komputer yang tersambung lewat SSH ke server.
 
 ```sh

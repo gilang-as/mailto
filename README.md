@@ -6,7 +6,8 @@ Inbox untuk menerima email dari banyak domain lewat Cloudflare, lalu menyimpanny
 Hanya menerima, tidak bisa mengirim atau membalas email.
 
 - Banyak domain, banyak akun Cloudflare, satu inbox
-- Banyak user lewat undangan; tiap user hanya melihat email ke alamat miliknya
+- Akun dibuat admin, seperti email kantor: satu email utama untuk masuk, ditambah email lain di domain mana pun
+- Tiga peran: super admin, admin domain, dan user; tiap orang hanya melihat email ke alamat miliknya
 - Alamat yang tidak terdaftar ditolak sebelum email disimpan
 - Email menunggu di Cloudflare selama server mati, lalu dihapus dari sana setelah terkirim
 - Anti spam, batas pemakaian harian, 12 tema, dan bisa dipasang sebagai PWA
@@ -55,16 +56,28 @@ Cukup Docker. RustFS, server Rust, web inbox, dan `cloudflared` jalan dalam satu
 docker compose up -d --build
 ```
 
-Buka <http://localhost:8788>, lalu buat akun admin dengan kode dari `data/setup-code.txt`. Wizard ini hanya bisa dipakai sekali.
+Buka <http://localhost:8788>, lalu buat super admin dengan kode dari `data/setup-code.txt`. Wizard ini hanya bisa dipakai sekali.
+Emailnya boleh di luar Mailto, karena domainmu baru ditambahkan setelah itu.
 
 Setelah itu semuanya lewat menu **Console**:
 
 - **Domain dan alamat:** email ke alamat yang tidak terdaftar ditolak. `nama+apa-saja@domain` masuk ke `nama@domain`.
   Domain baru di sini juga harus diarahkan ke Worker di Cloudflare (langkah 4).
-- **User:** tidak ada pendaftaran. Admin membuat user, memilih alamatnya, lalu mengirim link undangannya sendiri.
-  User hanya melihat email ke alamat miliknya, dan bisa diizinkan membuat alamat sendiri di domain tertentu.
-- **Lupa password:** admin membuat link reset dari daftar user.
-- **Blokir:** dari admin berlaku untuk semua user dan ditolak di Cloudflare; dari user biasa hanya masuk ke Spam miliknya.
+- **Akun:** tidak ada pendaftaran. Admin membuat akun dengan satu email utama, yang dipakai untuk masuk dan langsung terdaftar sebagai
+  alamat. Email tambahan bisa dari domain lain dan boleh dipakai bersama, misalnya `sales@`; email utama tidak bisa dibagi.
+- **Masuk pertama kali:** lewat link undangan, atau password sementara yang wajib diganti. Keduanya berlaku 7 hari. Lupa password
+  ditangani dengan cara yang sama dari daftar user.
+- **Peran:**
+
+  | | Super admin | Admin domain | User |
+  |---|---|---|---|
+  | Membuat dan mereset user, mengatur alamat | Semua | Hanya di domainnya | - |
+  | Membuat alamat untuk diri sendiri | Ya | Di domainnya | Kalau diizinkan |
+  | Domain, peran, tunnel, catatan aktivitas | Ya | - | - |
+
+  Admin domain hanya bisa mengurus user yang semua alamatnya ada di domainnya. Admin tidak otomatis melihat email orang lain, tetapi
+  ia bisa memasang alamat ke akun lain atau mereset password; semua itu tercatat di **Aktivitas**.
+- **Blokir:** dari super admin berlaku untuk semua dan ditolak di Cloudflare; dari yang lain hanya masuk ke Spam miliknya.
 
 Tunnel dan akun Cloudflare masih diatur lewat `config.toml` dan Wrangler, belum dari Console.
 
@@ -142,6 +155,8 @@ aturan alamat khusus yang sudah ada di Email Routing tetap didahulukan.
 
 ## Pemeliharaan
 
+- **Update dari versi dengan username:** backup `data/` dulu, karena versi lama tidak bisa membuka database yang sudah diperbarui. Admin lama
+  menjadi super admin dan tetap masuk dengan username-nya, sampai email utamanya diisi di Console.
 - **Update dari versi satu password:** backup `data/`, update server lebih dulu, baru Worker. Password `[ui]` di `config.toml`
   tidak dipakai lagi. Admin pertama mewarisi semua email lama, dan alamat yang pernah menerima email otomatis terdaftar.
 
@@ -162,7 +177,7 @@ aturan alamat khusus yang sudah ada di Email Routing tetap didahulukan.
 - **Tanpa Wrangler:** ikuti [docs/cloudflare-manual.md](docs/cloudflare-manual.md). Buat ulang `worker/manual/worker.js` dengan
   `cd worker && bun run manual` setelah mengubah kode.
 - **Backup:** `data/mail.db` dan volume Docker `rustfs_data`. `docker compose down -v` menghapus semua email.
-- **Tes:** `cd worker && bun test`, `cd server && cargo test`
+- **Tes:** `cd worker && bun test`, `cd server && cargo test && cargo build`, lalu `bun test tests` dari folder utama
 - **Mengembangkan UI:** jalankan Compose, lalu `cd web && bun run dev`
 
 ## Tampilan dan PWA

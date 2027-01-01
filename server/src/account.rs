@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use axum::{
     Extension, Json, Router,
-    extract::{Path, State},
+    extract::{Path, Query, State},
     http::{HeaderMap, HeaderValue, StatusCode, header},
     response::{IntoResponse, Response},
     routing::{delete, get, post, put},
@@ -16,7 +16,7 @@ use subtle::ConstantTimeEq;
 use crate::{
     auth,
     ui::{App, Error, Result, Ui},
-    users::{Checked, SESSION_SECS, User, UserInput, valid_username},
+    users::{Access, Checked, SESSION_SECS, User, UserInput, valid_email},
 };
 
 const COOKIE: &str = "mailto_session";
@@ -46,11 +46,17 @@ pub fn admin() -> Router<Arc<Ui>> {
         .route("/api/admin", get(overview))
         .route("/api/admin/users", post(create_user))
         .route("/api/admin/users/{id}", put(update_user).delete(delete_user))
-        .route("/api/admin/users/{id}/link", post(renew_link))
-        .route("/api/admin/domains", post(add_domain))
-        .route("/api/admin/domains/{name}", delete(delete_domain))
+        .route("/api/admin/users/{id}/access", post(renew_access))
         .route("/api/admin/addresses", post(add_address))
         .route("/api/admin/addresses/{address}", delete(delete_address))
+}
+
+/// Hanya super admin.
+pub fn owner() -> Router<Arc<Ui>> {
+    Router::new()
+        .route("/api/admin/domains", post(add_domain))
+        .route("/api/admin/domains/{name}", delete(delete_domain))
+        .route("/api/admin/activity", get(activity))
 }
 
 fn bad(message: &str) -> Error {
@@ -104,7 +110,7 @@ async fn session(State(ui): App, headers: HeaderMap) -> Result<Response> {
 #[derive(Deserialize)]
 struct SetupBody {
     code: String,
-    username: String,
+    email: String,
     name: String,
     password: String,
 }
@@ -121,14 +127,17 @@ async fn setup(State(ui): App, headers: HeaderMap, Json(b): Json<SetupBody>) -> 
         ui.limiter.fail("setup");
         return Err(bad("Kode setup salah"));
     }
-    let (username, name) = (b.username.trim().to_lowercase(), b.name.trim().to_owned());
-    if !valid_username(&username) || name.is_empty() || name.len() > 100 {
-        return Err(bad("Username 2-64 karakter: huruf kecil, angka, titik, -, _ atau @. Nama wajib diisi."));
+    let (email, name) = (b.email.trim().to_lowercase(), b.name.trim().to_owned());
+    if !valid_email(&email) {
+        return Err(bad("Email tidak valid"));
+    }
+    if name.is_empty() || name.len() > 100 {
+        return Err(bad("Nama wajib diisi"));
     }
     check_password(&b.password)?;
     let token = auth::token()?;
     let hash = auth::hash(b.password).await?;
-    ui.db.create_first_admin(username, name, hash, auth::digest(&token)).await?.map_err(bad)?;
+    ui.db.create_first_admin(email, name, hash, auth::digest(&token)).await?.map_err(bad)?;
     let _ = tokio::fs::remove_file(&ui.setup_code).await;
     Ok(cookie(&headers, &token, SESSION_SECS))
 }
@@ -139,21 +148,21 @@ fn too_many() -> Error {
 
 #[derive(Deserialize)]
 struct LoginBody {
-    username: String,
+    login: String,
     password: String,
 }
 
 async fn login(State(ui): App, headers: HeaderMap, Json(b): Json<LoginBody>) -> Result<Response> {
-    let username: String = b.username.trim().to_lowercase().chars().take(64).collect();
-    let (one, all) = (format!("{username} {}", client(&headers)), format!("{username} *"));
+    let name: String = b.login.trim().to_lowercase().chars().take(254).collect();
+    let (one, all) = (format!("{name} {}", client(&headers)), format!("{name} *"));
     if ui.limiter.blocked(&one, MAX_FAILS) || ui.limiter.blocked(&all, MAX_FAILS_TOTAL) {
         return Err(too_many());
     }
-    let (id, stored) = ui.db.credentials(username).await?.unzip();
+    let (id, stored) = ui.db.credentials(name).await?.unzip();
     if !auth::verify(b.password, stored).await? {
         ui.limiter.fail(&one);
         ui.limiter.fail(&all);
-        return Err(Error(StatusCode::UNAUTHORIZED, "Username atau password salah".into()));
+        return Err(Error(StatusCode::UNAUTHORIZED, "Email atau password salah".into()));
     }
     ui.limiter.clear(&one);
     let token = auth::token()?;
@@ -176,8 +185,8 @@ struct LinkBody {
 const DEAD_LINK: &str = "Link sudah dipakai atau kedaluwarsa. Minta link baru ke admin.";
 
 async fn link_info(State(ui): App, Json(b): Json<LinkBody>) -> Result<Response> {
-    let (_, username) = ui.db.link_user(auth::digest(&b.token)).await?.ok_or_else(|| bad(DEAD_LINK))?;
-    Ok(Json(json!({ "username": username })).into_response())
+    let (_, login) = ui.db.link_user(auth::digest(&b.token)).await?.ok_or_else(|| bad(DEAD_LINK))?;
+    Ok(Json(json!({ "login": login })).into_response())
 }
 
 #[derive(Deserialize)]
@@ -209,10 +218,14 @@ async fn change_password(State(ui): App, Extension(user): Extension<User>, heade
     if ui.limiter.blocked(&key, MAX_FAILS) {
         return Err(too_many());
     }
-    let stored = ui.db.credentials(user.username).await?.map(|(_, h)| h);
+    let same = b.current == b.password;
+    let stored = ui.db.credentials(user.login).await?.map(|(_, h)| h);
     if !auth::verify(b.current, stored).await? {
         ui.limiter.fail(&key);
         return Err(bad("Password sekarang salah"));
+    }
+    if same {
+        return Err(bad("Password baru harus berbeda"));
     }
     let token = auth::token()?;
     let hash = auth::hash(b.password).await?;
@@ -230,34 +243,78 @@ struct AddressBody {
 }
 
 async fn create_address(State(ui): App, Extension(user): Extension<User>, Json(b): Json<AddressBody>) -> Result<StatusCode> {
-    done(ui.db.create_own_address(user, b.address.trim().to_lowercase()).await?)
+    done(ui.db.create_own_address(user.id, b.address.trim().to_lowercase()).await?)
 }
 
-async fn overview(State(ui): App) -> Result<Response> {
-    Ok(Json(ui.db.overview().await?).into_response())
+async fn overview(State(ui): App, Extension(me): Extension<User>) -> Result<Response> {
+    Ok(Json(ui.db.overview(me.id).await?).into_response())
 }
 
-/// Token hanya dikirim sekali; browser menyusun link dari alamat yang sedang dibuka admin.
-async fn create_user(State(ui): App, Json(b): Json<UserInput>) -> Result<Response> {
-    let token = auth::token()?;
-    let input = UserInput { username: b.username.trim().to_lowercase(), ..b };
-    ui.db.create_user(input, auth::digest(&token)).await?.map_err(bad)?;
-    Ok(Json(json!({ "token": token })).into_response())
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Mode {
+    Link,
+    Password,
 }
 
-async fn update_user(State(ui): App, Path(id): Path<i64>, Json(b): Json<UserInput>) -> Result<StatusCode> {
-    let input = UserInput { username: b.username.trim().to_lowercase(), ..b };
-    done(ui.db.update_user(id, input).await?)
+/// Rahasianya hanya dikirim sekali, dan yang disimpan hanya hash-nya. Link disusun browser dari alamat yang sedang
+/// dibuka admin.
+async fn new_access(mode: Mode) -> anyhow::Result<(Access, Response)> {
+    Ok(match mode {
+        Mode::Link => {
+            let token = auth::token()?;
+            (Access::Link(auth::digest(&token)), Json(json!({ "token": token })).into_response())
+        }
+        Mode::Password => {
+            let password = auth::readable_code()?;
+            (Access::Temporary(auth::hash(password.clone()).await?), Json(json!({ "password": password })).into_response())
+        }
+    })
 }
 
-async fn delete_user(State(ui): App, Path(id): Path<i64>) -> Result<StatusCode> {
-    done(ui.db.delete_user(id).await?)
+fn clean(b: UserInput) -> UserInput {
+    let addresses = b.addresses.iter().map(|a| a.trim().to_lowercase()).collect();
+    UserInput { login: b.login.trim().to_lowercase(), addresses, ..b }
 }
 
-async fn renew_link(State(ui): App, Path(id): Path<i64>) -> Result<Response> {
-    let token = auth::token()?;
-    ui.db.renew_link(id, auth::digest(&token)).await?.map_err(bad)?;
-    Ok(Json(json!({ "token": token })).into_response())
+#[derive(Deserialize)]
+struct CreateBody {
+    access: Mode,
+    user: UserInput,
+}
+
+async fn create_user(State(ui): App, Extension(me): Extension<User>, Json(b): Json<CreateBody>) -> Result<Response> {
+    let (access, reply) = new_access(b.access).await?;
+    ui.db.create_user(me.id, clean(b.user), access).await?.map_err(bad)?;
+    Ok(reply)
+}
+
+async fn update_user(State(ui): App, Extension(me): Extension<User>, Path(id): Path<i64>, Json(b): Json<UserInput>) -> Result<StatusCode> {
+    done(ui.db.update_user(me.id, id, clean(b)).await?)
+}
+
+async fn delete_user(State(ui): App, Extension(me): Extension<User>, Path(id): Path<i64>) -> Result<StatusCode> {
+    done(ui.db.delete_user(me.id, id).await?)
+}
+
+#[derive(Deserialize)]
+struct AccessBody {
+    access: Mode,
+}
+
+async fn renew_access(State(ui): App, Extension(me): Extension<User>, Path(id): Path<i64>, Json(b): Json<AccessBody>) -> Result<Response> {
+    let (access, reply) = new_access(b.access).await?;
+    ui.db.renew_access(me.id, id, access).await?.map_err(bad)?;
+    Ok(reply)
+}
+
+#[derive(Deserialize)]
+struct ActivityParams {
+    before: Option<i64>,
+}
+
+async fn activity(State(ui): App, Query(p): Query<ActivityParams>) -> Result<Response> {
+    Ok(Json(ui.db.activity(p.before).await?).into_response())
 }
 
 #[derive(Deserialize)]
@@ -265,18 +322,18 @@ struct DomainBody {
     name: String,
 }
 
-async fn add_domain(State(ui): App, Json(b): Json<DomainBody>) -> Result<StatusCode> {
-    done(ui.db.add_domain(b.name.trim().to_lowercase()).await?)
+async fn add_domain(State(ui): App, Extension(me): Extension<User>, Json(b): Json<DomainBody>) -> Result<StatusCode> {
+    done(ui.db.add_domain(me.id, b.name.trim().to_lowercase()).await?)
 }
 
-async fn delete_domain(State(ui): App, Path(name): Path<String>) -> Result<StatusCode> {
-    done(ui.db.delete_domain(name).await?)
+async fn delete_domain(State(ui): App, Extension(me): Extension<User>, Path(name): Path<String>) -> Result<StatusCode> {
+    done(ui.db.delete_domain(me.id, name).await?)
 }
 
-async fn add_address(State(ui): App, Json(b): Json<AddressBody>) -> Result<StatusCode> {
-    done(ui.db.add_address(b.address.trim().to_lowercase()).await?)
+async fn add_address(State(ui): App, Extension(me): Extension<User>, Json(b): Json<AddressBody>) -> Result<StatusCode> {
+    done(ui.db.add_address(me.id, b.address.trim().to_lowercase()).await?)
 }
 
-async fn delete_address(State(ui): App, Path(address): Path<String>) -> Result<StatusCode> {
-    done(ui.db.delete_address(address).await?)
+async fn delete_address(State(ui): App, Extension(me): Extension<User>, Path(address): Path<String>) -> Result<StatusCode> {
+    done(ui.db.delete_address(me.id, address).await?)
 }

@@ -1,6 +1,6 @@
 # Rancangan: Mailto sebagai email workspace
 
-Status: **usulan, belum dikerjakan.** Ditulis 1 Januari 2027 dari kode di commit `9d7aa1b` dan dokumentasi resmi Cloudflare. Belum
+Status: **bagian 1 (akun dan peran) selesai; bagian 2 masih usulan.** Ditulis 1 Januari 2027 dari kode di commit `9d7aa1b` dan dokumentasi resmi Cloudflare. Belum
 ada satu pun panggilan API di bawah yang dicoba ke akun sungguhan; daftarnya ada di [Yang harus dicoba dulu](#yang-harus-dicoba-dulu).
 
 ## Tujuan
@@ -110,9 +110,10 @@ perubahan alamat, reset password, dan perubahan peran.
 
 ### Perubahan database (skema versi 3)
 
-- `users`: tambah `role` (`super`, `admin`, `user`), `primary_address`, `must_change_password`, dan batas waktu password sementara.
+- `users`: `username` menjadi `login` (email utama), `admin` menjadi `role` (`super`, `admin`, `user`), dan tambah `temp_until`, batas waktu
+  password sementara. Email utama tidak butuh kolom sendiri: ia adalah alamat yang sama dengan `login`.
 - `admin_domains (user_id, domain)`: domain yang dikelola admin domain.
-- `audit (at, user_id, action, target)`: catatan aktivitas.
+- `audit (at, actor, action, target, detail)`: catatan aktivitas. Nama disimpan sebagai teks supaya tetap ada setelah user dihapus.
 - Migrasi: admin lama menjadi super admin. Username lama tetap bisa dipakai login sampai email utamanya dipilih.
 
 ## Bagian 2: semuanya lewat UI

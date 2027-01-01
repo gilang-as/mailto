@@ -1,4 +1,9 @@
-export type Domain = { domain: string; total: number; unread: number }
+export type Domain = {
+  domain: string
+  total: number
+  unread: number
+  addresses: { address: string; unread: number }[]
+}
 
 export type Message = {
   seq: number
@@ -23,7 +28,7 @@ export type Message = {
 export type Rule = {
   value: string
   action: "block" | "spam" | "allow"
-  /** Aturan admin untuk semua user */
+  /** Aturan super admin untuk semua user */
   global: boolean
 }
 export type BlockScope = "sender" | "domain" | "recipient"
@@ -38,14 +43,21 @@ export type Content = {
   attachments: { index: number; name: string; mime: string; size: number; dangerous: boolean }[]
 }
 
+/** super: semuanya. admin: user dan alamat di domain yang dikelolanya. */
+export type Role = "super" | "admin" | "user"
+
 export type User = {
   id: number
-  username: string
+  /** Email utama. Akun lama bisa masih berupa username. */
+  login: string
   name: string
-  admin: boolean
+  role: Role
+  manage_domains: string[]
   create_domains: string[]
   max_addresses: number
   created_addresses: number
+  /** Masuk dengan password sementara dan harus menggantinya dulu. */
+  must_change: boolean
 }
 
 export type Session = { setup: boolean; user: User | null }
@@ -53,16 +65,20 @@ export type Member = User & { disabled: boolean; pending: boolean; addresses: st
 export type Overview = {
   users: Member[]
   domains: string[]
-  addresses: { address: string; domain: string; users: string[] }[]
+  addresses: { address: string; domain: string; users: string[]; primary: boolean }[]
 }
 export type UserInput = Pick<
   Member,
-  "username" | "name" | "admin" | "disabled" | "create_domains" | "max_addresses" | "addresses"
+  "login" | "name" | "role" | "disabled" | "manage_domains" | "create_domains" | "max_addresses" | "addresses"
 >
+/** Cara masuk pertama kali. Rahasianya hanya dijawab server sekali. */
+export type AccessMode = "link" | "password"
+export type Access = { token: string } | { password: string }
+export type Activity = { id: number; at: number; actor: string; action: string; target: string; detail: string }
 
 export type Status = {
   spam_unread: number
-  /** Kolom berikut hanya dikirim ke admin. */
+  /** Kolom berikut hanya dikirim ke super admin. */
   storage?: boolean
   sources?: string[]
   tunnels?: {
@@ -73,6 +89,7 @@ export type Status = {
   }[]
 }
 
+/** `domain` bisa juga berisi satu alamat lengkap. */
 export type Filter = { domain: string | null; q: string; unread: boolean; spam: boolean }
 
 export const PAGE = 50
@@ -110,20 +127,21 @@ export const api = {
   addBlock: (value: string) => post("/api/rules", { value }),
   removeRule: ({ value, global }: Rule) => post("/api/rules/remove", { value, global }),
   session: () => request<Session>("/api/session"),
-  setup: (b: { code: string; username: string; name: string; password: string }) => post("/api/setup", b),
-  login: (username: string, password: string) => post("/api/login", { username, password }),
+  setup: (b: { code: string; email: string; name: string; password: string }) => post("/api/setup", b),
+  login: (login: string, password: string) => post("/api/login", { login, password }),
   logout: () => post("/api/logout"),
-  linkInfo: (token: string) => post<{ username: string }>("/api/link", { token }),
+  linkInfo: (token: string) => post<{ login: string }>("/api/link", { token }),
   acceptLink: (token: string, password: string) => post("/api/link/accept", { token, password }),
   changePassword: (current: string, password: string) => post("/api/password", { current, password }),
   addresses: () => request<string[]>("/api/addresses"),
   createAddress: (address: string) => post("/api/addresses", { address }),
   admin: {
     overview: () => request<Overview>("/api/admin"),
-    createUser: (user: UserInput) => post<{ token: string }>("/api/admin/users", user),
+    createUser: (user: UserInput, access: AccessMode) => post<Access>("/api/admin/users", { user, access }),
     updateUser: (id: number, user: UserInput) => post(`/api/admin/users/${id}`, user, "PUT"),
     deleteUser: (id: number) => post(`/api/admin/users/${id}`, {}, "DELETE"),
-    renewLink: (id: number) => post<{ token: string }>(`/api/admin/users/${id}/link`),
+    renewAccess: (id: number, access: AccessMode) => post<Access>(`/api/admin/users/${id}/access`, { access }),
+    activity: (before?: number) => request<Activity[]>(`/api/admin/activity${before ? `?before=${before}` : ""}`),
     addDomain: (name: string) => post("/api/admin/domains", { name }),
     deleteDomain: (name: string) => post(`/api/admin/domains/${encodeURIComponent(name)}`, {}, "DELETE"),
     addAddress: (address: string) => post("/api/admin/addresses", { address }),

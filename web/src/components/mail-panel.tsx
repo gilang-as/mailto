@@ -1,5 +1,5 @@
 import { ChevronDownIcon, SearchIcon } from "lucide-react"
-import type { ReactNode } from "react"
+import { Fragment, type ReactNode } from "react"
 
 import { Button } from "@/components/ui/button"
 import {
@@ -14,6 +14,22 @@ import { Toggle } from "@/components/ui/toggle"
 import type { Domain, Filter } from "@/lib/api"
 
 const domainName = (domain: string) => domain || "(tanpa domain)"
+
+function Choice(props: { value: string; label: string; unread: number; nested?: boolean }) {
+  return (
+    <DropdownMenuRadioItem value={props.value} className={props.nested ? "pl-5 text-muted-foreground" : undefined}>
+      <span className="truncate" title={props.label}>
+        {props.label}
+      </span>
+      {props.unread > 0 && (
+        <span className="ml-auto text-xs font-medium tabular-nums">
+          {props.unread}
+          <span className="sr-only"> belum dibaca</span>
+        </span>
+      )}
+    </DropdownMenuRadioItem>
+  )
+}
 
 export function MailPanel(props: {
   filter: Filter
@@ -37,17 +53,17 @@ export function MailPanel(props: {
                 <Button
                   variant="ghost"
                   className="min-w-0 shrink justify-start px-2 text-base"
-                  aria-label="Pilih domain"
+                  aria-label="Pilih domain atau alamat"
                 >
                   <span className="truncate">
                     {filter.domain === null
-                      ? "Semua domain"
+                      ? "Semua alamat"
                       : domainName(filter.domain)}
                   </span>
                   <ChevronDownIcon />
                 </Button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="start" className="max-h-80 w-64">
+              <DropdownMenuContent align="start" className="max-h-80 w-72">
                 <DropdownMenuRadioGroup
                   value={filter.domain === null ? "semua" : `@${filter.domain}`}
                   onValueChange={(v) =>
@@ -55,21 +71,16 @@ export function MailPanel(props: {
                   }
                 >
                   <DropdownMenuRadioItem value="semua">
-                    Semua domain
+                    Semua alamat
                   </DropdownMenuRadioItem>
                   {domains.map((d) => (
-                    <DropdownMenuRadioItem
-                      key={d.domain}
-                      value={`@${d.domain}`}
-                    >
-                      <span className="truncate">{domainName(d.domain)}</span>
-                      {d.unread > 0 && (
-                        <span className="ml-auto text-xs font-medium tabular-nums">
-                          {d.unread}
-                          <span className="sr-only"> belum dibaca</span>
-                        </span>
-                      )}
-                    </DropdownMenuRadioItem>
+                    <Fragment key={d.domain}>
+                      <Choice value={`@${d.domain}`} label={domainName(d.domain)} unread={d.unread} />
+                      {d.addresses.length > 1 &&
+                        d.addresses.map((a) => (
+                          <Choice key={a.address} nested value={`@${a.address}`} label={a.address} unread={a.unread} />
+                        ))}
+                    </Fragment>
                   ))}
                 </DropdownMenuRadioGroup>
               </DropdownMenuContent>

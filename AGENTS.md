@@ -36,8 +36,8 @@ RustFS + SQLite. Gambaran lengkap dan cara memasang ada di [README.md](README.md
 | `server/src/main.rs` | Urutan start: database, port, S3, tunnel, kode setup |
 | `server/src/ingest.rs` | Port 8787, tujuan tunnel: `/ingest`, `/check`, `/health` |
 | `server/src/ui.rs` | Port 8788: API inbox, file web, pemeriksaan Host, login, dan admin |
-| `server/src/account.rs` | Route wizard, login, undangan, password, alamat, `/api/admin/*` |
-| `server/src/users.rs` | Skema versi 2 dan semua query user, sesi, domain, alamat |
+| `server/src/account.rs` | Route wizard, login, undangan, password, alamat, `/api/admin/*` (`admin()` untuk kedua peran admin, `owner()` hanya super admin) |
+| `server/src/users.rs` | Skema versi 2 dan 3, peran, dan semua query user, sesi, domain, alamat, aktivitas |
 | `server/src/db.rs` | Koneksi SQLite, migrasi, email, pencarian, aturan blokir |
 | `server/src/auth.rs` | argon2, token, pembatas percobaan login |
 | `server/src/tunnel.rs` | Satu proses `cloudflared` per `[[tunnels]]`, dihidupkan lagi kalau berhenti |
@@ -46,6 +46,7 @@ RustFS + SQLite. Gambaran lengkap dan cara memasang ada di [README.md](README.md
 | `web/src/App.tsx` | Inbox |
 | `web/src/components/console.tsx` | Console admin |
 | `web/src/components/cloudflare-guide.tsx`, `guide-scene.tsx` | Panduan Cloudflare di Console dan ilustrasi bergeraknya |
+| `tests/` | Tes akun dan peran lewat HTTP, dengan server sungguhan |
 | `web/src/lib/api.ts` | Semua panggilan API dan tipenya |
 | `web/src/components/ui/` | Komponen shadcn/ui |
 
@@ -59,8 +60,10 @@ RustFS + SQLite. Gambaran lengkap dan cara memasang ada di [README.md](README.md
 4. **Tunnel tidak pernah menampilkan inbox.** Port ingest dan port UI terpisah.
 5. **Hak akses diperiksa di server.** User hanya melihat email yang alamatnya ada di `address_users`, termasuk untuk
    pencarian, file `.eml`, dan lampiran. Menyembunyikan tombol di UI bukan pengamanan.
-6. **Wizard admin hanya sekali.** Tidak ada pendaftaran; user baru hanya lewat undangan.
-7. **Database hanya menyimpan hash** dari token sesi dan undangan.
+6. **Wizard super admin hanya sekali.** Tidak ada pendaftaran; akun hanya dibuat admin.
+7. **Admin domain tidak bisa keluar dari domainnya.** Setiap perubahan lewat `can_manage` dan `check_input` di `users.rs`, di dalam
+   transaksi yang sama. Ia tidak boleh mereset user yang juga punya akses di domain lain.
+8. **Database hanya menyimpan hash** dari token sesi dan undangan.
 
 ### Kontrak Worker dan server
 
@@ -78,6 +81,7 @@ Kedua sisi di-deploy terpisah, jadi perubahan harus tetap cocok dengan versi lam
 | Worker | `cd worker && bun install && bun test && bun run typecheck` |
 | Web | `cd web && bun install && bun run build && bun run lint` |
 | Server | `cd server && cargo test` |
+| Akun dan peran | `cd server && cargo build && cd .. && bun test tests` |
 | Semua | `docker compose build` (hanya membuat image, tidak memasangnya) |
 
 - Build web dulu sebelum server. `web/dist` ditanam ke binary, jadi tanpa folder itu server tidak bisa di-compile.
@@ -89,7 +93,7 @@ Kedua sisi di-deploy terpisah, jadi perubahan harus tetap cocok dengan versi lam
 
 ## Mengubah skema
 
-- SQLite: tambahkan blok `if version < 3` di `db.rs` dengan `PRAGMA user_version = 3`. Jangan mengubah migrasi yang sudah ada,
+- SQLite: tambahkan blok `if version < 4` di `db.rs` dengan `PRAGMA user_version = 4`. Jangan mengubah migrasi yang sudah ada,
   karena sudah berjalan di instalasi nyata. Backup `data/` sebelum memasang.
 - D1: tambahkan file bernomor baru di `worker/migrations/`, dan samakan `worker/manual/d1.sql`.
 

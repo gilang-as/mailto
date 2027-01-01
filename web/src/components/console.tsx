@@ -1,6 +1,7 @@
 import { PencilIcon, PlusIcon, Trash2Icon } from "lucide-react"
 import { useCallback, useEffect, useId, useState, type ReactNode } from "react"
 
+import { ActivityLog } from "@/components/activity"
 import { CloudflareGuide } from "@/components/cloudflare-guide"
 import { CopyButton } from "@/components/copy-button"
 import { Field, FormError } from "@/components/field"
@@ -19,7 +20,7 @@ import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { useSubmit } from "@/hooks/use-submit"
-import { api, type Member, type Overview, type Status, type UserInput } from "@/lib/api"
+import { api, type Access, type AccessMode, type Member, type Overview, type Role, type Status, type User, type UserInput } from "@/lib/api"
 import { cn } from "@/lib/utils"
 
 type Ask = { title: string; text: string; action: string; run: () => Promise<unknown> }
@@ -89,83 +90,138 @@ function Check(props: { label: string; hint: string; checked: boolean; disabled?
   )
 }
 
+const ROLES: Record<Role, { label: string; hint: string }> = {
+  user: { label: "User", hint: "Membaca email di alamat miliknya." },
+  admin: { label: "Admin domain", hint: "Mengurus user dan alamat, hanya di domain yang dipilih." },
+  super: { label: "Super admin", hint: "Mengatur semuanya, termasuk domain dan peran orang lain." },
+}
+
+const SELECT =
+  "h-9 w-full rounded-lg border border-input bg-background px-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-60"
+
 const EMPTY: UserInput = {
-  username: "",
+  login: "",
   name: "",
-  admin: false,
+  role: "user",
   disabled: false,
+  manage_domains: [],
   create_domains: [],
   max_addresses: 5,
   addresses: [],
 }
 
-function UserForm(props: {
-  member: Member | null
-  self: boolean
-  data: Overview
-  onSaved: (link?: { username: string; token: string }) => Promise<void>
-}) {
-  const { member, data } = props
+type Granted = { name: string; login: string; access: Access }
+
+function AccessChoice({ value, onChange }: { value: AccessMode; onChange: (v: AccessMode) => void }) {
+  const name = useId()
+  const options: [AccessMode, string, string][] = [
+    ["link", "Link undangan", "User membuat password sendiri lewat link."],
+    ["password", "Password sementara", "User langsung masuk, lalu wajib menggantinya."],
+  ]
+  return (
+    <fieldset className="flex flex-col gap-2 text-sm">
+      <legend className="mb-1.5 font-medium">Cara masuk pertama kali</legend>
+      {options.map(([mode, label, hint]) => (
+        <label key={mode} className="flex cursor-pointer items-start gap-2">
+          <input type="radio" name={name} className="mt-0.5 size-4 shrink-0 accent-primary" checked={value === mode} onChange={() => onChange(mode)} />
+          <span>
+            {label}
+            <span className="block text-xs text-muted-foreground">{hint}</span>
+          </span>
+        </label>
+      ))}
+    </fieldset>
+  )
+}
+
+function UserForm(props: { member: Member | null; self: User; data: Overview; onSaved: (granted?: Granted) => Promise<void> }) {
+  const { member, self, data } = props
+  const owner = self.role === "super"
+  const isSelf = member?.id === self.id
+  const roleId = useId()
   const [form, setForm] = useState<UserInput>(() => {
     if (!member) return EMPTY
-    const { username, name, admin, disabled, create_domains, max_addresses, addresses } = member
-    return { username, name, admin, disabled, create_domains, max_addresses, addresses }
+    const { login, name, role, disabled, manage_domains, create_domains, max_addresses, addresses } = member
+    return {
+      login,
+      name,
+      role,
+      disabled,
+      manage_domains: role === "admin" ? manage_domains : [],
+      create_domains,
+      max_addresses,
+      addresses: addresses.filter((a) => a !== login),
+    }
   })
   const [create, setCreate] = useState(form.create_domains.length > 0)
+  const [mode, setMode] = useState<AccessMode>("link")
   const change = (c: Partial<UserInput>) => setForm((f) => ({ ...f, ...c }))
+  const login = form.login.trim().toLowerCase()
+  // Email utama orang lain tidak bisa dibagi, jadi tidak ditawarkan.
+  const extra = data.addresses.filter((a) => a.address !== login && (!a.primary || a.address === member?.login)).map((a) => a.address)
   const save = useSubmit(async () => {
-    const input = create ? form : { ...form, create_domains: [] }
+    const input = { ...form, create_domains: create ? form.create_domains : [] }
     if (member) {
       await api.admin.updateUser(member.id, input)
       await props.onSaved()
     } else {
-      const { token } = await api.admin.createUser(input)
-      await props.onSaved({ username: input.username.trim().toLowerCase(), token })
+      const access = await api.admin.createUser(input, mode)
+      await props.onSaved({ name: input.name, login, access })
     }
   })
   return (
     <form className="flex flex-col gap-4" onSubmit={save.submit}>
       <Field label="Nama" value={form.name} onChange={(e) => change({ name: e.target.value })} maxLength={100} autoComplete="off" required />
       <Field
-        label="Username"
-        value={form.username}
-        onChange={(e) => change({ username: e.target.value })}
+        label="Email utama"
+        hint={
+          member && !member.login.includes("@")
+            ? "Akun ini masih memakai username lama. Setelah diganti ke email, username itu tidak bisa dipakai masuk lagi."
+            : form.role === "super"
+              ? "Dipakai untuk masuk. Boleh email di luar Mailto."
+              : `Dipakai untuk masuk dan menerima email. Domain: ${data.domains.join(", ") || "belum ada, tambahkan dulu"}.`
+        }
+        placeholder={`nama@${data.domains[0] ?? "domainku.com"}`}
+        value={form.login}
+        onChange={(e) => change({ login: e.target.value })}
+        inputMode="email"
         autoCapitalize="none"
         autoComplete="off"
         spellCheck={false}
         required
       />
-      <CheckList
-        label="Alamat email"
-        empty="Belum ada alamat. Tambahkan di bagian Domain dan alamat."
-        items={data.addresses.map((a) => a.address)}
-        value={form.addresses}
-        onChange={(addresses) => change({ addresses })}
-      />
-      <Check
-        label="Admin"
-        hint="Bisa mengatur semua user, domain, dan alamat."
-        checked={form.admin}
-        disabled={props.self}
-        onChange={(admin) => change({ admin })}
-      />
-      {!form.admin && (
-        <Check
-          label="Boleh membuat alamat sendiri"
-          hint="Hanya di domain yang dipilih."
-          checked={create}
-          onChange={setCreate}
-        />
+      <CheckList label="Email tambahan" empty="Belum ada alamat lain. Tambahkan di bagian Domain dan alamat." items={extra} value={form.addresses} onChange={(addresses) => change({ addresses })} />
+      {owner && (
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor={roleId} className="text-sm font-medium">
+            Peran
+          </label>
+          <select
+            id={roleId}
+            className={SELECT}
+            value={form.role}
+            disabled={isSelf}
+            aria-describedby={`${roleId}-hint`}
+            onChange={(e) => change({ role: e.target.value as Role })}
+          >
+            {(Object.keys(ROLES) as Role[]).map((r) => (
+              <option key={r} value={r}>
+                {ROLES[r].label}
+              </option>
+            ))}
+          </select>
+          <p id={`${roleId}-hint`} className="text-xs text-muted-foreground">
+            {ROLES[form.role].hint}
+          </p>
+        </div>
       )}
-      {!form.admin && create && (
+      {form.role === "admin" && (
+        <CheckList label="Domain yang dikelola" empty="Belum ada domain." items={data.domains} value={form.manage_domains} onChange={(manage_domains) => change({ manage_domains })} />
+      )}
+      {form.role === "user" && <Check label="Boleh membuat alamat sendiri" hint="Hanya di domain yang dipilih." checked={create} onChange={setCreate} />}
+      {form.role === "user" && create && (
         <>
-          <CheckList
-            label="Domain yang diizinkan"
-            empty="Belum ada domain."
-            items={data.domains}
-            value={form.create_domains}
-            onChange={(create_domains) => change({ create_domains })}
-          />
+          <CheckList label="Domain yang diizinkan" empty="Belum ada domain." items={data.domains} value={form.create_domains} onChange={(create_domains) => change({ create_domains })} />
           <Field
             label="Paling banyak alamat"
             type="number"
@@ -177,7 +233,8 @@ function UserForm(props: {
           />
         </>
       )}
-      {member && !props.self && (
+      {!member && <AccessChoice value={mode} onChange={setMode} />}
+      {member && !isSelf && (
         <Check
           label="Nonaktifkan"
           hint="User langsung keluar dan tidak bisa masuk. Emailnya tetap tersimpan."
@@ -187,17 +244,50 @@ function UserForm(props: {
       )}
       <FormError>{save.error}</FormError>
       <Button type="submit" disabled={save.busy}>
-        {member ? "Simpan" : "Buat dan ambil link undangan"}
+        {member ? "Simpan" : "Buat akun"}
       </Button>
     </form>
   )
 }
 
-function LinkBox({ link }: { link: string }) {
+function ResetForm({ member, onDone }: { member: Member; onDone: (granted: Granted) => void }) {
+  const [mode, setMode] = useState<AccessMode>("link")
+  const form = useSubmit(async () => onDone({ name: member.name, login: member.login, access: await api.admin.renewAccess(member.id, mode) }))
   return (
-    <div className="flex gap-2">
-      <Input readOnly value={link} aria-label="Link undangan" onFocus={(e) => e.target.select()} />
-      <CopyButton text={link} />
+    <form className="flex flex-col gap-4" onSubmit={form.submit}>
+      <AccessChoice value={mode} onChange={setMode} />
+      <p className="text-sm text-muted-foreground">
+        {mode === "link"
+          ? "Password lama tetap berlaku sampai link dipakai. Link sebelumnya tidak berlaku lagi."
+          : "Password lama langsung tidak berlaku, dan user dikeluarkan dari semua perangkat."}
+      </p>
+      <FormError>{form.error}</FormError>
+      <Button type="submit" disabled={form.busy}>
+        Buat
+      </Button>
+    </form>
+  )
+}
+
+function CopyField({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex items-end gap-2">
+      <div className="min-w-0 flex-1">
+        <Field label={label} readOnly value={value} onFocus={(e) => e.target.select()} />
+      </div>
+      <CopyButton text={value} />
+    </div>
+  )
+}
+
+function GrantedAccess({ login, access }: Granted) {
+  return "token" in access ? (
+    <CopyField label="Link undangan" value={`${location.origin}/#undangan=${access.token}`} />
+  ) : (
+    <div className="flex flex-col gap-3">
+      <CopyField label="Alamat Mailto" value={location.origin} />
+      <CopyField label="Email" value={login} />
+      <CopyField label="Password sementara" value={access.password} />
     </div>
   )
 }
@@ -246,14 +336,17 @@ function Section(props: { title: string; description: string; action?: ReactNode
 
 const ROW = "flex items-center gap-2 px-3 py-2 text-sm"
 
-const PAGES = { people: "User dan domain", cloudflare: "Hubungkan Cloudflare" }
+const PAGES = { people: "User dan domain", cloudflare: "Hubungkan Cloudflare", activity: "Aktivitas" }
+type Page = keyof typeof PAGES
 
-export function Console({ self, status, onChange }: { self: number; status: Status | null; onChange: () => Promise<void> }) {
-  const [page, setPage] = useState<keyof typeof PAGES>("people")
+export function Console({ self, status, onChange }: { self: User; status: Status | null; onChange: () => Promise<void> }) {
+  const [page, setPage] = useState<Page>("people")
+  const owner = self.role === "super"
   const [data, setData] = useState<Overview | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [editing, setEditing] = useState<Member | "new" | null>(null)
-  const [link, setLink] = useState<{ username: string; url: string } | null>(null)
+  const [resetting, setResetting] = useState<Member | null>(null)
+  const [granted, setGranted] = useState<Granted | null>(null)
   const [ask, setAsk] = useState<Ask | null>(null)
 
   const load = useCallback(async () => {
@@ -280,41 +373,48 @@ export function Console({ self, status, onChange }: { self: number; status: Stat
       setError((e as Error).message)
     }
   }
-  const showLink = (username: string, token: string) =>
-    setLink({ username, url: `${location.origin}/#undangan=${token}` })
 
   return (
     <div className="min-h-0 flex-1 overflow-y-auto p-4 lg:p-6">
       <div className="mx-auto flex w-full max-w-4xl flex-col gap-8">
-        <nav className="flex gap-1 border-b" aria-label="Bagian console">
-          {(Object.keys(PAGES) as (keyof typeof PAGES)[]).map((p) => (
-            <button
-              key={p}
-              type="button"
-              aria-current={p === page ? "page" : undefined}
-              onClick={() => setPage(p)}
-              className={cn(
-                "-mb-px rounded-t-md border-b-2 border-transparent px-3 py-2 text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50",
-                p === page && "border-primary font-medium text-foreground"
-              )}
-            >
-              {PAGES[p]}
-            </button>
-          ))}
-        </nav>
+        {owner && (
+          <nav className="flex gap-1 overflow-x-auto border-b" aria-label="Bagian console">
+            {(Object.keys(PAGES) as Page[]).map((p) => (
+              <button
+                key={p}
+                type="button"
+                aria-current={p === page ? "page" : undefined}
+                onClick={() => setPage(p)}
+                className={cn(
+                  "shrink-0 rounded-t-md border-b-2 border-transparent px-3 py-2 text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50",
+                  p === page && "border-primary font-medium text-foreground"
+                )}
+              >
+                {PAGES[p]}
+              </button>
+            ))}
+          </nav>
+        )}
         <FormError>{error}</FormError>
-        {/* Tetap terpasang supaya isian panduan tidak hilang saat berpindah. */}
-        <div hidden={page !== "cloudflare"}>
-          <CloudflareGuide status={status} onAddresses={() => setPage("people")} />
-        </div>
+        {owner && (
+          // Tetap terpasang supaya isian panduan tidak hilang saat berpindah.
+          <div hidden={page !== "cloudflare"}>
+            <CloudflareGuide status={status} onAddresses={() => setPage("people")} />
+          </div>
+        )}
+        {owner && page === "activity" && <ActivityLog />}
         {page === "people" && data && (
           <>
             <Section
               title="User"
-              description="Tidak ada pendaftaran. User masuk lewat link undangan yang kamu kirim sendiri."
+              description={
+                owner
+                  ? "Tidak ada pendaftaran. Akun dibuat di sini, lalu kamu kirim sendiri cara masuknya."
+                  : `User yang semua alamatnya ada di ${self.manage_domains.join(", ")}.`
+              }
               action={
                 <Button onClick={() => setEditing("new")}>
-                  <PlusIcon /> Undang user
+                  <PlusIcon /> Buat akun
                 </Button>
               }
             >
@@ -324,37 +424,26 @@ export function Console({ self, status, onChange }: { self: number; status: Stat
                     <div className="min-w-0 flex-1">
                       <p className="flex flex-wrap items-center gap-1.5 font-medium">
                         <span className="truncate">{u.name}</span>
-                        {u.admin && <Badge>Admin</Badge>}
+                        {u.role !== "user" && <Badge>{ROLES[u.role].label}</Badge>}
                         {u.disabled && <Badge variant="destructive">Nonaktif</Badge>}
                         {u.pending && !u.disabled && <Badge variant="secondary">Menunggu</Badge>}
                       </p>
                       <p className="truncate text-muted-foreground" title={u.addresses.join(", ")}>
-                        {u.username} · {u.addresses.length} alamat
-                        {!u.admin && u.create_domains.length > 0 && ` · boleh membuat di ${u.create_domains.join(", ")}`}
+                        {u.login}
+                        {u.addresses.length > 1 && ` · ${u.addresses.filter((a) => a !== u.login).length} email tambahan`}
+                        {u.role === "admin" && ` · mengelola ${u.manage_domains.join(", ")}`}
+                        {u.role === "user" && u.create_domains.length > 0 && ` · boleh membuat di ${u.create_domains.join(", ")}`}
                       </p>
                     </div>
-                    {!u.disabled && u.id !== self && (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() =>
-                          setAsk({
-                            title: u.pending ? `Buat ulang link untuk ${u.name}?` : `Reset password ${u.name}?`,
-                            text: u.pending
-                              ? "Link undangan yang lama tidak berlaku lagi."
-                              : "Kamu mendapat link untuk dikirim ke user. Password lama tetap berlaku sampai link dipakai.",
-                            action: "Buat link",
-                            run: async () => showLink(u.username, (await api.admin.renewLink(u.id)).token),
-                          })
-                        }
-                      >
-                        {u.pending ? "Link baru" : "Reset password"}
+                    {!u.disabled && u.id !== self.id && (
+                      <Button variant="outline" size="sm" onClick={() => setResetting(u)}>
+                        {u.pending ? "Akses baru" : "Reset password"}
                       </Button>
                     )}
                     <Button variant="ghost" size="icon" aria-label={`Ubah ${u.name}`} onClick={() => setEditing(u)}>
                       <PencilIcon />
                     </Button>
-                    {u.id !== self && (
+                    {u.id !== self.id && (
                       <Button
                         variant="ghost"
                         size="icon"
@@ -373,6 +462,7 @@ export function Console({ self, status, onChange }: { self: number; status: Stat
                     )}
                   </li>
                 ))}
+                {data.users.length === 0 && <li className={`${ROW} text-muted-foreground`}>Belum ada user.</li>}
               </ul>
             </Section>
 
@@ -380,14 +470,16 @@ export function Console({ self, status, onChange }: { self: number; status: Stat
               title="Domain dan alamat"
               description="Email ke alamat yang tidak ada di sini ditolak."
             >
-              <AddForm
-                label="Domain baru"
-                placeholder="domainku.com"
-                onAdd={async (v) => {
-                  await api.admin.addDomain(v)
-                  await changed()
-                }}
-              />
+              {owner && (
+                <AddForm
+                  label="Domain baru"
+                  placeholder="domainku.com"
+                  onAdd={async (v) => {
+                    await api.admin.addDomain(v)
+                    await changed()
+                  }}
+                />
+              )}
               {data.domains.length === 0 && <p className="text-sm text-muted-foreground">Belum ada domain.</p>}
               {data.domains.map((d) => {
                 const addresses = data.addresses.filter((a) => a.domain === d)
@@ -395,22 +487,25 @@ export function Console({ self, status, onChange }: { self: number; status: Stat
                   <div key={d} className="flex flex-col rounded-lg border">
                     <div className={`${ROW} border-b`}>
                       <h3 className="min-w-0 flex-1 truncate font-medium">{d}</h3>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        aria-label={`Hapus domain ${d}`}
-                        disabled={addresses.length > 0}
-                        title={addresses.length > 0 ? "Hapus dulu semua alamatnya" : undefined}
-                        onClick={() => void run(() => api.admin.deleteDomain(d))}
-                      >
-                        <Trash2Icon />
-                      </Button>
+                      {owner && (
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          aria-label={`Hapus domain ${d}`}
+                          disabled={addresses.length > 0}
+                          title={addresses.length > 0 ? "Hapus dulu semua alamatnya" : undefined}
+                          onClick={() => void run(() => api.admin.deleteDomain(d))}
+                        >
+                          <Trash2Icon />
+                        </Button>
+                      )}
                     </div>
                     <ul className="divide-y">
                       {addresses.map((a) => (
                         <li key={a.address} className={ROW}>
                           <span className="min-w-0 flex-1 truncate" title={a.address}>
                             {a.address}
+                            {a.primary && <span className="text-muted-foreground"> · utama</span>}
                           </span>
                           <span className="max-w-[45%] truncate text-muted-foreground" title={a.users.join(", ")}>
                             {a.users.join(", ") || "Belum ada user"}
@@ -419,6 +514,8 @@ export function Console({ self, status, onChange }: { self: number; status: Stat
                             variant="ghost"
                             size="icon"
                             aria-label={`Hapus ${a.address}`}
+                            disabled={a.primary}
+                            title={a.primary ? "Email utama seseorang, tidak bisa dihapus" : undefined}
                             onClick={() =>
                               setAsk({
                                 title: `Hapus ${a.address}?`,
@@ -454,17 +551,17 @@ export function Console({ self, status, onChange }: { self: number; status: Stat
       <Dialog open={editing !== null} onOpenChange={(o) => !o && setEditing(null)}>
         <DialogContent className="max-h-[90svh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>{editing === "new" ? "Undang user" : "Ubah user"}</DialogTitle>
-            <DialogDescription>User hanya melihat email untuk alamat yang dipilih di sini.</DialogDescription>
+            <DialogTitle>{editing === "new" ? "Buat akun" : "Ubah akun"}</DialogTitle>
+            <DialogDescription>User hanya melihat email ke alamat miliknya.</DialogDescription>
           </DialogHeader>
           {editing && data && (
             <UserForm
               member={editing === "new" ? null : editing}
-              self={editing !== "new" && editing.id === self}
+              self={self}
               data={data}
-              onSaved={async (l) => {
+              onSaved={async (g) => {
                 setEditing(null)
-                if (l) showLink(l.username, l.token)
+                if (g) setGranted(g)
                 await changed()
               }}
             />
@@ -472,15 +569,36 @@ export function Console({ self, status, onChange }: { self: number; status: Stat
         </DialogContent>
       </Dialog>
 
-      <Dialog open={link !== null} onOpenChange={(o) => !o && setLink(null)}>
+      <Dialog open={resetting !== null} onOpenChange={(o) => !o && setResetting(null)}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Link untuk {link?.username}</DialogTitle>
+            <DialogTitle>Akses masuk untuk {resetting?.name}</DialogTitle>
+            <DialogDescription>Pilih cara {resetting?.login} masuk dan membuat password baru.</DialogDescription>
+          </DialogHeader>
+          {resetting && (
+            <ResetForm
+              key={resetting.id}
+              member={resetting}
+              onDone={(g) => {
+                setResetting(null)
+                setGranted(g)
+                void changed()
+              }}
+            />
+          )}
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={granted !== null} onOpenChange={(o) => !o && setGranted(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Kirim ke {granted?.name}</DialogTitle>
             <DialogDescription>
-              Kirim link ini ke user. Berlaku 7 hari, sekali pakai, dan tidak ditampilkan lagi setelah ditutup.
+              Berlaku 7 hari dan tidak ditampilkan lagi setelah ditutup. Kirim lewat chat atau langsung, bukan ke email Mailto-nya,
+              karena ia belum bisa membukanya.
             </DialogDescription>
           </DialogHeader>
-          {link && <LinkBox key={link.url} link={link.url} />}
+          {granted && <GrantedAccess {...granted} />}
         </DialogContent>
       </Dialog>
 

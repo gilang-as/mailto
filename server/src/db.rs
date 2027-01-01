@@ -52,6 +52,13 @@ pub struct Domain {
     pub domain: String,
     pub total: i64,
     pub unread: i64,
+    pub addresses: Vec<Mailbox>,
+}
+
+#[derive(Serialize)]
+pub struct Mailbox {
+    pub address: String,
+    pub unread: i64,
 }
 
 #[derive(Serialize)]
@@ -74,6 +81,7 @@ pub struct RuleChanges {
 pub struct Filter {
     pub user: i64,
     pub spam: bool,
+    /// Domain, atau satu alamat kalau mengandung "@".
     pub domain: Option<String>,
     pub query: Option<String>,
     pub unread: bool,
@@ -168,6 +176,9 @@ impl Db {
         if version < 2 {
             conn.execute_batch(users::SCHEMA)?;
         }
+        if version < 3 {
+            conn.execute_batch(users::SCHEMA_3)?;
+        }
         Ok(Self(Arc::new(Mutex::new(conn))))
     }
 
@@ -232,12 +243,23 @@ impl Db {
 
     pub async fn domains(&self, user: i64) -> Result<Vec<Domain>> {
         self.call(move |c| {
-            c.prepare(&format!(
-                "SELECT m.domain, count(*), sum(NOT EXISTS (SELECT 1 FROM reads r WHERE r.user_id = :user AND r.seq = m.seq))
-                 FROM messages m WHERE m.folder = 'inbox' AND {VISIBLE} GROUP BY m.domain ORDER BY m.domain"
-            ))?
-            .query_map(named_params! { ":user": user }, |r| Ok(Domain { domain: r.get(0)?, total: r.get(1)?, unread: r.get(2)? }))?
-            .collect()
+            let mut query = c.prepare(&format!(
+                "SELECT m.domain, m.address, count(*), sum(NOT EXISTS (SELECT 1 FROM reads r WHERE r.user_id = :user AND r.seq = m.seq))
+                 FROM messages m WHERE m.folder = 'inbox' AND {VISIBLE} GROUP BY m.domain, m.address ORDER BY m.domain, m.address"
+            ))?;
+            let mut rows = query.query(named_params! { ":user": user })?;
+            let mut out: Vec<Domain> = vec![];
+            while let Some(r) = rows.next()? {
+                let (domain, total, unread): (String, i64, i64) = (r.get(0)?, r.get(2)?, r.get(3)?);
+                if out.last().is_none_or(|d| d.domain != domain) {
+                    out.push(Domain { domain, total: 0, unread: 0, addresses: vec![] });
+                }
+                let d = out.last_mut().expect("baru diisi");
+                d.total += total;
+                d.unread += unread;
+                d.addresses.push(Mailbox { address: r.get(1)?, unread });
+            }
+            Ok(out)
         })
         .await
     }
@@ -249,7 +271,7 @@ impl Db {
             let sql = format!(
                 "SELECT {COLUMNS} FROM messages m
                  WHERE m.folder = :folder AND {VISIBLE}
-                   AND (:domain IS NULL OR m.domain = :domain)
+                   AND (:domain IS NULL OR m.domain = :domain OR m.address = :domain)
                    AND (:query IS NULL OR m.seq IN (SELECT rowid FROM messages_fts WHERE messages_fts MATCH :query))
                    AND (:unread = 0 OR NOT EXISTS (SELECT 1 FROM reads r WHERE r.user_id = :user AND r.seq = m.seq))
                    AND (:at IS NULL OR (m.received_at, m.seq) < (:at, :seq))
@@ -406,6 +428,7 @@ impl Db {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::users::{Access, Role, UserInput};
 
     fn message(id: &str, rcpt: &str, at: &str) -> NewMessage {
         NewMessage {
@@ -421,33 +444,46 @@ mod tests {
         }
     }
 
-    /// Admin dengan id 1.
+    /// Super admin dengan id 1, email utamanya di luar Mailto.
     async fn setup() -> Db {
         let db = Db::init(Connection::open_in_memory().unwrap()).unwrap();
-        db.create_first_admin("admin".into(), "Admin".into(), "x".into(), "sesi".into()).await.unwrap().unwrap();
+        db.create_first_admin("bos@luar.net".into(), "Bos".into(), "x".into(), "sesi".into()).await.unwrap().unwrap();
         for (d, a) in [("satu.com", "x@satu.com"), ("dua.com", "y@dua.com")] {
-            db.add_domain(d.into()).await.unwrap().unwrap();
-            let admin = db.session_user("sesi".into()).await.unwrap().unwrap();
-            db.create_own_address(admin, a.into()).await.unwrap().unwrap();
+            db.add_domain(1, d.into()).await.unwrap().unwrap();
+            db.create_own_address(1, a.into()).await.unwrap().unwrap();
         }
         db
     }
 
-    fn input(username: &str, domains: &[&str], max: i64, addresses: &[&str]) -> users::UserInput {
-        users::UserInput {
-            username: username.into(),
-            name: username.into(),
-            admin: false,
+    fn list(items: &[&str]) -> Vec<String> {
+        items.iter().map(|d| d.to_string()).collect()
+    }
+
+    fn input(login: &str, domains: &[&str], max: i64, addresses: &[&str]) -> UserInput {
+        UserInput {
+            login: login.into(),
+            name: login.into(),
+            role: Role::User,
             disabled: false,
-            create_domains: domains.iter().map(|d| d.to_string()).collect(),
+            manage_domains: vec![],
+            create_domains: list(domains),
             max_addresses: max,
-            addresses: addresses.iter().map(|a| a.to_string()).collect(),
+            addresses: list(addresses),
         }
     }
 
-    async fn join(db: &Db, i: users::UserInput) -> users::User {
-        let name = i.username.clone();
-        db.create_user(i, format!("link-{name}")).await.unwrap().unwrap();
+    fn admin_input(login: &str, domains: &[&str]) -> UserInput {
+        UserInput { role: Role::Admin, manage_domains: list(domains), ..input(login, &[], 0, &[]) }
+    }
+
+    fn link(s: &str) -> Access {
+        Access::Link(format!("link-{s}"))
+    }
+
+    /// Sesi user memakai login-nya sebagai token.
+    async fn join(db: &Db, i: UserInput) -> users::User {
+        let name = i.login.clone();
+        db.create_user(1, i, link(&name)).await.unwrap().unwrap();
         db.accept_link(format!("link-{name}"), "x".into(), name.clone()).await.unwrap().unwrap();
         db.session_user(name).await.unwrap().unwrap()
     }
@@ -459,8 +495,8 @@ mod tests {
         assert!(db.accepts("siapa@saja.com".into()).await.unwrap());
         db.insert(message("1", "Lama@Satu.com", "2026-12-01T00:00:00Z")).await.unwrap();
         db.call(|c| c.execute("UPDATE messages SET is_read = 1", [])).await.unwrap();
-        db.create_first_admin("a1".into(), "A".into(), "x".into(), "s".into()).await.unwrap().unwrap();
-        assert!(db.create_first_admin("b1".into(), "B".into(), "x".into(), "t".into()).await.unwrap().is_err());
+        db.create_first_admin("a@lama.net".into(), "A".into(), "x".into(), "s".into()).await.unwrap().unwrap();
+        assert!(db.create_first_admin("b@lama.net".into(), "B".into(), "x".into(), "t".into()).await.unwrap().is_err());
         let list = db.list(Filter { user: 1, ..Default::default() }).await.unwrap();
         assert!(list.len() == 1 && list[0].is_read);
         assert!(db.accepts("LAMA+toko@satu.com".into()).await.unwrap());
@@ -472,7 +508,7 @@ mod tests {
         let db = setup().await;
         db.insert(message("1", "x@satu.com", "2026-12-01T00:00:00Z")).await.unwrap();
         db.insert(message("2", "y+promo@dua.com", "2026-12-02T00:00:00Z")).await.unwrap();
-        let budi = join(&db, input("budi", &[], 0, &["y@dua.com"])).await;
+        let budi = join(&db, input("budi@dua.com", &[], 0, &["y@dua.com"])).await;
         let of = |user| db.list(Filter { user, ..Default::default() });
         assert_eq!(of(1).await.unwrap().len(), 2);
         let mine = of(budi.id).await.unwrap();
@@ -495,34 +531,167 @@ mod tests {
         assert_eq!(db.rules(1, true).await.unwrap().len(), 0);
 
         // Akses dicabut dan akun dinonaktifkan.
-        db.update_user(budi.id, users::UserInput { disabled: true, ..input("budi", &[], 0, &[]) }).await.unwrap().unwrap();
+        db.update_user(1, budi.id, UserInput { disabled: true, ..input("budi@dua.com", &[], 0, &[]) }).await.unwrap().unwrap();
         assert!(of(budi.id).await.unwrap().is_empty());
-        assert!(db.session_user("budi".into()).await.unwrap().is_none());
-        assert!(db.credentials("budi".into()).await.unwrap().is_none());
+        assert!(db.session_user("budi@dua.com".into()).await.unwrap().is_none());
+        assert!(db.credentials("budi@dua.com".into()).await.unwrap().is_none());
     }
 
     #[tokio::test]
     async fn address_creation_and_admin_limits() {
         let db = setup().await;
-        let siti = join(&db, input("siti", &["satu.com"], 1, &[])).await;
-        let make = |u: &users::User, a: &str| db.create_own_address(u.clone(), a.into());
+        let siti = join(&db, input("siti@dua.com", &["satu.com"], 1, &[])).await;
+        let make = |id: i64, a: &str| db.create_own_address(id, a.into());
         for bad in ["a@dua.com", "a@lain.com", "admin@satu.com", "x@satu.com", "a+b@satu.com", "@satu.com", "satu.com"] {
-            assert!(make(&siti, bad).await.unwrap().is_err(), "{bad}");
+            assert!(make(siti.id, bad).await.unwrap().is_err(), "{bad}");
         }
         db.insert(message("1", "bekas@satu.com", "2026-12-01T00:00:00Z")).await.unwrap();
-        assert!(make(&siti, "bekas@satu.com").await.unwrap().is_err());
-        make(&siti, "toko@satu.com").await.unwrap().unwrap();
-        assert!(make(&siti, "kedua@satu.com").await.unwrap().is_err()); // batas 1
+        assert!(make(siti.id, "bekas@satu.com").await.unwrap().is_err());
+        make(siti.id, "toko@satu.com").await.unwrap().unwrap();
+        assert!(make(siti.id, "kedua@satu.com").await.unwrap().is_err()); // batas 1
         assert!(db.accepts("toko@satu.com".into()).await.unwrap());
 
-        assert!(db.accept_link("link-siti".into(), "x".into(), "z".into()).await.unwrap().is_err()); // sekali pakai
-        assert!(db.delete_user(1).await.unwrap().is_err()); // admin terakhir
-        assert!(db.update_user(1, input("admin", &[], 0, &[])).await.unwrap().is_err());
-        assert!(db.session_user("sesi".into()).await.unwrap().unwrap().admin);
-        assert!(db.delete_domain("satu.com".into()).await.unwrap().is_err());
-        db.delete_user(siti.id).await.unwrap().unwrap();
-        db.delete_address("toko@satu.com".into()).await.unwrap().unwrap();
+        assert!(db.accept_link("link-siti@dua.com".into(), "x".into(), "z".into()).await.unwrap().is_err()); // sekali pakai
+        assert!(db.delete_user(1, 1).await.unwrap().is_err()); // super admin terakhir
+        assert!(db.update_user(1, 1, input("bos@satu.com", &[], 0, &[])).await.unwrap().is_err());
+        assert!(db.renew_access(1, 1, Access::Temporary("h".into())).await.unwrap().is_err());
+        assert_eq!(db.session_user("sesi".into()).await.unwrap().unwrap().role, Role::Super);
+        assert!(db.delete_domain(1, "satu.com".into()).await.unwrap().is_err());
+        db.delete_user(1, siti.id).await.unwrap().unwrap();
+        db.delete_address(1, "toko@satu.com".into()).await.unwrap().unwrap();
         assert!(!db.accepts("toko@satu.com".into()).await.unwrap());
+    }
+
+    #[tokio::test]
+    async fn primary_email_is_registered_and_not_shared() {
+        let db = setup().await;
+        let make = |i: UserInput| db.create_user(1, i, link("z"));
+        assert!(make(input("bukan-email", &[], 0, &[])).await.unwrap().is_err());
+        assert!(make(input("budi@luar.net", &[], 0, &[])).await.unwrap().is_err()); // domain luar hanya untuk super admin
+        assert!(make(input("x@satu.com", &[], 0, &[])).await.unwrap().is_err()); // sudah dipakai super admin
+        assert!(!db.accepts("budi@satu.com".into()).await.unwrap());
+        let budi = join(&db, input("budi@satu.com", &[], 0, &["y@dua.com"])).await;
+        assert!(db.accepts("budi@satu.com".into()).await.unwrap());
+        assert_eq!(db.my_addresses(budi.id).await.unwrap(), ["budi@satu.com", "y@dua.com"]);
+        assert!(make(input("budi@satu.com", &[], 0, &[])).await.unwrap().is_err());
+        assert!(make(input("ani@satu.com", &[], 0, &["budi@satu.com"])).await.unwrap().is_err()); // email utama orang lain
+        assert!(!db.accepts("ani@satu.com".into()).await.unwrap()); // gagal di tengah tidak meninggalkan alamat
+        assert!(db.delete_address(1, "budi@satu.com".into()).await.unwrap().is_err());
+
+        // Email utama diganti: yang lama menjadi alamat biasa, login ikut pindah.
+        db.update_user(1, budi.id, input("budi@dua.com", &[], 0, &["budi@satu.com"])).await.unwrap().unwrap();
+        assert!(db.credentials("budi@satu.com".into()).await.unwrap().is_none() && db.credentials("budi@dua.com".into()).await.unwrap().is_some());
+        db.delete_address(1, "budi@satu.com".into()).await.unwrap().unwrap();
+
+        // Super admin dengan email di domain yang baru ditambahkan langsung menerima email di sana.
+        db.add_domain(1, "luar.net".into()).await.unwrap().unwrap();
+        assert!(db.accepts("bos@luar.net".into()).await.unwrap());
+        assert!(db.my_addresses(1).await.unwrap().contains(&"bos@luar.net".to_owned()));
+    }
+
+    #[tokio::test]
+    async fn domain_admin_stays_in_own_domains() {
+        let db = setup().await;
+        assert!(db.create_user(1, admin_input("dina@satu.com", &[]), link("z")).await.unwrap().is_err());
+        let dina = join(&db, admin_input("dina@satu.com", &["satu.com"])).await;
+        let other = join(&db, admin_input("eko@satu.com", &["satu.com"])).await;
+        let mixed = join(&db, input("campur@satu.com", &[], 0, &["y@dua.com"])).await;
+        let creator = join(&db, input("pembuat@satu.com", &["dua.com"], 3, &[])).await;
+        let far = join(&db, input("jauh@dua.com", &[], 0, &[])).await;
+        let near = join(&db, input("dekat@satu.com", &[], 0, &[])).await;
+        let id = dina.id;
+
+        // Yang di luar jangkauannya tidak terlihat dan tidak bisa diubah, dihapus, atau direset.
+        let seen = db.overview(id).await.unwrap();
+        assert_eq!(seen.users.iter().map(|m| m.user.id).collect::<Vec<_>>(), [near.id]);
+        assert_eq!(seen.domains, ["satu.com"]);
+        assert!(seen.addresses.iter().all(|a| a.domain == "satu.com"));
+        for target in [1, id, other.id, mixed.id, creator.id, far.id] {
+            assert!(db.renew_access(id, target, link("curi")).await.unwrap().is_err(), "{target}");
+            assert!(db.renew_access(id, target, Access::Temporary("h".into())).await.unwrap().is_err(), "{target}");
+            assert!(db.delete_user(id, target).await.unwrap().is_err(), "{target}");
+            assert!(db.update_user(id, target, input("baru@satu.com", &[], 0, &[])).await.unwrap().is_err(), "{target}");
+        }
+
+        // Tidak bisa memberi lebih dari yang ia punya.
+        for bad in [
+            input("a@dua.com", &[], 0, &[]),
+            input("a@satu.com", &[], 0, &["y@dua.com"]),
+            input("a@satu.com", &["dua.com"], 1, &[]),
+            admin_input("a@satu.com", &["satu.com"]),
+            UserInput { role: Role::Super, ..input("a@satu.com", &[], 0, &[]) },
+        ] {
+            assert!(db.create_user(id, bad.clone(), link("z")).await.unwrap().is_err());
+            assert!(db.update_user(id, near.id, bad).await.unwrap().is_err());
+        }
+        assert!(db.add_domain(id, "tiga.com".into()).await.unwrap().is_err());
+        assert!(db.delete_domain(id, "satu.com".into()).await.unwrap().is_err());
+        assert!(db.add_address(id, "a@dua.com".into()).await.unwrap().is_err());
+        assert!(db.delete_address(id, "y@dua.com".into()).await.unwrap().is_err());
+        assert!(db.create_own_address(id, "a@dua.com".into()).await.unwrap().is_err());
+
+        // Di domainnya sendiri bisa.
+        db.add_address(id, "sales@satu.com".into()).await.unwrap().unwrap();
+        db.create_user(id, input("ani@satu.com", &["satu.com"], 2, &["sales@satu.com"]), link("ani")).await.unwrap().unwrap();
+        db.update_user(id, near.id, input("dekat@satu.com", &[], 0, &["sales@satu.com"])).await.unwrap().unwrap();
+        db.renew_access(id, near.id, link("dekat-lagi")).await.unwrap().unwrap();
+
+        // User biasa dan admin yang dinonaktifkan tidak bisa apa-apa.
+        assert!(db.create_user(far.id, input("b@dua.com", &[], 0, &[]), link("z")).await.unwrap().is_err());
+        assert!(db.add_address(far.id, "b@dua.com".into()).await.unwrap().is_err());
+        db.update_user(1, id, UserInput { disabled: true, ..admin_input("dina@satu.com", &["satu.com"]) }).await.unwrap().unwrap();
+        assert!(!matches!(db.add_address(id, "b@satu.com".into()).await, Ok(Ok(()))));
+        assert!(db.delete_domain(1, "satu.com".into()).await.unwrap().is_err());
+
+        let log = db.activity(None).await.unwrap();
+        let ani = log.iter().find(|a| a.action == "user.add" && a.target == "ani@satu.com").unwrap();
+        assert_eq!(ani.actor, "dina@satu.com");
+        assert!(log.iter().any(|a| a.action == "user.edit" && a.detail == "+alamat sales@satu.com"));
+        assert!(log.iter().all(|a| a.target != "a@satu.com")); // yang gagal tidak tercatat
+    }
+
+    #[tokio::test]
+    async fn temporary_password_must_be_replaced() {
+        let db = setup().await;
+        let budi = join(&db, input("budi@satu.com", &[], 0, &[])).await;
+        db.renew_access(1, budi.id, link("lama")).await.unwrap().unwrap();
+        db.renew_access(1, budi.id, Access::Temporary("sementara".into())).await.unwrap().unwrap();
+        assert!(db.session_user("budi@satu.com".into()).await.unwrap().is_none()); // sesi lama keluar
+        assert!(db.link_user("link-lama".into()).await.unwrap().is_none());
+        assert_eq!(db.credentials("budi@satu.com".into()).await.unwrap(), Some((budi.id, "sementara".into())));
+        db.add_session(budi.id, "s".into()).await.unwrap().unwrap();
+        assert!(db.session_user("s".into()).await.unwrap().unwrap().must_change);
+        db.call(|c| c.execute("UPDATE users SET temp_until = 1 WHERE temp_until IS NOT NULL", [])).await.unwrap();
+        assert!(db.credentials("budi@satu.com".into()).await.unwrap().is_none()); // kedaluwarsa
+        db.change_password(budi.id, "baru".into(), "t".into()).await.unwrap().unwrap();
+        assert!(!db.session_user("t".into()).await.unwrap().unwrap().must_change);
+        assert!(db.credentials("budi@satu.com".into()).await.unwrap().is_some());
+    }
+
+    #[tokio::test]
+    async fn upgrades_accounts_from_version_2() {
+        // Bangun database versi 2 yang berisi, lalu buka dengan kode sekarang.
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch("CREATE TABLE messages (seq INTEGER PRIMARY KEY, id TEXT, source TEXT, s3_key TEXT, mail_from TEXT, rcpt_to TEXT, domain TEXT, from_name TEXT, from_addr TEXT, subject TEXT, snippet TEXT, size INTEGER, received_at TEXT, attachments INTEGER, is_read INTEGER DEFAULT 0, folder TEXT DEFAULT 'inbox', spam_score INTEGER DEFAULT 0, spam_reasons TEXT DEFAULT '', verified TEXT DEFAULT 'unknown', cf_score TEXT, UNIQUE (source, id));").unwrap();
+        conn.execute_batch("CREATE TABLE rules (value TEXT PRIMARY KEY, action TEXT NOT NULL, version INTEGER NOT NULL);").unwrap();
+        conn.execute_batch(users::SCHEMA).unwrap();
+        conn.execute_batch(
+            "INSERT INTO users (username, name, password, admin) VALUES ('bos', 'G', 'h', 1), ('budi', 'B', 'h', 0);
+             INSERT INTO sessions VALUES ('s', 1, 9999999999);
+             INSERT INTO domains VALUES ('satu.com');
+             INSERT INTO addresses (address, domain) VALUES ('g@satu.com', 'satu.com');
+             INSERT INTO address_users VALUES ('g@satu.com', 1);",
+        ).unwrap();
+        let db = Db::init(conn).unwrap();
+        let me = db.session_user("s".into()).await.unwrap().unwrap();
+        assert!(me.role == Role::Super && me.login == "bos" && !me.must_change);
+        assert!(db.credentials("bos".into()).await.unwrap().is_some()); // username lama tetap bisa masuk
+        let edit = |login: &str| UserInput { role: Role::Super, ..input(login, &[], 0, &["g@satu.com"]) };
+        db.update_user(1, 1, edit("bos")).await.unwrap().unwrap();
+        assert!(db.update_user(1, 1, edit("lain")).await.unwrap().is_err()); // username baru harus email
+        db.update_user(1, 1, edit("g@satu.com")).await.unwrap().unwrap();
+        assert!(db.credentials("bos".into()).await.unwrap().is_none() && db.credentials("g@satu.com".into()).await.unwrap().is_some());
+        assert_eq!(db.my_addresses(1).await.unwrap(), ["g@satu.com"]);
     }
 
     #[tokio::test]
@@ -543,6 +712,10 @@ mod tests {
         assert_eq!(search("y@dua.com").await.unwrap().len(), 1);
         assert_eq!(search("\" OR * (").await.unwrap().len(), 0);
 
+        for (scope, n) in [("dua.com", 1), ("y@dua.com", 1), ("lain@dua.com", 0)] {
+            assert_eq!(db.list(Filter { user: 1, domain: Some(scope.into()), ..Default::default() }).await.unwrap().len(), n, "{scope}");
+        }
+        assert_eq!(db.domains(1).await.unwrap()[0].addresses[0].address, "y@dua.com");
         db.set_read(1, all[0].seq, true).await.unwrap();
         assert_eq!(db.list(Filter { user: 1, unread: true, ..Default::default() }).await.unwrap().len(), 1);
         assert_eq!(db.domains(1).await.unwrap()[0].unread, 0);

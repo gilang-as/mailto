@@ -209,7 +209,7 @@ export default function App({ user, onAccount }: { user: User; onAccount: () => 
           unread={domains.reduce((n, d) => n + d.unread, 0)}
           spam={filter.spam}
           console={admin}
-          onConsole={user.admin ? () => setAdmin(true) : undefined}
+          onConsole={user.role !== "user" ? () => setAdmin(true) : undefined}
           onInbox={() => go({ domain: null, spam: false })}
           onSpam={() => go({ domain: null, spam: true })}
           onRules={() => setRulesOpen(true)}
@@ -230,7 +230,7 @@ export default function App({ user, onAccount }: { user: User; onAccount: () => 
             </Alert>
           )}
           {admin ? (
-            <Console self={user.id} status={status} onChange={onAccount} />
+            <Console self={user} status={status} onChange={onAccount} />
           ) : isMobile && !selected ? (
             panel
           ) : (
@@ -243,7 +243,7 @@ export default function App({ user, onAccount }: { user: User; onAccount: () => 
                   <MessageView
                     key={selected.seq}
                     message={selected}
-                    admin={user.admin}
+                    admin={user.role === "super"}
                     onBack={() => setSelected(null)}
                     onUnread={(m) => {
                       setSelected(null)
@@ -270,7 +270,7 @@ export default function App({ user, onAccount }: { user: User; onAccount: () => 
             </div>
           )}
         </SidebarInset>
-        <RulesDialog admin={user.admin} open={rulesOpen} onOpenChange={setRulesOpen} />
+        <RulesDialog admin={user.role === "super"} open={rulesOpen} onOpenChange={setRulesOpen} />
       </SidebarProvider>
     </TooltipProvider>
   )

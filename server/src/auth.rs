@@ -27,8 +27,8 @@ pub fn token() -> Result<String> {
     Ok(hex(&b))
 }
 
-/// Kode setup yang mudah diketik, 80 bit.
-pub fn setup_code() -> Result<String> {
+/// Kode setup atau password sementara yang mudah diketik, 80 bit.
+pub fn readable_code() -> Result<String> {
     let t = token()?;
     Ok([&t[..5], &t[5..10], &t[10..15], &t[15..20]].join("-"))
 }
@@ -102,7 +102,7 @@ mod tests {
         assert!(!verify("salah-sekali".into(), Some(h)).await.unwrap());
         assert!(!verify("rahasia-sekali".into(), None).await.unwrap());
         assert_ne!(token().unwrap(), token().unwrap());
-        assert_eq!(setup_code().unwrap().len(), 23);
+        assert_eq!(readable_code().unwrap().len(), 23);
 
         let l = Limiter::default();
         l.fail("a");

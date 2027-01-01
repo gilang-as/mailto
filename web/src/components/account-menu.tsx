@@ -23,7 +23,7 @@ function Addresses({ user, onChange }: { user: User; onChange: () => Promise<voi
   const [addresses, setAddresses] = useState<string[] | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [local, setLocal] = useState("")
-  const [domain, setDomain] = useState(user.create_domains[0] ?? "")
+  const [domain, setDomain] = useState((user.role === "user" ? user.create_domains : user.manage_domains)[0] ?? "")
   useEffect(() => {
     api.addresses().then(setAddresses, (e: Error) => setLoadError(e.message))
   }, [])
@@ -33,8 +33,10 @@ function Addresses({ user, onChange }: { user: User; onChange: () => Promise<voi
     setAddresses(await api.addresses())
     await onChange()
   })
+  const manager = user.role !== "user"
+  const domains = manager ? user.manage_domains : user.create_domains
   const left = user.max_addresses - user.created_addresses
-  const allowed = user.create_domains.length > 0 && (user.admin || user.max_addresses > 0)
+  const allowed = domains.length > 0 && (manager || user.max_addresses > 0)
   return (
     <>
       {allowed && (
@@ -51,15 +53,15 @@ function Addresses({ user, onChange }: { user: User; onChange: () => Promise<voi
             />
             <span aria-hidden>@</span>
             <select className={`${SELECT} w-2/5 shrink-0`} aria-label="Domain" value={domain} onChange={(e) => setDomain(e.target.value)}>
-              {user.create_domains.map((d) => (
+              {domains.map((d) => (
                 <option key={d}>{d}</option>
               ))}
             </select>
-            <Button type="submit" disabled={form.busy || (!user.admin && left <= 0)}>
+            <Button type="submit" disabled={form.busy || (!manager && left <= 0)}>
               Buat
             </Button>
           </div>
-          {!user.admin && (
+          {!manager && (
             <p className="text-xs text-muted-foreground">
               {left > 0 ? `Bisa membuat ${left} alamat lagi.` : "Batas jumlah alamatmu sudah tercapai."}
             </p>
@@ -76,6 +78,7 @@ function Addresses({ user, onChange }: { user: User; onChange: () => Promise<voi
         {addresses?.map((a) => (
           <li key={a} className="py-2 break-all">
             {a}
+            {a === user.login && <span className="text-muted-foreground"> · email utama</span>}
           </li>
         ))}
       </ul>
@@ -92,7 +95,7 @@ function Password({ user, onDone }: { user: User; onDone: () => void }) {
   })
   return (
     <form className="flex flex-col gap-4" onSubmit={form.submit}>
-      <input type="text" name="username" autoComplete="username" value={user.username} readOnly hidden />
+      <input type="text" name="username" autoComplete="username" value={user.login} readOnly hidden />
       <Field
         label="Password sekarang"
         type="password"
@@ -135,7 +138,7 @@ export function AccountMenu({ user, onChange }: { user: User; onChange: () => Pr
         <DropdownMenuContent align="end" className="w-56">
           <DropdownMenuLabel className="flex flex-col">
             <span className="truncate text-sm text-foreground">{user.name}</span>
-            <span className="truncate font-normal">{user.username}</span>
+            <span className="truncate font-normal">{user.login}</span>
           </DropdownMenuLabel>
           <DropdownMenuSeparator />
           <DropdownMenuItem onSelect={() => setDialog("addresses")}>

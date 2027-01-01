@@ -12,17 +12,59 @@ pub type Checked<T> = std::result::Result<T, &'static str>;
 pub const SESSION_SECS: i64 = 30 * 86_400;
 pub const LINK_SECS: i64 = 7 * 86_400;
 
+/// Password sementara dari admin.
+pub const TEMP_SECS: i64 = 7 * 86_400;
+
+#[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Role {
+    /// Semua hal, termasuk domain, tunnel, dan peran orang lain.
+    Super,
+    /// User dan alamat di domain yang dikelolanya saja.
+    Admin,
+    User,
+}
+
+impl Role {
+    fn as_str(self) -> &'static str {
+        match self {
+            Role::Super => "super",
+            Role::Admin => "admin",
+            Role::User => "user",
+        }
+    }
+
+    fn parse(s: &str) -> Self {
+        match s {
+            "super" => Role::Super,
+            "admin" => Role::Admin,
+            _ => Role::User,
+        }
+    }
+}
+
 #[derive(Clone, Serialize)]
 pub struct User {
     pub id: i64,
-    pub username: String,
+    /// Email utama. Akun lama bisa masih berupa username tanpa "@".
+    pub login: String,
     pub name: String,
-    pub admin: bool,
+    pub role: Role,
+    /// Domain yang dikelola; untuk super admin berarti semua domain.
+    pub manage_domains: Vec<String>,
     /// Domain tempat user boleh membuat alamat sendiri.
     pub create_domains: Vec<String>,
     /// Batas alamat yang dibuat sendiri.
     pub max_addresses: i64,
     pub created_addresses: i64,
+    /// Masih memakai password sementara; hanya boleh menggantinya.
+    pub must_change: bool,
+}
+
+impl User {
+    fn manages(&self, domain: &str) -> bool {
+        self.role == Role::Super || (self.role == Role::Admin && self.manage_domains.iter().any(|d| d == domain))
+    }
 }
 
 #[derive(Serialize)]
@@ -30,7 +72,7 @@ pub struct Member {
     #[serde(flatten)]
     pub user: User,
     pub disabled: bool,
-    /// Belum pernah membuat password.
+    /// Belum pernah membuat password sendiri.
     pub pending: bool,
     pub addresses: Vec<String>,
 }
@@ -40,6 +82,8 @@ pub struct Address {
     pub address: String,
     pub domain: String,
     pub users: Vec<String>,
+    /// Email utama seseorang, jadi tidak bisa dibagi atau dihapus.
+    pub primary: bool,
 }
 
 #[derive(Serialize)]
@@ -49,16 +93,37 @@ pub struct Overview {
     pub addresses: Vec<Address>,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 pub struct UserInput {
-    pub username: String,
+    pub login: String,
     pub name: String,
-    pub admin: bool,
+    pub role: Role,
     #[serde(default)]
     pub disabled: bool,
+    #[serde(default)]
+    pub manage_domains: Vec<String>,
     pub create_domains: Vec<String>,
     pub max_addresses: i64,
+    /// Email tambahan. Email utama selalu ikut.
     pub addresses: Vec<String>,
+}
+
+/// Cara user baru, atau yang lupa password, masuk pertama kali.
+pub enum Access {
+    /// Hash token undangan.
+    Link(String),
+    /// Hash password sementara.
+    Temporary(String),
+}
+
+#[derive(Serialize)]
+pub struct Activity {
+    pub id: i64,
+    pub at: i64,
+    pub actor: String,
+    pub action: String,
+    pub target: String,
+    pub detail: String,
 }
 
 pub const SCHEMA: &str = "
@@ -121,8 +186,34 @@ pub const SCHEMA: &str = "
   PRAGMA user_version = 2;
   COMMIT;";
 
-pub fn valid_username(u: &str) -> bool {
-    (2..=64).contains(&u.len()) && u.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"._-@".contains(&b))
+/// Peran, pengelola domain, password sementara, dan catatan aktivitas.
+pub const SCHEMA_3: &str = "
+  BEGIN;
+  ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'user';
+  UPDATE users SET role = 'super' WHERE admin = 1;
+  ALTER TABLE users DROP COLUMN admin;
+  ALTER TABLE users RENAME COLUMN username TO login;
+  -- Batas waktu password sementara; NULL kalau passwordnya sudah buatan sendiri.
+  ALTER TABLE users ADD COLUMN temp_until INTEGER;
+  CREATE TABLE admin_domains (
+    user_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,
+    domain TEXT NOT NULL REFERENCES domains ON DELETE CASCADE,
+    PRIMARY KEY (user_id, domain)
+  );
+  -- Nama disimpan sebagai teks, supaya catatannya tetap ada setelah user dihapus.
+  CREATE TABLE audit (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    at INTEGER NOT NULL,
+    actor TEXT NOT NULL,
+    action TEXT NOT NULL,
+    target TEXT NOT NULL,
+    detail TEXT NOT NULL
+  );
+  PRAGMA user_version = 3;
+  COMMIT;";
+
+pub fn valid_email(e: &str) -> bool {
+    e.len() <= 254 && e.rsplit_once('@').is_some_and(|(l, d)| valid_local(l) && valid_domain(d))
 }
 
 pub fn valid_domain(d: &str) -> bool {
@@ -159,26 +250,78 @@ fn column(c: &Connection, sql: &str, id: i64) -> rusqlite::Result<Vec<String>> {
 
 fn load_user(c: &Connection, id: i64) -> rusqlite::Result<User> {
     let mut user = c.query_row(
-        "SELECT id, username, name, admin, max_addresses, (SELECT count(*) FROM addresses WHERE created_by = users.id) FROM users WHERE id = ?",
+        "SELECT id, login, name, role, max_addresses, (SELECT count(*) FROM addresses WHERE created_by = users.id), temp_until IS NOT NULL
+         FROM users WHERE id = ?",
         [id],
         |r| {
             Ok(User {
                 id: r.get(0)?,
-                username: r.get(1)?,
+                login: r.get(1)?,
                 name: r.get(2)?,
-                admin: r.get(3)?,
+                role: Role::parse(&r.get::<_, String>(3)?),
                 max_addresses: r.get(4)?,
                 created_addresses: r.get(5)?,
+                must_change: r.get(6)?,
+                manage_domains: vec![],
                 create_domains: vec![],
             })
         },
     )?;
-    user.create_domains = if user.admin {
-        c.prepare_cached("SELECT name FROM domains ORDER BY name")?.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?
-    } else {
-        column(c, "SELECT domain FROM user_domains WHERE user_id = ? ORDER BY domain", id)?
-    };
+    match user.role {
+        Role::Super => {
+            user.manage_domains = c.prepare_cached("SELECT name FROM domains ORDER BY name")?.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+        }
+        Role::Admin => user.manage_domains = column(c, "SELECT domain FROM admin_domains WHERE user_id = ? ORDER BY domain", id)?,
+        Role::User => user.create_domains = column(c, "SELECT domain FROM user_domains WHERE user_id = ? ORDER BY domain", id)?,
+    }
     Ok(user)
+}
+
+fn load_member(c: &Connection, id: i64) -> rusqlite::Result<Member> {
+    let (disabled, pending) =
+        c.query_row("SELECT disabled, password IS NULL OR temp_until IS NOT NULL FROM users WHERE id = ?", [id], |r| Ok((r.get(0)?, r.get(1)?)))?;
+    let addresses = column(c, "SELECT address FROM address_users WHERE user_id = ? ORDER BY address", id)?;
+    Ok(Member { user: load_user(c, id)?, disabled, pending, addresses })
+}
+
+fn domain_of(address: &str) -> &str {
+    address.rsplit_once('@').map_or("", |(_, d)| d)
+}
+
+const DENIED: &str = "Kamu tidak punya izin untuk ini";
+
+/// Admin domain hanya boleh mengurus user biasa yang seluruh aksesnya ada di domainnya. Kalau tidak, mereset
+/// password user itu akan membuka email di domain lain.
+fn can_manage(actor: &User, m: &Member) -> bool {
+    match actor.role {
+        Role::Super => true,
+        Role::Admin => {
+            m.user.role == Role::User
+                && actor.manages(domain_of(&m.user.login))
+                && m.addresses.iter().all(|a| actor.manages(domain_of(a)))
+                && m.user.create_domains.iter().all(|d| actor.manages(d))
+        }
+        Role::User => false,
+    }
+}
+
+/// Dibaca ulang di dalam transaksi, supaya hak yang baru dicabut langsung berlaku.
+fn actor(tx: &Transaction, id: i64) -> rusqlite::Result<User> {
+    tx.query_row("SELECT 1 FROM users WHERE id = ? AND disabled = 0", [id], |_| Ok(()))?;
+    load_user(tx, id)
+}
+
+fn find_member(tx: &Transaction, actor: &User, id: i64) -> rusqlite::Result<Checked<Member>> {
+    Ok(match load_member(tx, id).optional()? {
+        Some(m) if can_manage(actor, &m) => Ok(m),
+        Some(_) => Err(DENIED),
+        None => Err("User tidak ditemukan"),
+    })
+}
+
+fn log(tx: &Transaction, actor: &str, action: &str, target: &str, detail: &str) -> rusqlite::Result<()> {
+    tx.execute("INSERT INTO audit (at, actor, action, target, detail) VALUES (?, ?, ?, ?, ?)", params![now(), actor, action, target, detail])?;
+    Ok(())
 }
 
 fn add_address(tx: &Transaction, address: &str, by: Option<i64>) -> rusqlite::Result<Checked<()>> {
@@ -196,26 +339,53 @@ fn add_address(tx: &Transaction, address: &str, by: Option<i64>) -> rusqlite::Re
     Ok(if n == 1 { Ok(()) } else { Err("Alamat ini sudah dipakai") })
 }
 
-/// Akses domain dan alamat diganti seluruhnya dengan isi formulir.
+/// Email utama didaftarkan dan dipasang. Di luar domain Mailto hanya untuk super admin, yang harus tetap bisa masuk
+/// walaupun belum ada domain.
+fn attach_primary(tx: &Transaction, id: i64, login: &str, role: Role) -> rusqlite::Result<Checked<()>> {
+    if !tx.query_row("SELECT EXISTS (SELECT 1 FROM domains WHERE name = ?)", [domain_of(login)], |r| r.get(0))? {
+        return Ok(if role == Role::Super { Ok(()) } else { Err("Domain email utama belum terdaftar") });
+    }
+    if tx.query_row("SELECT EXISTS (SELECT 1 FROM address_users WHERE address = ? AND user_id <> ?)", params![login, id], |r| r.get(0))? {
+        return Ok(Err("Email utama tidak bisa dibagi. Lepaskan dulu alamat ini dari user lain."));
+    }
+    tx.execute("INSERT OR IGNORE INTO addresses (address, domain) VALUES (?, ?)", [login, domain_of(login)])?;
+    tx.execute("INSERT OR IGNORE INTO address_users (address, user_id) VALUES (?, ?)", params![login, id])?;
+    Ok(Ok(()))
+}
+
+/// Seluruh akses diganti dengan isi formulir.
 fn set_access(tx: &Transaction, id: i64, input: &UserInput) -> rusqlite::Result<Checked<()>> {
-    tx.execute("DELETE FROM user_domains WHERE user_id = ?", [id])?;
-    tx.execute("DELETE FROM address_users WHERE user_id = ?", [id])?;
-    for d in &input.create_domains {
-        if tx.execute("INSERT OR IGNORE INTO user_domains (user_id, domain) SELECT ?, name FROM domains WHERE name = ?", params![id, d])? == 0 {
+    for table in ["user_domains", "admin_domains", "address_users"] {
+        tx.execute(&format!("DELETE FROM {table} WHERE user_id = ?"), [id])?;
+    }
+    let (table, domains) = match input.role {
+        Role::Super => ("admin_domains", &[][..]),
+        Role::Admin => ("admin_domains", &input.manage_domains[..]),
+        Role::User => ("user_domains", &input.create_domains[..]),
+    };
+    for d in domains {
+        if tx.execute(&format!("INSERT OR IGNORE INTO {table} (user_id, domain) SELECT ?, name FROM domains WHERE name = ?"), params![id, d])? == 0
+            && !tx.query_row("SELECT EXISTS (SELECT 1 FROM domains WHERE name = ?)", [d], |r| r.get(0))?
+        {
             return Ok(Err("Domain belum terdaftar"));
         }
     }
     for a in &input.addresses {
-        if tx.execute("INSERT OR IGNORE INTO address_users (address, user_id) SELECT address, ? FROM addresses WHERE address = ?", params![id, a])? == 0 {
+        if tx.query_row("SELECT EXISTS (SELECT 1 FROM users WHERE login = ? AND id <> ?)", params![a, id], |r| r.get(0))? {
+            return Ok(Err("Salah satu alamat adalah email utama orang lain"));
+        }
+        if !tx.query_row("SELECT EXISTS (SELECT 1 FROM addresses WHERE address = ?)", [a], |r| r.get(0))? {
             return Ok(Err("Alamat belum terdaftar"));
         }
+        tx.execute("INSERT OR IGNORE INTO address_users (address, user_id) VALUES (?, ?)", params![a, id])?;
     }
-    Ok(Ok(()))
+    if input.login.contains('@') { attach_primary(tx, id, &input.login, input.role) } else { Ok(Ok(())) }
 }
 
-fn check_input(input: &UserInput) -> Checked<()> {
-    if !valid_username(&input.username) {
-        return Err("Username 2-64 karakter: huruf kecil, angka, titik, -, _ atau @");
+/// `old` berisi login sekarang: username dari versi lama boleh dipertahankan, tetapi yang baru harus email.
+fn check_input(actor: &User, input: &UserInput, old: Option<&str>) -> Checked<()> {
+    if old != Some(&input.login) && !valid_email(&input.login) {
+        return Err("Email utama tidak valid");
     }
     if input.name.trim().is_empty() || input.name.len() > 100 {
         return Err("Nama wajib diisi");
@@ -223,6 +393,55 @@ fn check_input(input: &UserInput) -> Checked<()> {
     if !(0..=10_000).contains(&input.max_addresses) {
         return Err("Batas alamat tidak valid");
     }
+    if input.role == Role::Admin && input.manage_domains.is_empty() {
+        return Err("Pilih minimal satu domain untuk dikelola");
+    }
+    if actor.role != Role::Super
+        && (input.role != Role::User
+            || !actor.manages(domain_of(&input.login))
+            || !input.addresses.iter().all(|a| actor.manages(domain_of(a)))
+            || !input.create_domains.iter().all(|d| actor.manages(d)))
+    {
+        return Err(DENIED);
+    }
+    Ok(())
+}
+
+/// Ringkasan perubahan untuk catatan aktivitas.
+fn changes(old: &Member, new: &Member) -> String {
+    let mut out = vec![];
+    if old.user.login != new.user.login {
+        out.push(format!("email utama {} menjadi {}", old.user.login, new.user.login));
+    }
+    if old.user.role != new.user.role {
+        out.push(format!("peran {} menjadi {}", old.user.role.as_str(), new.user.role.as_str()));
+    }
+    if old.disabled != new.disabled {
+        out.push(if new.disabled { "dinonaktifkan".into() } else { "diaktifkan lagi".into() });
+    }
+    let mut list = |label: &str, a: &[String], b: &[String]| {
+        out.extend(b.iter().filter(|x| !a.contains(x)).map(|x| format!("+{label} {x}")));
+        out.extend(a.iter().filter(|x| !b.contains(x)).map(|x| format!("-{label} {x}")));
+    };
+    list("alamat", &old.addresses, &new.addresses);
+    if new.user.role != Role::Super && old.user.role != Role::Super {
+        list("kelola", &old.user.manage_domains, &new.user.manage_domains);
+    }
+    list("boleh membuat di", &old.user.create_domains, &new.user.create_domains);
+    out.join(", ")
+}
+
+/// Undangan atau password sementara menggantikan semua cara masuk yang lama, kecuali link: password lama tetap
+/// berlaku sampai linknya dipakai.
+fn give_access(tx: &Transaction, id: i64, access: &Access) -> rusqlite::Result<()> {
+    match access {
+        Access::Link(digest) => save_link(tx, id, digest)?,
+        Access::Temporary(hash) => {
+            tx.execute("DELETE FROM sessions WHERE user_id = ?", [id])?;
+            tx.execute("DELETE FROM links WHERE user_id = ?", [id])?;
+            tx.execute("UPDATE users SET password = ?, temp_until = ? WHERE id = ?", params![hash, now() + TEMP_SECS, id])?
+        }
+    };
     Ok(())
 }
 
@@ -235,9 +454,9 @@ fn save_session(tx: &Transaction, id: i64, digest: &str) -> rusqlite::Result<usi
     tx.execute("INSERT INTO sessions (token, user_id, expires_at) VALUES (?, ?, ?)", params![digest, id, now() + SESSION_SECS])
 }
 
-const LAST_ADMIN: &str = "Harus ada minimal satu admin yang aktif";
-fn has_admin(tx: &Transaction) -> rusqlite::Result<bool> {
-    tx.query_row("SELECT EXISTS (SELECT 1 FROM users WHERE admin = 1 AND disabled = 0 AND password IS NOT NULL)", [], |r| r.get(0))
+const LAST_SUPER: &str = "Harus ada minimal satu super admin yang aktif";
+fn has_super(tx: &Transaction) -> rusqlite::Result<bool> {
+    tx.query_row("SELECT EXISTS (SELECT 1 FROM users WHERE role = 'super' AND disabled = 0 AND password IS NOT NULL AND temp_until IS NULL)", [], |r| r.get(0))
 }
 
 /// Alamat terdaftar untuk penerima ini; `nama+tag@domain` dianggap `nama@domain`.
@@ -282,12 +501,12 @@ impl Db {
     }
 
     /// Admin pertama mewarisi email yang sudah ada sebelum ada user.
-    pub async fn create_first_admin(&self, username: String, name: String, password: String, session: String) -> Result<Checked<()>> {
+    pub async fn create_first_admin(&self, login: String, name: String, password: String, session: String) -> Result<Checked<()>> {
         self.write(move |tx| {
             if is_setup(tx)? {
                 return Ok(Err("Setup sudah selesai"));
             }
-            tx.execute("INSERT INTO users (username, name, password, admin) VALUES (?, ?, ?, 1)", [&username, &name, &password])?;
+            tx.execute("INSERT INTO users (login, name, password, role) VALUES (?, ?, ?, 'super')", [&login, &name, &password])?;
             let id = tx.last_insert_rowid();
             let old: Vec<String> = tx
                 .prepare("SELECT DISTINCT address FROM messages WHERE address LIKE '_%@_%'")?
@@ -300,17 +519,23 @@ impl Db {
                 tx.execute("INSERT INTO address_users (address, user_id) VALUES (?, ?)", params![a, id])?;
             }
             tx.execute("INSERT INTO reads (user_id, seq) SELECT ?, seq FROM messages WHERE is_read = 1", [id])?;
+            if let Err(e) = attach_primary(tx, id, &login, Role::Super)? {
+                return Ok(Err(e));
+            }
+            log(tx, &login, "setup", &login, "")?;
             save_session(tx, id, &session)?;
             Ok(Ok(()))
         })
         .await
     }
 
-    pub async fn credentials(&self, username: String) -> Result<Option<(i64, String)>> {
+    pub async fn credentials(&self, login: String) -> Result<Option<(i64, String)>> {
         self.call(move |c| {
-            c.query_row("SELECT id, password FROM users WHERE username = ? AND disabled = 0 AND password IS NOT NULL", [username], |r| {
-                Ok((r.get(0)?, r.get(1)?))
-            })
+            c.query_row(
+                "SELECT id, password FROM users WHERE login = ? AND disabled = 0 AND password IS NOT NULL AND coalesce(temp_until > ?, 1)",
+                params![login, now()],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
             .optional()
         })
         .await
@@ -342,7 +567,7 @@ impl Db {
     /// Semua sesi lain ditutup; pemanggil mendapat sesi baru.
     pub async fn change_password(&self, id: i64, password: String, session: String) -> Result<Checked<()>> {
         self.write(move |tx| {
-            tx.execute("UPDATE users SET password = ? WHERE id = ?", params![password, id])?;
+            tx.execute("UPDATE users SET password = ?, temp_until = NULL WHERE id = ?", params![password, id])?;
             tx.execute("DELETE FROM sessions WHERE user_id = ?", [id])?;
             tx.execute("DELETE FROM links WHERE user_id = ?", [id])?;
             save_session(tx, id, &session)?;
@@ -351,11 +576,11 @@ impl Db {
         .await
     }
 
-    /// Id dan username pemilik link yang masih berlaku.
+    /// Id dan email utama pemilik link yang masih berlaku.
     pub async fn link_user(&self, digest: String) -> Result<Option<(i64, String)>> {
         self.call(move |c| {
             c.query_row(
-                "SELECT u.id, u.username FROM links l JOIN users u ON u.id = l.user_id WHERE l.token = ? AND l.expires_at > ? AND u.disabled = 0",
+                "SELECT u.id, u.login FROM links l JOIN users u ON u.id = l.user_id WHERE l.token = ? AND l.expires_at > ? AND u.disabled = 0",
                 params![digest, now()],
                 |r| Ok((r.get(0)?, r.get(1)?)),
             )
@@ -374,7 +599,7 @@ impl Db {
                 )
                 .optional()?;
             let Some(id) = id else { return Ok(Err("Link sudah dipakai atau kedaluwarsa. Minta link baru ke admin.")) };
-            tx.execute("UPDATE users SET password = ? WHERE id = ?", params![password, id])?;
+            tx.execute("UPDATE users SET password = ?, temp_until = NULL WHERE id = ?", params![password, id])?;
             tx.execute("DELETE FROM sessions WHERE user_id = ?", [id])?;
             save_session(tx, id, &session)?;
             Ok(Ok(()))
@@ -386,10 +611,11 @@ impl Db {
         self.call(move |c| column(c, "SELECT address FROM address_users WHERE user_id = ? ORDER BY address", id)).await
     }
 
-    pub async fn create_own_address(&self, user: User, address: String) -> Result<Checked<()>> {
+    pub async fn create_own_address(&self, by: i64, address: String) -> Result<Checked<()>> {
         self.write(move |tx| {
+            let user = actor(tx, by)?;
             let (local, domain) = address.rsplit_once('@').unwrap_or_default();
-            if !user.admin {
+            if !user.manages(domain) {
                 if !user.create_domains.iter().any(|d| d == domain) {
                     return Ok(Err("Kamu tidak punya izin membuat alamat di domain ini"));
                 }
@@ -397,8 +623,7 @@ impl Db {
                     return Ok(Err("Alamat ini hanya bisa dibuat admin"));
                 }
                 // Dihitung di dalam transaksi, supaya dua permintaan bersamaan tidak melewati batas.
-                let used: i64 = tx.query_row("SELECT count(*) FROM addresses WHERE created_by = ?", [user.id], |r| r.get(0))?;
-                if used >= user.max_addresses {
+                if user.created_addresses >= user.max_addresses {
                     return Ok(Err("Batas jumlah alamatmu sudah tercapai"));
                 }
                 // Alamat bekas orang lain tidak boleh membuka email lamanya.
@@ -410,133 +635,229 @@ impl Db {
                 return Ok(Err(e));
             }
             tx.execute("INSERT INTO address_users (address, user_id) VALUES (?, ?)", params![address, user.id])?;
+            log(tx, &user.login, "address.add", &address, "untuk diri sendiri")?;
             Ok(Ok(()))
         })
         .await
     }
 
-    pub async fn overview(&self) -> Result<Overview> {
-        self.call(|c| {
-            let rows: Vec<(i64, bool, bool)> = c
-                .prepare("SELECT id, disabled, password IS NULL FROM users ORDER BY username")?
-                .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
-                .collect::<rusqlite::Result<_>>()?;
+    /// Admin domain hanya melihat user, domain, dan alamat yang boleh diurusnya.
+    pub async fn overview(&self, by: i64) -> Result<Overview> {
+        self.call(move |c| {
+            let me = load_user(c, by)?;
+            let ids: Vec<i64> = c.prepare("SELECT id FROM users ORDER BY name COLLATE NOCASE, id")?.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
             let mut users = vec![];
-            for (id, disabled, pending) in rows {
-                let mut user = load_user(c, id)?;
-                user.create_domains = column(c, "SELECT domain FROM user_domains WHERE user_id = ? ORDER BY domain", id)?;
-                let addresses = column(c, "SELECT address FROM address_users WHERE user_id = ? ORDER BY address", id)?;
-                users.push(Member { user, disabled, pending, addresses });
+            for id in ids {
+                let m = load_member(c, id)?;
+                if can_manage(&me, &m) {
+                    users.push(m);
+                }
             }
-            let domains = c.prepare("SELECT name FROM domains ORDER BY name")?.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
-            let addresses = c
+            let mut addresses: Vec<Address> = c
                 .prepare(
-                    "SELECT a.address, a.domain, coalesce(group_concat(u.username, ' '), '') FROM addresses a
-                     LEFT JOIN address_users au ON au.address = a.address LEFT JOIN users u ON u.id = au.user_id
+                    "SELECT a.address, a.domain, coalesce(group_concat(u.login, ' '), ''), EXISTS (SELECT 1 FROM users p WHERE p.login = a.address)
+                     FROM addresses a LEFT JOIN address_users au ON au.address = a.address LEFT JOIN users u ON u.id = au.user_id
                      GROUP BY a.address ORDER BY a.domain, a.address",
                 )?
                 .query_map([], |r| {
                     let names: String = r.get(2)?;
-                    Ok(Address { address: r.get(0)?, domain: r.get(1)?, users: names.split_whitespace().map(Into::into).collect() })
+                    Ok(Address { address: r.get(0)?, domain: r.get(1)?, users: names.split_whitespace().map(Into::into).collect(), primary: r.get(3)? })
                 })?
                 .collect::<rusqlite::Result<_>>()?;
-            Ok(Overview { users, domains, addresses })
+            addresses.retain(|a| me.manages(&a.domain));
+            Ok(Overview { users, domains: me.manage_domains, addresses })
         })
         .await
     }
 
-    pub async fn create_user(&self, input: UserInput, link: String) -> Result<Checked<()>> {
+    pub async fn create_user(&self, by: i64, input: UserInput, access: Access) -> Result<Checked<()>> {
         self.write(move |tx| {
-            if let Err(e) = check_input(&input) {
+            let by = actor(tx, by)?;
+            if let Err(e) = check_input(&by, &input, None) {
                 return Ok(Err(e));
             }
             let n = tx.execute(
-                "INSERT INTO users (username, name, admin, disabled, max_addresses) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING",
-                params![input.username, input.name.trim(), input.admin, input.disabled, input.max_addresses],
+                "INSERT INTO users (login, name, role, disabled, max_addresses) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING",
+                params![input.login, input.name.trim(), input.role.as_str(), input.disabled, input.max_addresses],
             )?;
             if n == 0 {
-                return Ok(Err("Username sudah dipakai"));
+                return Ok(Err("Email utama ini sudah dipakai user lain"));
             }
             let id = tx.last_insert_rowid();
-            save_link(tx, id, &link)?;
-            set_access(tx, id, &input)
+            give_access(tx, id, &access)?;
+            if let Err(e) = set_access(tx, id, &input)? {
+                return Ok(Err(e));
+            }
+            let m = load_member(tx, id)?;
+            log(tx, &by.login, "user.add", &m.user.login, &format!("peran {}, alamat {}", m.user.role.as_str(), m.addresses.join(" ")))?;
+            Ok(Ok(()))
         })
         .await
     }
 
-    pub async fn update_user(&self, id: i64, input: UserInput) -> Result<Checked<()>> {
+    pub async fn update_user(&self, by: i64, id: i64, input: UserInput) -> Result<Checked<()>> {
         self.write(move |tx| {
-            if let Err(e) = check_input(&input) {
+            let by = actor(tx, by)?;
+            let old = match find_member(tx, &by, id)? {
+                Ok(m) => m,
+                Err(e) => return Ok(Err(e)),
+            };
+            if let Err(e) = check_input(&by, &input, Some(&old.user.login)) {
                 return Ok(Err(e));
             }
-            if tx.query_row("SELECT EXISTS (SELECT 1 FROM users WHERE username = ? AND id <> ?)", params![input.username, id], |r| r.get(0))? {
-                return Ok(Err("Username sudah dipakai"));
+            if tx.query_row("SELECT EXISTS (SELECT 1 FROM users WHERE login = ? AND id <> ?)", params![input.login, id], |r| r.get(0))? {
+                return Ok(Err("Email utama ini sudah dipakai user lain"));
             }
-            let n = tx.execute(
-                "UPDATE users SET username = ?, name = ?, admin = ?, disabled = ?, max_addresses = ? WHERE id = ?",
-                params![input.username, input.name.trim(), input.admin, input.disabled, input.max_addresses, id],
+            tx.execute(
+                "UPDATE users SET login = ?, name = ?, role = ?, disabled = ?, max_addresses = ? WHERE id = ?",
+                params![input.login, input.name.trim(), input.role.as_str(), input.disabled, input.max_addresses, id],
             )?;
-            if n == 0 {
-                return Ok(Err("User tidak ditemukan"));
-            }
             if input.disabled {
                 tx.execute("DELETE FROM sessions WHERE user_id = ?", [id])?;
             }
-            if !has_admin(tx)? {
-                return Ok(Err(LAST_ADMIN));
+            if !has_super(tx)? {
+                return Ok(Err(LAST_SUPER));
             }
-            set_access(tx, id, &input)
+            if let Err(e) = set_access(tx, id, &input)? {
+                return Ok(Err(e));
+            }
+            let new = load_member(tx, id)?;
+            log(tx, &by.login, "user.edit", &new.user.login, &changes(&old, &new))?;
+            Ok(Ok(()))
         })
         .await
     }
 
     /// Alamat dan emailnya tetap ada, bisa diberikan ke user lain.
-    pub async fn delete_user(&self, id: i64) -> Result<Checked<()>> {
+    pub async fn delete_user(&self, by: i64, id: i64) -> Result<Checked<()>> {
         self.write(move |tx| {
+            let by = actor(tx, by)?;
+            let old = match find_member(tx, &by, id)? {
+                Ok(m) => m,
+                Err(e) => return Ok(Err(e)),
+            };
             tx.execute("DELETE FROM users WHERE id = ?", [id])?;
-            Ok(if has_admin(tx)? { Ok(()) } else { Err(LAST_ADMIN) })
+            log(tx, &by.login, "user.delete", &old.user.login, "")?;
+            Ok(if has_super(tx)? { Ok(()) } else { Err(LAST_SUPER) })
         })
         .await
     }
 
-    pub async fn renew_link(&self, id: i64, link: String) -> Result<Checked<()>> {
+    /// Undangan ulang atau reset password.
+    pub async fn renew_access(&self, by: i64, id: i64, access: Access) -> Result<Checked<()>> {
         self.write(move |tx| {
-            if !tx.query_row("SELECT EXISTS (SELECT 1 FROM users WHERE id = ? AND disabled = 0)", [id], |r| r.get(0))? {
-                return Ok(Err("User tidak ditemukan atau nonaktif"));
+            let by = actor(tx, by)?;
+            let m = match find_member(tx, &by, id)? {
+                Ok(m) if m.disabled => return Ok(Err("User ini nonaktif")),
+                Ok(m) => m,
+                Err(e) => return Ok(Err(e)),
+            };
+            give_access(tx, id, &access)?;
+            let detail = if matches!(access, Access::Link(_)) { "link" } else { "password sementara" };
+            log(tx, &by.login, "user.reset", &m.user.login, detail)?;
+            Ok(if has_super(tx)? { Ok(()) } else { Err(LAST_SUPER) })
+        })
+        .await
+    }
+
+    pub async fn add_domain(&self, by: i64, name: String) -> Result<Checked<()>> {
+        self.write(move |tx| {
+            let by = actor(tx, by)?;
+            if by.role != Role::Super {
+                return Ok(Err(DENIED));
             }
-            save_link(tx, id, &link).map(|_| Ok(()))
-        })
-        .await
-    }
-
-    pub async fn add_domain(&self, name: String) -> Result<Checked<()>> {
-        self.write(move |tx| {
             if !valid_domain(&name) {
                 return Ok(Err("Nama domain tidak valid"));
             }
-            let n = tx.execute("INSERT INTO domains (name) VALUES (?) ON CONFLICT DO NOTHING", [name])?;
-            Ok(if n == 1 { Ok(()) } else { Err("Domain sudah terdaftar") })
-        })
-        .await
-    }
-
-    pub async fn delete_domain(&self, name: String) -> Result<Checked<()>> {
-        self.write(move |tx| {
-            if tx.query_row("SELECT EXISTS (SELECT 1 FROM addresses WHERE domain = ?)", [&name], |r| r.get(0))? {
-                return Ok(Err("Hapus dulu semua alamat di domain ini"));
+            if tx.execute("INSERT INTO domains (name) VALUES (?) ON CONFLICT DO NOTHING", [&name])? == 0 {
+                return Ok(Err("Domain sudah terdaftar"));
             }
-            tx.execute("DELETE FROM domains WHERE name = ?", [name])?;
+            // Super admin yang email utamanya di domain ini langsung bisa menerima email.
+            let waiting: Vec<(i64, String)> = tx
+                .prepare("SELECT id, login FROM users WHERE role = 'super' AND login LIKE '%@%'")?
+                .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+                .collect::<rusqlite::Result<_>>()?;
+            for (id, login) in waiting.iter().filter(|(_, l)| domain_of(l) == name) {
+                if let Err(e) = attach_primary(tx, *id, login, Role::Super)? {
+                    return Ok(Err(e));
+                }
+            }
+            log(tx, &by.login, "domain.add", &name, "")?;
             Ok(Ok(()))
         })
         .await
     }
 
-    pub async fn add_address(&self, address: String) -> Result<Checked<()>> {
-        self.write(move |tx| add_address(tx, &address, None)).await
+    pub async fn delete_domain(&self, by: i64, name: String) -> Result<Checked<()>> {
+        self.write(move |tx| {
+            let by = actor(tx, by)?;
+            if by.role != Role::Super {
+                return Ok(Err(DENIED));
+            }
+            if tx.query_row("SELECT EXISTS (SELECT 1 FROM addresses WHERE domain = ?)", [&name], |r| r.get(0))? {
+                return Ok(Err("Hapus dulu semua alamat di domain ini"));
+            }
+            if tx.query_row(
+                "SELECT EXISTS (SELECT 1 FROM admin_domains a WHERE a.domain = ?1 AND NOT EXISTS (SELECT 1 FROM admin_domains b WHERE b.user_id = a.user_id AND b.domain <> ?1))",
+                [&name],
+                |r| r.get(0),
+            )? {
+                return Ok(Err("Ada admin yang hanya mengelola domain ini. Ubah perannya dulu."));
+            }
+            tx.execute("DELETE FROM domains WHERE name = ?", [&name])?;
+            log(tx, &by.login, "domain.delete", &name, "")?;
+            Ok(Ok(()))
+        })
+        .await
+    }
+
+    pub async fn add_address(&self, by: i64, address: String) -> Result<Checked<()>> {
+        self.write(move |tx| {
+            let by = actor(tx, by)?;
+            if !by.manages(domain_of(&address)) {
+                // Super admin mengelola semua domain, jadi untuknya pesan "belum terdaftar" datang dari add_address.
+                return Ok(Err(DENIED));
+            }
+            if let Err(e) = add_address(tx, &address, None)? {
+                return Ok(Err(e));
+            }
+            log(tx, &by.login, "address.add", &address, "")?;
+            Ok(Ok(()))
+        })
+        .await
     }
 
     /// Email lamanya tidak ikut dihapus, tetapi tidak terlihat sampai alamatnya dibuat lagi oleh admin.
-    pub async fn delete_address(&self, address: String) -> Result<Checked<()>> {
-        self.write(move |tx| tx.execute("DELETE FROM addresses WHERE address = ?", [address]).map(|_| Ok(()))).await
+    pub async fn delete_address(&self, by: i64, address: String) -> Result<Checked<()>> {
+        self.write(move |tx| {
+            let by = actor(tx, by)?;
+            if !by.manages(domain_of(&address)) {
+                return Ok(Err(DENIED));
+            }
+            if tx.query_row("SELECT EXISTS (SELECT 1 FROM users WHERE login = ?)", [&address], |r| r.get(0))? {
+                return Ok(Err("Alamat ini email utama seseorang. Ganti email utamanya dulu."));
+            }
+            if tx.execute("DELETE FROM addresses WHERE address = ?", [&address])? > 0 {
+                log(tx, &by.login, "address.delete", &address, "")?;
+            }
+            Ok(Ok(()))
+        })
+        .await
+    }
+
+    /// Dipakai untuk aturan blokir yang berlaku bagi semua.
+    pub async fn note(&self, by: String, action: &'static str, target: String) -> Result<()> {
+        self.write(move |tx| log(tx, &by, action, &target, "").map(Ok)).await?.map_err(anyhow::Error::msg)
+    }
+
+    pub async fn activity(&self, before: Option<i64>) -> Result<Vec<Activity>> {
+        self.call(move |c| {
+            c.prepare("SELECT id, at, actor, action, target, detail FROM audit WHERE id < ? ORDER BY id DESC LIMIT 50")?
+                .query_map([before.unwrap_or(i64::MAX)], |r| {
+                    Ok(Activity { id: r.get(0)?, at: r.get(1)?, actor: r.get(2)?, action: r.get(3)?, target: r.get(4)?, detail: r.get(5)? })
+                })?
+                .collect()
+        })
+        .await
     }
 }

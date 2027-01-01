@@ -36,7 +36,7 @@ async fn main() -> Result<()> {
     let setup_code = config.data_dir.join("setup-code.txt");
     if !db.setup_done().await? {
         if !setup_code.exists() {
-            write_private(&setup_code, &auth::setup_code()?).context("tidak bisa menulis kode setup")?;
+            write_private(&setup_code, &auth::readable_code()?).context("tidak bisa menulis kode setup")?;
         }
         let code = std::fs::read_to_string(&setup_code)?;
         tracing::info!("belum ada admin. Buka inbox, lalu masukkan kode setup: {}", code.trim());
