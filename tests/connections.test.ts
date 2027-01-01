@@ -128,6 +128,19 @@ test("secret lama berlaku sampai yang baru dipakai", async () => {
   expect((await server.check(made.secret, "a@b.com")).status).toBe(401)
   expect((await boss.post("/api/admin/sources", { name: "Toko" })).status).toBe(400)
 
+  // Domain didaftarkan bersama akunnya, lalu mengikuti akun yang benar-benar mengirim emailnya.
+  const other = (await boss.post("/api/admin/sources", { name: "Kantor", domains: ["Satu.com", "dua.com"] })).body
+  const domains = async () => Object.fromEntries((await boss.get("/api/admin/overview")).body.domains.map((d: any) => [d.name, d.source]))
+  expect(await domains()).toEqual({ "satu.com": other.id, "dua.com": other.id })
+  await server.check(next, "x@SATU.com")
+  expect(await domains()).toEqual({ "satu.com": made.id, "dua.com": other.id })
+  expect((await boss.put("/api/admin/domains/dua.com", { source: made.id })).status).toBe(204)
+  expect((await boss.put("/api/admin/domains/tidak-ada.com", { source: made.id })).status).toBe(400)
+  expect((await boss.post("/api/admin/sources", { name: "Gagal", domains: ["bukan domain"] })).status).toBe(400)
+  expect((await boss.del(`/api/admin/sources/${made.id}`)).status).toBe(204)
+  expect(await domains()).toEqual({ "satu.com": null, "dua.com": null })
+  expect((await status()).sources.map((s: any) => s.name)).toEqual(["lama", "Kantor"])
+
   const log = (await boss.get("/api/admin/activity")).body
   expect(log.map((a: any) => a.action)).toEqual(expect.arrayContaining(["tunnel.add", "tunnel.edit", "tunnel.delete", "source.add", "source.renew", "source.delete"]))
   expect(JSON.stringify(log)).not.toContain(next)

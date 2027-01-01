@@ -182,6 +182,9 @@ impl Db {
         if version < 4 {
             conn.execute_batch(connections::SCHEMA_4)?;
         }
+        if version < 5 {
+            conn.execute_batch(connections::SCHEMA_5)?;
+        }
         Ok(Self(Arc::new(Mutex::new(conn))))
     }
 
@@ -452,7 +455,7 @@ mod tests {
         let db = Db::init(Connection::open_in_memory().unwrap()).unwrap();
         db.create_first_admin("bos@luar.net".into(), "Bos".into(), "x".into(), "sesi".into()).await.unwrap().unwrap();
         for (d, a) in [("satu.com", "x@satu.com"), ("dua.com", "y@dua.com")] {
-            db.add_domain(1, d.into()).await.unwrap().unwrap();
+            db.put_domain(1, d.into(), None, true).await.unwrap().unwrap();
             db.create_own_address(1, a.into()).await.unwrap().unwrap();
         }
         db
@@ -587,7 +590,7 @@ mod tests {
         db.delete_address(1, "budi@satu.com".into()).await.unwrap().unwrap();
 
         // Super admin dengan email di domain yang baru ditambahkan langsung menerima email di sana.
-        db.add_domain(1, "luar.net".into()).await.unwrap().unwrap();
+        db.put_domain(1, "luar.net".into(), None, true).await.unwrap().unwrap();
         assert!(db.accepts("bos@luar.net".into()).await.unwrap());
         assert!(db.my_addresses(1).await.unwrap().contains(&"bos@luar.net".to_owned()));
     }
@@ -627,23 +630,23 @@ mod tests {
             assert!(db.create_user(id, bad.clone(), link("z")).await.unwrap().is_err());
             assert!(db.update_user(id, near.id, bad).await.unwrap().is_err());
         }
-        assert!(db.add_domain(id, "tiga.com".into()).await.unwrap().is_err());
+        assert!(db.put_domain(id, "tiga.com".into(), None, true).await.unwrap().is_err());
         assert!(db.delete_domain(id, "satu.com".into()).await.unwrap().is_err());
-        assert!(db.add_address(id, "a@dua.com".into()).await.unwrap().is_err());
+        assert!(db.add_address(id, "a@dua.com".into(), vec![]).await.unwrap().is_err());
         assert!(db.delete_address(id, "y@dua.com".into()).await.unwrap().is_err());
         assert!(db.create_own_address(id, "a@dua.com".into()).await.unwrap().is_err());
 
         // Di domainnya sendiri bisa.
-        db.add_address(id, "sales@satu.com".into()).await.unwrap().unwrap();
+        db.add_address(id, "sales@satu.com".into(), vec![]).await.unwrap().unwrap();
         db.create_user(id, input("ani@satu.com", &["satu.com"], 2, &["sales@satu.com"]), link("ani")).await.unwrap().unwrap();
         db.update_user(id, near.id, input("dekat@satu.com", &[], 0, &["sales@satu.com"])).await.unwrap().unwrap();
         db.renew_access(id, near.id, link("dekat-lagi")).await.unwrap().unwrap();
 
         // User biasa dan admin yang dinonaktifkan tidak bisa apa-apa.
         assert!(db.create_user(far.id, input("b@dua.com", &[], 0, &[]), link("z")).await.unwrap().is_err());
-        assert!(db.add_address(far.id, "b@dua.com".into()).await.unwrap().is_err());
+        assert!(db.add_address(far.id, "b@dua.com".into(), vec![]).await.unwrap().is_err());
         db.update_user(1, id, UserInput { disabled: true, ..admin_input("dina@satu.com", &["satu.com"]) }).await.unwrap().unwrap();
-        assert!(!matches!(db.add_address(id, "b@satu.com".into()).await, Ok(Ok(()))));
+        assert!(!matches!(db.add_address(id, "b@satu.com".into(), vec![]).await, Ok(Ok(()))));
         assert!(db.delete_domain(1, "satu.com".into()).await.unwrap().is_err());
 
         let log = db.activity(None).await.unwrap();
@@ -651,6 +654,32 @@ mod tests {
         assert_eq!(ani.actor, "dina@satu.com");
         assert!(log.iter().any(|a| a.action == "user.edit" && a.detail == "+alamat sales@satu.com"));
         assert!(log.iter().all(|a| a.target != "a@satu.com")); // yang gagal tidak tercatat
+    }
+
+    #[tokio::test]
+    async fn addresses_are_created_with_the_user_and_shared_safely() {
+        let db = setup().await;
+        let boss = join(&db, admin_input("dina@satu.com", &["satu.com"])).await.id;
+        // Email utama dan tambahan dibuat sekalian, tetapi admin domain tetap tidak bisa membuat di domain lain.
+        db.create_user(boss, input("budi@satu.com", &[], 0, &["promo@satu.com"]), link("b")).await.unwrap().unwrap();
+        assert!(db.create_user(boss, input("c@satu.com", &[], 0, &["promo@dua.com"]), link("c")).await.unwrap().is_err());
+        assert!(!db.accepts("promo@dua.com".into()).await.unwrap() && !db.accepts("c@satu.com".into()).await.unwrap());
+        let users = db.overview(1).await.unwrap().users;
+        let id = |login: &str| users.iter().find(|u| u.user.login == login).unwrap().user.id;
+        let budi = id("budi@satu.com");
+        let readers = async |address: &str| db.overview(1).await.unwrap().addresses.into_iter().find(|a| a.address == address).unwrap().users;
+        assert_eq!(readers("promo@satu.com").await, ["budi@satu.com"]);
+
+        db.add_address(boss, "sales@satu.com".into(), vec![budi]).await.unwrap().unwrap();
+        assert_eq!(readers("sales@satu.com").await, ["budi@satu.com"]);
+        // Super admin ikut membaca; admin domain tidak bisa menambah atau melepasnya.
+        db.set_readers(1, "sales@satu.com".into(), vec![1, budi]).await.unwrap().unwrap();
+        db.set_readers(boss, "sales@satu.com".into(), vec![]).await.unwrap().unwrap();
+        assert_eq!(readers("sales@satu.com").await, ["bos@luar.net"]);
+        assert!(db.set_readers(boss, "promo@satu.com".into(), vec![1]).await.unwrap().is_err());
+        assert!(db.set_readers(boss, "y@dua.com".into(), vec![budi]).await.unwrap().is_err());
+        assert!(db.set_readers(1, "budi@satu.com".into(), vec![1]).await.unwrap().is_err());
+        assert!(db.set_readers(1, "tidak-ada@satu.com".into(), vec![1]).await.unwrap().is_err());
     }
 
     #[tokio::test]

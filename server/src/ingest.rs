@@ -97,18 +97,27 @@ struct Check {
 
 /// Ditanya Worker sebelum menerima email, supaya alamat yang tidak terdaftar ditolak saat itu juga.
 async fn check(State(state): State<Arc<Ingest>>, headers: HeaderMap, body: Body) -> Reply {
-    if let Err(reply) = authenticate(&state.db, &headers).await {
-        return reply;
-    }
+    let source = match authenticate(&state.db, &headers).await {
+        Ok(s) => s,
+        Err(reply) => return reply,
+    };
     let Some(b) = to_bytes(body, 4096).await.ok().and_then(|b| serde_json::from_slice::<Check>(&b).ok()) else {
         return fail(StatusCode::BAD_REQUEST, "permintaan tidak valid");
     };
+    link(&state.db, &source, &b.to).await;
     match state.db.accepts(b.to).await {
         Ok(known) => (StatusCode::OK, Json(json!({ "ok": true, "known": known }))),
         Err(e) => {
             tracing::error!("gagal memeriksa alamat: {e:#}");
             fail(StatusCode::SERVICE_UNAVAILABLE, "database lokal gagal")
         }
+    }
+}
+
+/// Hanya keterangan untuk Pengaturan, jadi kegagalannya tidak boleh menahan email.
+async fn link(db: &Db, source: &str, rcpt: &str) {
+    if let Err(e) = db.link_domain(source, rcpt).await {
+        tracing::warn!("gagal mencatat akun domain: {e:#}");
     }
 }
 
@@ -133,6 +142,7 @@ async fn receive(State(state): State<Arc<Ingest>>, headers: HeaderMap, body: Bod
     if body.len() as u64 != meta.size {
         return fail(StatusCode::BAD_REQUEST, "ukuran tidak cocok");
     }
+    link(&state.db, &source, &meta.to).await;
     let (id, size, rules_version) = (meta.id.clone(), meta.size, meta.rules_version);
     match save(&state, &source, meta, body).await {
         // ACK: mulai titik ini Worker boleh menghapus salinannya.

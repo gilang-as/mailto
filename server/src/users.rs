@@ -324,6 +324,58 @@ pub fn log(tx: &Transaction, actor: &str, action: &str, target: &str, detail: &s
     Ok(())
 }
 
+/// Domain yang sudah ada hanya dipindah akunnya. Pemanggil memastikan `by` super admin.
+pub fn put_domain(tx: &Transaction, by: &User, name: &str, source: Option<&str>) -> rusqlite::Result<Checked<()>> {
+    if !valid_domain(name) {
+        return Ok(Err("Nama domain tidak valid"));
+    }
+    if source.is_some() && !tx.query_row("SELECT EXISTS (SELECT 1 FROM sources WHERE id = ?)", [source], |r| r.get(0))? {
+        return Ok(Err("Akun tidak ditemukan"));
+    }
+    if tx.execute("INSERT INTO domains (name, source) VALUES (?, ?) ON CONFLICT DO NOTHING", params![name, source])? == 0 {
+        tx.execute("UPDATE domains SET source = ? WHERE name = ?", params![source, name])?;
+        log(tx, &by.login, "domain.move", name, "")?;
+        return Ok(Ok(()));
+    }
+    // Super admin yang email utamanya di domain ini langsung bisa menerima email.
+    let waiting: Vec<(i64, String)> = tx
+        .prepare("SELECT id, login FROM users WHERE role = 'super' AND login LIKE '%@%'")?
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    for (id, login) in waiting.iter().filter(|(_, l)| domain_of(l) == name) {
+        if let Err(e) = attach_primary(tx, *id, login, Role::Super)? {
+            return Ok(Err(e));
+        }
+    }
+    log(tx, &by.login, "domain.add", name, "")?;
+    Ok(Ok(()))
+}
+
+/// Mengganti siapa yang membaca sebuah alamat. Pembaca yang tidak boleh diurus `by` dibiarkan.
+fn set_readers(tx: &Transaction, by: &User, address: &str, users: &[i64]) -> rusqlite::Result<Checked<()>> {
+    if tx.query_row("SELECT EXISTS (SELECT 1 FROM users WHERE login = ?)", [address], |r| r.get(0))? {
+        return Ok(Err("Email utama seseorang tidak bisa dibagi"));
+    }
+    let old = tx.prepare("SELECT user_id FROM address_users WHERE address = ?")?.query_map([address], |r| r.get(0))?.collect::<rusqlite::Result<Vec<i64>>>()?;
+    for id in old.iter().filter(|id| !users.contains(id)) {
+        if find_member(tx, by, *id)?.is_ok() {
+            tx.execute("DELETE FROM address_users WHERE address = ? AND user_id = ?", params![address, id])?;
+        }
+    }
+    for id in users.iter().filter(|id| !old.contains(id)) {
+        if let Err(e) = find_member(tx, by, *id)? {
+            return Ok(Err(e));
+        }
+        tx.execute("INSERT INTO address_users (address, user_id) VALUES (?, ?)", params![address, id])?;
+    }
+    let names: Vec<String> = tx
+        .prepare("SELECT u.login FROM address_users a JOIN users u ON u.id = a.user_id WHERE a.address = ? ORDER BY u.login")?
+        .query_map([address], |r| r.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    log(tx, &by.login, "address.edit", address, &if names.is_empty() { "tanpa pembaca".into() } else { format!("dibaca {}", names.join(" ")) })?;
+    Ok(Ok(()))
+}
+
 fn add_address(tx: &Transaction, address: &str, by: Option<i64>) -> rusqlite::Result<Checked<()>> {
     let Some((local, domain)) = address.rsplit_once('@') else { return Ok(Err("Alamat email tidak valid")) };
     if !valid_local(local) {
@@ -374,8 +426,11 @@ fn set_access(tx: &Transaction, id: i64, input: &UserInput) -> rusqlite::Result<
         if tx.query_row("SELECT EXISTS (SELECT 1 FROM users WHERE login = ? AND id <> ?)", params![a, id], |r| r.get(0))? {
             return Ok(Err("Salah satu alamat adalah email utama orang lain"));
         }
-        if !tx.query_row("SELECT EXISTS (SELECT 1 FROM addresses WHERE address = ?)", [a], |r| r.get(0))? {
-            return Ok(Err("Alamat belum terdaftar"));
+        // Alamat baru dibuat sekalian. Hak atas domainnya sudah diperiksa di check_input.
+        if !tx.query_row("SELECT EXISTS (SELECT 1 FROM addresses WHERE address = ?)", [a], |r| r.get(0))?
+            && let Err(e) = add_address(tx, a, None)?
+        {
+            return Ok(Err(e));
         }
         tx.execute("INSERT OR IGNORE INTO address_users (address, user_id) VALUES (?, ?)", params![a, id])?;
     }
@@ -760,30 +815,18 @@ impl Db {
         .await
     }
 
-    pub async fn add_domain(&self, by: i64, name: String) -> Result<Checked<()>> {
+    /// Mendaftarkan domain, atau memindahkannya ke akun Cloudflare lain.
+    pub async fn put_domain(&self, by: i64, name: String, source: Option<String>, new: bool) -> Result<Checked<()>> {
         self.write(move |tx| {
             let by = actor(tx, by)?;
             if by.role != Role::Super {
                 return Ok(Err(DENIED));
             }
-            if !valid_domain(&name) {
-                return Ok(Err("Nama domain tidak valid"));
+            let exists: bool = tx.query_row("SELECT EXISTS (SELECT 1 FROM domains WHERE name = ?)", [&name], |r| r.get(0))?;
+            if exists == new {
+                return Ok(Err(if new { "Domain sudah terdaftar" } else { "Domain tidak ditemukan" }));
             }
-            if tx.execute("INSERT INTO domains (name) VALUES (?) ON CONFLICT DO NOTHING", [&name])? == 0 {
-                return Ok(Err("Domain sudah terdaftar"));
-            }
-            // Super admin yang email utamanya di domain ini langsung bisa menerima email.
-            let waiting: Vec<(i64, String)> = tx
-                .prepare("SELECT id, login FROM users WHERE role = 'super' AND login LIKE '%@%'")?
-                .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
-                .collect::<rusqlite::Result<_>>()?;
-            for (id, login) in waiting.iter().filter(|(_, l)| domain_of(l) == name) {
-                if let Err(e) = attach_primary(tx, *id, login, Role::Super)? {
-                    return Ok(Err(e));
-                }
-            }
-            log(tx, &by.login, "domain.add", &name, "")?;
-            Ok(Ok(()))
+            put_domain(tx, &by, &name, source.as_deref())
         })
         .await
     }
@@ -811,7 +854,7 @@ impl Db {
         .await
     }
 
-    pub async fn add_address(&self, by: i64, address: String) -> Result<Checked<()>> {
+    pub async fn add_address(&self, by: i64, address: String, users: Vec<i64>) -> Result<Checked<()>> {
         self.write(move |tx| {
             let by = actor(tx, by)?;
             if !by.manages(domain_of(&address)) {
@@ -822,7 +865,21 @@ impl Db {
                 return Ok(Err(e));
             }
             log(tx, &by.login, "address.add", &address, "")?;
-            Ok(Ok(()))
+            if users.is_empty() { Ok(Ok(())) } else { set_readers(tx, &by, &address, &users) }
+        })
+        .await
+    }
+
+    pub async fn set_readers(&self, by: i64, address: String, users: Vec<i64>) -> Result<Checked<()>> {
+        self.write(move |tx| {
+            let by = actor(tx, by)?;
+            if !by.manages(domain_of(&address)) {
+                return Ok(Err(DENIED));
+            }
+            if !tx.query_row("SELECT EXISTS (SELECT 1 FROM addresses WHERE address = ?)", [&address], |r| r.get(0))? {
+                return Ok(Err("Alamat tidak ditemukan"));
+            }
+            set_readers(tx, &by, &address, &users)
         })
         .await
     }

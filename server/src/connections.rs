@@ -25,7 +25,7 @@ use crate::{
     config::{self, Config},
     db::Db,
     ui::{self, App, Error, Ui},
-    users::{Checked, DENIED, Role, User, actor, log, now, valid_domain},
+    users::{self, Checked, DENIED, Role, User, actor, log, now, valid_domain},
 };
 
 pub const SCHEMA_4: &str = "
@@ -42,6 +42,14 @@ pub const SCHEMA_4: &str = "
     );
     CREATE TABLE settings (name TEXT PRIMARY KEY, value TEXT NOT NULL);
     PRAGMA user_version = 4;
+    COMMIT;";
+
+/// Domain berada di satu akun Cloudflare, dan akun memakai satu jalur.
+pub const SCHEMA_5: &str = "
+    BEGIN;
+    ALTER TABLE domains ADD COLUMN source TEXT REFERENCES sources ON DELETE SET NULL;
+    ALTER TABLE sources ADD COLUMN tunnel INTEGER REFERENCES tunnels ON DELETE SET NULL;
+    PRAGMA user_version = 5;
     COMMIT;";
 
 /// Mengenkripsi token tunnel. Kuncinya diturunkan dari kunci S3 di config.toml, jadi salinan folder data/ saja
@@ -103,6 +111,8 @@ pub struct Source {
     pub last_seen: Option<i64>,
     /// Secret baru sudah dibuat, tetapi belum dipakai Worker.
     pub renewing: bool,
+    /// Jalur yang dipakai akun ini. Kosong berarti jalur pertama.
+    pub tunnel: Option<i64>,
 }
 
 #[derive(Serialize)]
@@ -115,6 +125,9 @@ pub struct Day {
 #[derive(Serialize)]
 pub struct DomainInfo {
     pub name: String,
+    /// Akun Cloudflare tempat domain ini berada.
+    pub source: Option<String>,
+    pub mails: i64,
     pub last_mail: Option<String>,
 }
 
@@ -150,6 +163,10 @@ fn owner(tx: &Transaction, by: i64) -> rusqlite::Result<Checked<User>> {
 
 fn taken(tx: &Transaction, table: &str, name: &str, id: &dyn rusqlite::ToSql) -> rusqlite::Result<bool> {
     tx.query_row(&format!("SELECT EXISTS (SELECT 1 FROM {table} WHERE name = ?1 AND id IS NOT ?2)"), params![name, id], |r| r.get(0))
+}
+
+fn tunnel_exists(tx: &Transaction, id: Option<i64>) -> rusqlite::Result<bool> {
+    Ok(id.is_none() || tx.query_row("SELECT EXISTS (SELECT 1 FROM tunnels WHERE id = ?)", [id], |r| r.get(0))?)
 }
 
 impl Db {
@@ -239,8 +256,8 @@ impl Db {
 
     pub async fn sources(&self) -> Result<Vec<Source>> {
         self.call(|c| {
-            c.prepare("SELECT id, name, last_seen, next_secret IS NOT NULL FROM sources ORDER BY rowid")?
-                .query_map([], |r| Ok(Source { id: r.get(0)?, name: r.get(1)?, last_seen: r.get(2)?, renewing: r.get(3)? }))?
+            c.prepare("SELECT id, name, last_seen, next_secret IS NOT NULL, tunnel FROM sources ORDER BY rowid")?
+                .query_map([], |r| Ok(Source { id: r.get(0)?, name: r.get(1)?, last_seen: r.get(2)?, renewing: r.get(3)?, tunnel: r.get(4)? }))?
                 .collect()
         })
         .await
@@ -269,41 +286,72 @@ impl Db {
         .await
     }
 
-    async fn add_source(&self, by: i64, name: String, id: String, secret: String) -> Result<Checked<()>> {
+    /// Email yang benar-benar datang menentukan akun sebuah domain, jadi domain lama terhubung sendiri dan yang
+    /// pindah akun ikut pindah.
+    pub async fn link_domain(&self, source: &str, rcpt: &str) -> Result<()> {
+        let (source, domain) = (source.to_owned(), rcpt.rsplit_once('@').map_or("", |(_, d)| d).to_lowercase());
+        self.call(move |c| c.execute("UPDATE domains SET source = ?1 WHERE name = ?2 AND source IS NOT ?1", [source, domain]).map(|_| ())).await
+    }
+
+    /// Domain yang belum punya akun dihubungkan menurut email terakhirnya.
+    pub async fn link_old_domains(&self) -> Result<()> {
+        self.call(|c| {
+            c.execute(
+                "UPDATE domains SET source = (SELECT m.source FROM messages m JOIN sources s ON s.id = m.source
+                 WHERE m.domain = domains.name ORDER BY m.received_at DESC LIMIT 1) WHERE source IS NULL",
+                [],
+            )
+            .map(|_| ())
+        })
+        .await
+    }
+
+    async fn add_source(&self, by: i64, b: SourceBody, id: String, secret: String) -> Result<Checked<()>> {
         self.write(move |tx| {
             let by = match owner(tx, by)? {
                 Ok(u) => u,
                 Err(e) => return Ok(Err(e)),
             };
-            if !valid_name(&name) {
+            if !valid_name(&b.name) {
                 return Ok(Err(BAD_NAME));
             }
-            if taken(tx, "sources", &name, &None::<String>)? {
+            if taken(tx, "sources", &b.name, &None::<String>)? {
                 return Ok(Err("Nama akun ini sudah dipakai"));
             }
-            tx.execute("INSERT INTO sources (id, name, secret) VALUES (?, ?, ?)", [&id, &name, &secret])?;
-            log(tx, &by.login, "source.add", &name, "")?;
+            if !tunnel_exists(tx, b.tunnel)? {
+                return Ok(Err("Jalur tidak ditemukan"));
+            }
+            tx.execute("INSERT INTO sources (id, name, secret, tunnel) VALUES (?, ?, ?, ?)", params![id, b.name, secret, b.tunnel])?;
+            log(tx, &by.login, "source.add", &b.name, &b.domains.join(" "))?;
+            for d in &b.domains {
+                if let Err(e) = users::put_domain(tx, &by, d, Some(&id))? {
+                    return Ok(Err(e));
+                }
+            }
             Ok(Ok(()))
         })
         .await
     }
 
-    async fn rename_source(&self, by: i64, id: String, name: String) -> Result<Checked<()>> {
+    async fn edit_source(&self, by: i64, id: String, b: SourceBody) -> Result<Checked<()>> {
         self.write(move |tx| {
             let by = match owner(tx, by)? {
                 Ok(u) => u,
                 Err(e) => return Ok(Err(e)),
             };
-            if !valid_name(&name) {
+            if !valid_name(&b.name) {
                 return Ok(Err(BAD_NAME));
             }
-            if taken(tx, "sources", &name, &id)? {
+            if taken(tx, "sources", &b.name, &id)? {
                 return Ok(Err("Nama akun ini sudah dipakai"));
             }
-            if tx.execute("UPDATE sources SET name = ? WHERE id = ?", [&name, &id])? == 0 {
+            if !tunnel_exists(tx, b.tunnel)? {
+                return Ok(Err("Jalur tidak ditemukan"));
+            }
+            if tx.execute("UPDATE sources SET name = ?, tunnel = ? WHERE id = ?", params![b.name, b.tunnel, id])? == 0 {
                 return Ok(Err("Akun tidak ditemukan"));
             }
-            log(tx, &by.login, "source.edit", &name, "")?;
+            log(tx, &by.login, "source.edit", &b.name, "")?;
             Ok(Ok(()))
         })
         .await
@@ -354,8 +402,8 @@ impl Db {
                 .query_map([&shift], |r| Ok(Day { day: r.get(0)?, mails: r.get(1)?, spam: r.get(2)? }))?
                 .collect::<rusqlite::Result<_>>()?;
             let domains = c
-                .prepare("SELECT name, (SELECT max(received_at) FROM messages WHERE domain = name) FROM domains ORDER BY name")?
-                .query_map([], |r| Ok(DomainInfo { name: r.get(0)?, last_mail: r.get(1)? }))?
+                .prepare("SELECT d.name, d.source, count(m.seq), max(m.received_at) FROM domains d LEFT JOIN messages m ON m.domain = d.name GROUP BY d.name ORDER BY d.name")?
+                .query_map([], |r| Ok(DomainInfo { name: r.get(0)?, source: r.get(1)?, mails: r.get(2)?, last_mail: r.get(3)? }))?
                 .collect::<rusqlite::Result<_>>()?;
             let (users, waiting) = c.query_row(
                 "SELECT count(*), ifnull(sum(password IS NULL OR temp_until IS NOT NULL), 0) FROM users WHERE disabled = 0",
@@ -472,17 +520,30 @@ async fn probe(host: &str, instance: &str) -> std::result::Result<(), &'static s
 #[derive(Deserialize)]
 struct SourceBody {
     name: String,
+    #[serde(default)]
+    tunnel: Option<i64>,
+    /// Hanya saat membuat akun: domain yang ada di dalamnya.
+    #[serde(default)]
+    domains: Vec<String>,
+}
+
+impl SourceBody {
+    fn clean(mut self) -> Self {
+        self.name = self.name.trim().to_owned();
+        self.domains = self.domains.iter().map(|d| d.trim().to_lowercase()).collect();
+        self
+    }
 }
 
 /// Secret hanya dijawab sekali; database hanya menyimpan hash-nya.
 async fn add_source(State(ui): App, Extension(me): Extension<User>, Json(b): Json<SourceBody>) -> ui::Result<Response> {
     let (id, secret) = (format!("akun-{}", &auth::token()?[..8]), auth::token()?);
-    checked(ui.db.add_source(me.id, b.name.trim().to_owned(), id.clone(), auth::digest(&secret)).await?)?;
+    checked(ui.db.add_source(me.id, b.clean(), id.clone(), auth::digest(&secret)).await?)?;
     Ok(Json(json!({ "id": id, "secret": secret })).into_response())
 }
 
 async fn edit_source(State(ui): App, Extension(me): Extension<User>, Path(id): Path<String>, Json(b): Json<SourceBody>) -> ui::Result<StatusCode> {
-    checked(ui.db.rename_source(me.id, id, b.name.trim().to_owned()).await?)?;
+    checked(ui.db.edit_source(me.id, id, b.clean()).await?)?;
     Ok(StatusCode::NO_CONTENT)
 }
 

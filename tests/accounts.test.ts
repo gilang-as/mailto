@@ -80,9 +80,11 @@ test("tiap peran hanya bisa memakai route miliknya", async () => {
     ["POST", "/api/admin/users/1/access", { access: "link" }],
     ["POST", "/api/admin/addresses", { address: "z@satu.com" }],
     ["DELETE", "/api/admin/addresses/z@satu.com", {}],
+    ["PUT", "/api/admin/addresses/z@satu.com", { users: [1] }],
     ["GET", "/api/admin/activity"],
     ["POST", "/api/admin/domains", { name: "tiga.com" }],
     ["DELETE", "/api/admin/domains/satu.com", {}],
+    ["PUT", "/api/admin/domains/satu.com", { source: null }],
     ["GET", "/api/admin/overview"],
     ["POST", "/api/admin/tunnels", { name: "x", token: "x" }],
     ["PUT", "/api/admin/tunnels/1", { name: "x" }],
@@ -97,7 +99,7 @@ test("tiap peran hanya bisa memakai route miliknya", async () => {
     expect([path, (await new Client(server.ui).call(method, path, body)).status]).toEqual([path, 401])
     expect([path, (await biasa.call(method, path, body)).status]).toEqual([path, 403])
   }
-  for (const [method, path, body] of routes.slice(7)) {
+  for (const [method, path, body] of routes.slice(8)) {
     expect([path, (await admin.call(method, path, body)).status]).toEqual([path, 403])
   }
   expect((await admin.post("/api/rules", { value: "from:@jahat.com" })).status).toBe(204)

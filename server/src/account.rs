@@ -7,7 +7,7 @@ use axum::{
     extract::{Path, Query, State},
     http::{HeaderMap, HeaderValue, StatusCode, header},
     response::{IntoResponse, Response},
-    routing::{delete, get, post, put},
+    routing::{get, post, put},
 };
 use serde::Deserialize;
 use serde_json::json;
@@ -48,14 +48,14 @@ pub fn admin() -> Router<Arc<Ui>> {
         .route("/api/admin/users/{id}", put(update_user).delete(delete_user))
         .route("/api/admin/users/{id}/access", post(renew_access))
         .route("/api/admin/addresses", post(add_address))
-        .route("/api/admin/addresses/{address}", delete(delete_address))
+        .route("/api/admin/addresses/{address}", put(set_readers).delete(delete_address))
 }
 
 /// Hanya super admin.
 pub fn owner() -> Router<Arc<Ui>> {
     Router::new()
         .route("/api/admin/domains", post(add_domain))
-        .route("/api/admin/domains/{name}", delete(delete_domain))
+        .route("/api/admin/domains/{name}", put(move_domain).delete(delete_domain))
         .route("/api/admin/activity", get(activity))
 }
 
@@ -240,6 +240,9 @@ async fn my_addresses(State(ui): App, Extension(user): Extension<User>) -> Resul
 #[derive(Deserialize)]
 struct AddressBody {
     address: String,
+    /// Siapa yang membacanya. Hanya dipakai route admin.
+    #[serde(default)]
+    users: Vec<i64>,
 }
 
 async fn create_address(State(ui): App, Extension(user): Extension<User>, Json(b): Json<AddressBody>) -> Result<StatusCode> {
@@ -320,10 +323,27 @@ async fn activity(State(ui): App, Query(p): Query<ActivityParams>) -> Result<Res
 #[derive(Deserialize)]
 struct DomainBody {
     name: String,
+    /// Akun Cloudflare tempat domain ini berada.
+    #[serde(default)]
+    source: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct MoveBody {
+    source: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct ReadersBody {
+    users: Vec<i64>,
 }
 
 async fn add_domain(State(ui): App, Extension(me): Extension<User>, Json(b): Json<DomainBody>) -> Result<StatusCode> {
-    done(ui.db.add_domain(me.id, b.name.trim().to_lowercase()).await?)
+    done(ui.db.put_domain(me.id, b.name.trim().to_lowercase(), b.source, true).await?)
+}
+
+async fn move_domain(State(ui): App, Extension(me): Extension<User>, Path(name): Path<String>, Json(b): Json<MoveBody>) -> Result<StatusCode> {
+    done(ui.db.put_domain(me.id, name, b.source, false).await?)
 }
 
 async fn delete_domain(State(ui): App, Extension(me): Extension<User>, Path(name): Path<String>) -> Result<StatusCode> {
@@ -331,7 +351,11 @@ async fn delete_domain(State(ui): App, Extension(me): Extension<User>, Path(name
 }
 
 async fn add_address(State(ui): App, Extension(me): Extension<User>, Json(b): Json<AddressBody>) -> Result<StatusCode> {
-    done(ui.db.add_address(me.id, b.address.trim().to_lowercase()).await?)
+    done(ui.db.add_address(me.id, b.address.trim().to_lowercase(), b.users).await?)
+}
+
+async fn set_readers(State(ui): App, Extension(me): Extension<User>, Path(address): Path<String>, Json(b): Json<ReadersBody>) -> Result<StatusCode> {
+    done(ui.db.set_readers(me.id, address, b.users).await?)
 }
 
 async fn delete_address(State(ui): App, Extension(me): Extension<User>, Path(address): Path<String>) -> Result<StatusCode> {

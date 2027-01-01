@@ -62,6 +62,7 @@ async fn main() -> Result<()> {
     if db.import_config(&vault, &config).await? {
         tracing::info!("tunnel dan akun dari config.toml sudah dipindah ke Pengaturan");
     }
+    db.link_old_domains().await?;
     let tunnels = tunnel::Tunnels::new(config.cloudflared.clone(), stopped.clone());
     let saved = db.tunnels(&vault).await?;
     for name in connections::ignored(&config, &saved, &db.sources().await?) {
