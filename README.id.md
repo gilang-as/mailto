@@ -18,7 +18,7 @@ Hanya menerima, tidak bisa mengirim atau membalas email.
 - Akses AI lewat MCP: tiap orang membuat kuncinya sendiri, hanya untuk membaca email miliknya
 - SQLite atau PostgreSQL, RustFS atau S3 lain, dipasang dengan Docker atau langsung di VM
 - Verifikasi dua langkah, wajib untuk admin yang masuk lewat internet
-- Bahasa Indonesia dan Inggris: mengikuti bahasa browser, bisa diganti di **Akun saya > Tampilan**
+- Bahasa Indonesia dan Inggris: mengikuti bahasa browser, bisa diganti di **Akun saya > Bahasa & tampilan**
 - Isi email dibersihkan, diisolasi, dan selalu di tengah. Undangan acara, kontak, dan link YouTube atau Vimeo tampil sebagai kartu; lampiran gambar, PDF, video, audio, dan teks bisa dilihat dulu. Bisa mengunduh email asli, semua lampiran (.zip), atau mencetaknya ke PDF
 - **Detail** di tiap email: hasil SPF, DKIM, dan DMARC, perjalanan dengan jedanya, semua header, dan kode aslinya
 - Wajah bergerak sebagai avatar ([BoopFace](https://github.com/CX-ArtLab/BoopFace)): dibuatkan atau diatur sendiri di **Akun saya > Profil > Ubah wajah**, mengikuti kursor, dan bereaksi pada yang kamu lakukan. Tiap reaksinya bisa diganti atau dimatikan
@@ -213,7 +213,7 @@ aturan alamat khusus yang sudah ada di Email Routing tetap didahulukan.
 
 ## Tampilan dan PWA
 
-- **Tampilan:** mode dan warnanya dipilih di **Akun saya > Tampilan**. Warnanya ada di `web/src/index.css`, pilihannya disimpan per browser oleh `web/public/theme.js`.
+- **Tampilan:** mode dan warnanya dipilih di **Akun saya > Bahasa & tampilan**. Warnanya ada di `web/src/index.css`, pilihannya disimpan per browser oleh `web/public/theme.js`.
 - **Ikon:** `web/public/icons/` dan `web/public/favicon.ico`. `maskable-512.png` dan `apple-touch-icon.png` dibuat
   tanpa sudut transparan, karena Android dan iOS memotong sudutnya sendiri.
 - **Pasang sebagai aplikasi:** hanya bisa dari `http://localhost` atau alamat HTTPS, bukan `http://IP-server`.

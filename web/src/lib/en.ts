@@ -631,7 +631,7 @@ export const EN: Record<string, string> = {
   "Nama dan email utamamu diatur admin.": "Your name and primary email are managed by an admin.",
   "Ikut perangkat": "Same as device",
   "akun saya pengaturan {0}": "my account settings {0}",
-  "Tampilan##halaman": "Appearance",
+  "Bahasa & tampilan": "Language & appearance",
   "Mode": "Mode",
   "Warna": "Color",
   "Status": "Status",

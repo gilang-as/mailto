@@ -55,7 +55,7 @@ RustFS + SQLite. The full picture and the installation steps are in [README.md](
 | `.github/workflows/release.yml` | Packages and images, only when a `v*` tag is pushed |
 | `web/src/root.tsx` | Chooses between the wizard, login, invitation page, and inbox |
 | `web/src/App.tsx` | The inbox |
-| `web/src/components/settings.tsx`, `settings-*.tsx` | Manage workspace (Overview, People, Block rules, and others) and My account (Profile, Security, Appearance). The list of sections and their roles is in `web/src/lib/sections.ts` |
+| `web/src/components/settings.tsx`, `settings-*.tsx` | Manage workspace (Overview, People, Block rules, and others) and My account (Profile, Security, Language & appearance). The list of sections and their roles is in `web/src/lib/sections.ts` |
 | `web/src/components/two-step.tsx` | Two-step verification in My account > Security and on the login page |
 | `web/src/components/workspace.tsx`, `workspace-map.tsx`, `workspace-detail.tsx` | Cards per domain, the Map, and monitoring for one domain |
 | `web/src/components/charts.tsx` | Bar charts, with details on touch, by keyboard, and as a table |

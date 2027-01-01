@@ -51,6 +51,13 @@ export function SettingsAppearance() {
   const [theme, change] = useTheme()
   return (
     <div className="flex flex-col gap-4">
+      <Panel boxed title={tr("Bahasa")}>
+        <div role="radiogroup" aria-label={tr("Bahasa")} className="grid gap-3 @sm:grid-cols-2">
+          {LANGS.map((l) => (
+            <Choice key={l.id} group="lang" label={l.name} lang={l.id} checked={l.id === LANG} onChange={() => setLang(l.id)} />
+          ))}
+        </div>
+      </Panel>
       <Panel boxed title={tr("Mode")}>
         <div role="radiogroup" aria-label={tr("Mode")} className="grid gap-3 @sm:grid-cols-3">
           {MODES.map((m) => (
@@ -66,13 +73,6 @@ export function SettingsAppearance() {
             <Choice key={c.id} group="color" label={c.name} checked={theme.color === c.id} onChange={() => change({ ...theme, color: c.id })}>
               <Preview color={c.id} mode={theme.mode} />
             </Choice>
-          ))}
-        </div>
-      </Panel>
-      <Panel boxed title={tr("Bahasa")}>
-        <div role="radiogroup" aria-label={tr("Bahasa")} className="grid gap-3 @sm:grid-cols-2">
-          {LANGS.map((l) => (
-            <Choice key={l.id} group="lang" label={l.name} lang={l.id} checked={l.id === LANG} onChange={() => setLang(l.id)} />
           ))}
         </div>
       </Panel>
