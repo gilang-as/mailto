@@ -14,7 +14,7 @@ import { TooltipProvider } from "@/components/ui/tooltip"
 import { WorkspaceDialogs } from "@/components/workspace-dialogs"
 import { goTo, useRoute } from "@/hooks/use-route"
 import { WorkspaceContext, type DialogState, type Workspace } from "@/hooks/use-workspace"
-import { api, PAGE, type Domain, type Filter, type Message, type Overview, type Status, type Summary, type User } from "@/lib/api"
+import { api, PAGE, type Domain, type Filter, type Message, type Overview, type Status, type Summary, type Tag, type User } from "@/lib/api"
 import { findIssues } from "@/lib/health"
 import { sectionInfo } from "@/lib/sections"
 import { hideSplash } from "@/lib/splash"
@@ -39,9 +39,11 @@ export default function App({ user, onAccount }: { user: User; onAccount: () => 
     q: "",
     unread: false,
     spam: false,
+    tag: null,
   })
   const [domains, setDomains] = useState<Domain[]>([])
   const [status, setStatus] = useState<Status | null>(null)
+  const [tags, setTags] = useState<Tag[]>([])
   const [messages, setMessages] = useState<Message[] | null>(null)
   const [hasMore, setHasMore] = useState(false)
   const [loadingMore, setLoadingMore] = useState(false)
@@ -59,14 +61,16 @@ export default function App({ user, onAccount }: { user: User; onAccount: () => 
   const refresh = useCallback(async () => {
     const f = current.current
     try {
-      const [page, d, s] = await Promise.all([
+      const [page, d, s, t] = await Promise.all([
         api.list(f),
         api.domains(),
         api.status(),
+        api.tags(),
       ])
       if (current.current !== f) return
       setDomains(d)
       setStatus(s)
+      setTags(t)
       setError(null)
       setMessages((old) => {
         const last = page.at(-1)
@@ -96,6 +100,15 @@ export default function App({ user, onAccount }: { user: User; onAccount: () => 
     }, REFRESH_MS)
     return () => clearInterval(timer)
   }, [filter, refresh])
+
+  const reloadTags = useCallback(async () => {
+    const t = await api.tags()
+    setTags(t)
+    // Tag yang sedang dibuka bisa baru saja dihapus.
+    const { tag } = current.current
+    if (tag !== null && !t.some((x) => x.id === tag)) changeFilter({ tag: null })
+    else void refresh()
+  }, [changeFilter, refresh])
 
   const loadWorkspace = useCallback(async () => {
     if (!manager) return
@@ -152,7 +165,21 @@ export default function App({ user, onAccount }: { user: User; onAccount: () => 
             m.seq === message.seq ? { ...m, is_read: read } : m
           ) ?? null
       )
-      setDomains(await api.domains())
+      const [d, t] = await Promise.all([api.domains(), api.tags()])
+      setDomains(d)
+      setTags(t)
+    } catch (e) {
+      setError((e as Error).message)
+    }
+  }
+
+  const setTag = async (message: Message, tag: number, on: boolean) => {
+    const change = (m: Message) => (m.seq === message.seq ? { ...m, tags: on ? [...m.tags, tag] : m.tags.filter((t) => t !== tag) } : m)
+    try {
+      await api.setTag(message.seq, tag, on)
+      setSelected((s) => s && change(s))
+      setMessages((old) => old?.map(change) ?? null)
+      setTags(await api.tags())
     } catch (e) {
       setError((e as Error).message)
     }
@@ -177,8 +204,8 @@ export default function App({ user, onAccount }: { user: User; onAccount: () => 
 
   const go = (change: Partial<Filter>) => {
     if (Object.keys(change).length > 0) {
-      // Pindah kotak masuk mengakhiri pencarian.
-      changeFilter({ q: "", ...change })
+      // Pindah kotak masuk mengakhiri pencarian dan tag.
+      changeFilter({ q: "", tag: null, ...change })
       setSelected(null)
     }
     goTo(null)
@@ -221,7 +248,7 @@ export default function App({ user, onAccount }: { user: User; onAccount: () => 
   }, [])
 
   const issues = useMemo(() => findIssues(user, status), [user, status])
-  const workspace: Workspace = { user, owner, manager, data, summary, status, issues, error: manageError, reload, open: setDialog, go: goTo }
+  const workspace: Workspace = { user, owner, manager, data, summary, status, issues, tags, reloadTags, error: manageError, reload, open: setDialog, go: goTo }
 
   const inbox = { label: tr("Semua email"), onClick: () => go({ domain: null, spam: false }) }
   const info = route && sectionInfo(user, route.section)
@@ -232,8 +259,8 @@ export default function App({ user, onAccount }: { user: User; onAccount: () => 
         ...(info?.area === "personal" ? [{ label: tr("Akun saya"), onClick: () => goTo("account") }] : []),
         { label: info!.label },
       ]
-    : filter.spam || filter.domain !== null
-      ? [inbox, { label: filterTitle(filter) }]
+    : filter.spam || filter.domain !== null || filter.tag !== null
+      ? [inbox, { label: filterTitle(filter, tags) }]
       : [inbox]
 
   return (
@@ -256,12 +283,13 @@ export default function App({ user, onAccount }: { user: User; onAccount: () => 
               // Kalau sempit, daftar dan isi email bergantian.
               <div className="@container flex min-h-0 flex-1">
                 <div className={cn("min-h-0 w-full shrink-0 @4xl:block @4xl:w-96 @4xl:border-r", selected && "hidden")}>
-                  <MailPanel filter={filter} onClear={() => changeFilter({ q: "" })} onUnread={(unread) => changeFilter({ unread })}>
+                  <MailPanel filter={filter} title={filterTitle(filter, tags)} onClear={() => changeFilter({ q: "" })} onUnread={(unread) => changeFilter({ unread })}>
                     <MessageList
                       messages={messages}
+                      tags={tags}
                       selected={selected?.seq ?? null}
                       spam={filter.spam}
-                      filtered={filter.q !== "" || filter.unread}
+                      filtered={filter.q !== "" || filter.unread || filter.tag !== null}
                       hasMore={hasMore}
                       loadingMore={loadingMore}
                       onSelect={open}
@@ -276,6 +304,7 @@ export default function App({ user, onAccount }: { user: User; onAccount: () => 
                     <MessageView
                       key={selected.seq}
                       message={selected}
+                      onTag={(m, tag, on) => void setTag(m, tag, on)}
                       admin={owner}
                       onBack={() => setSelected(null)}
                       onNewer={neighbour(-1) && (() => step(-1))}

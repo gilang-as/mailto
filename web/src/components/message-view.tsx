@@ -10,6 +10,7 @@ import {
   MailIcon,
   OctagonAlertIcon,
   PaperclipIcon,
+  TagIcon,
   TriangleAlertIcon,
 } from "lucide-react"
 import { useEffect, useState } from "react"
@@ -28,8 +29,10 @@ import {
 import { Avatar } from "@/components/settings-parts"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
+import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
+import { TagChip, TagDot } from "@/components/tag"
 import { Skeleton } from "@/components/ui/skeleton"
+import { useWorkspace } from "@/hooks/use-workspace"
 import { api, type BlockScope, type Content, type Message } from "@/lib/api"
 import { ago, fileSize, fullDate } from "@/lib/format"
 import { fromServer, tr } from "@/lib/i18n"
@@ -42,6 +45,9 @@ function emailDocument(html: string, images: boolean) {
 
 const hasRemoteImages = (html: string) => /(src|background)\s*=\s*["']?\s*https?:|url\(\s*["']?\s*https?:/i.test(html)
 
+/** Di layar sempit tombolnya cukup ikon; namanya tetap dibaca pembaca layar. */
+const LABEL = "sr-only @md:not-sr-only"
+
 export function MessageView(props: {
   message: Message
   admin: boolean
@@ -50,10 +56,12 @@ export function MessageView(props: {
   onNewer?: () => void
   onOlder?: () => void
   onUnread: (message: Message) => void
+  onTag: (message: Message, tag: number, on: boolean) => void
   onSpam: (message: Message, spam: boolean) => void
   onBlock: (message: Message, scope: BlockScope) => void
 }) {
   const { seq } = props.message
+  const { tags, go } = useWorkspace()
   const [content, setContent] = useState<Content | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [images, setImages] = useState(false)
@@ -88,11 +96,37 @@ export function MessageView(props: {
         </Button>
         <Button variant="ghost" size="sm" onClick={() => props.onSpam(m, m.folder !== "spam")}>
           {m.folder === "spam" ? <InboxIcon /> : <OctagonAlertIcon />}
-          {m.folder === "spam" ? tr("Bukan spam") : "Spam"}
+          <span className={LABEL}>{m.folder === "spam" ? tr("Bukan spam") : "Spam"}</span>
         </Button>
         <Button variant="ghost" size="sm" onClick={() => props.onUnread(m)}>
-          <MailIcon />{tr(" Belum dibaca")}
+          <MailIcon />
+          <span className={LABEL}>{tr("Belum dibaca")}</span>
         </Button>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="ghost" size="sm">
+              <TagIcon />
+              <span className={LABEL}>{tr("Tag")}</span>
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" className="w-auto max-w-80 min-w-56">
+            {tags.map((t) => (
+              <DropdownMenuCheckboxItem
+                key={t.id}
+                checked={m.tags.includes(t.id)}
+                // Menu tetap terbuka supaya bisa memilih beberapa.
+                onSelect={(e) => e.preventDefault()}
+                onCheckedChange={(on) => props.onTag(m, t.id, on)}
+              >
+                <TagDot color={t.color} />
+                <span className="truncate">{t.name}</span>
+              </DropdownMenuCheckboxItem>
+            ))}
+            {tags.length > 0 && <DropdownMenuSeparator />}
+            {tags.length > 0 && sender && <DropdownMenuItem onSelect={() => go("tags", sender)}>{tr("Beri tag otomatis untuk pengirim ini")}</DropdownMenuItem>}
+            <DropdownMenuItem onSelect={() => go("tags")}>{tags.length > 0 ? tr("Atur tag") : tr("Buat tag pertamamu")}</DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
         <span className="flex-1" />
         <Button variant="ghost" size="icon" aria-label={tr("Email lebih baru")} title={tr("Lebih baru (K)")} disabled={!props.onNewer} onClick={props.onNewer}>
           <ChevronUpIcon />
@@ -128,6 +162,15 @@ export function MessageView(props: {
       </div>
       <header className="flex max-h-[60%] shrink-0 flex-col gap-3 overflow-y-auto border-b px-6 py-5">
         <h2 className="text-xl font-semibold tracking-tight text-balance wrap-anywhere">{m.subject || tr("(tanpa subjek)")}</h2>
+        {m.tags.length > 0 && (
+          <ul className="flex flex-wrap gap-1.5" aria-label={tr("Tag email ini")}>
+            {tags.filter((t) => m.tags.includes(t.id)).map((t) => (
+              <li key={t.id} className="flex">
+                <TagChip tag={t} />
+              </li>
+            ))}
+          </ul>
+        )}
         <div className="flex items-start gap-3 text-sm">
           <Avatar name={m.from_name || sender} className="size-10 text-base" />
           <div className="min-w-0 flex-1">

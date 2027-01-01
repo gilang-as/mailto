@@ -41,6 +41,7 @@ Inggrisnya di [README.md](README.md). Kalau cara pakai berubah, ubah keduanya.
 | `server/src/users.rs` | Skema versi 2 dan 3, peran, dan semua query user, sesi, domain, alamat, aktivitas |
 | `server/src/db.rs` | Koneksi SQLite, migrasi, email, pencarian, aturan blokir |
 | `server/src/totp.rs` | Skema versi 6, verifikasi dua langkah, kode cadangan, alamat inbox di internet, dan perintah `reset-2fa` |
+| `server/src/tags.rs` | Skema versi 7, tag dan filter otomatis milik tiap orang |
 | `server/src/auth.rs` | argon2, token, pembatas percobaan login |
 | `server/src/connections.rs` | Skema versi 4 dan 5, tunnel dan akun Cloudflare dari UI, enkripsi token, impor dari `config.toml`, angka Ringkasan |
 | `server/src/tunnel.rs` | Satu proses `cloudflared` per tunnel; bisa ditambah, diganti, dan dihentikan selagi jalan |
@@ -53,6 +54,7 @@ Inggrisnya di [README.md](README.md). Kalau cara pakai berubah, ubah keduanya.
 | `web/src/components/workspace-dialogs.tsx`, `person-form.tsx`, `address-form.tsx`, `connection-forms.tsx` | Semua dialog. Dibuka dari mana saja lewat `useWorkspace().open()` |
 | `web/src/components/connect-domain.tsx` | Alur Hubungkan domain; melewati langkah yang sudah beres |
 | `web/src/components/app-sidebar.tsx`, `command-palette.tsx` | Menu (kotak masuk dan kelola) dan pencarian ⌘K |
+| `web/src/components/settings-tags.tsx`, `tag.tsx` | Tag dan filter otomatis di Akun saya |
 | `web/src/components/site-header.tsx`, `status-menu.tsx` | Satu pencarian untuk semuanya, dan tombol Status (super admin) |
 | `web/src/hooks/use-workspace.ts`, `use-route.ts` | Data bersama untuk halaman kelola, dan alamat halaman setelah `#` |
 | `web/src/lib/health.ts` | Aturan "Perlu perhatianmu" dan pesan masalah dalam bahasa biasa |
@@ -121,7 +123,7 @@ Pemilik proyek minta UI yang dipahami orang awam:
 
 ## Mengubah skema
 
-- SQLite: tambahkan blok `if version < 7` di `db.rs` dengan `PRAGMA user_version = 7`. Jangan mengubah migrasi yang sudah ada,
+- SQLite: tambahkan blok `if version < 8` di `db.rs` dengan `PRAGMA user_version = 8`. Jangan mengubah migrasi yang sudah ada,
   karena sudah berjalan di instalasi nyata. Backup `data/` sebelum memasang.
 - D1: tambahkan file bernomor baru di `worker/migrations/`, dan samakan `worker/manual/d1.sql`.
 

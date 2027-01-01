@@ -1,4 +1,5 @@
 import { fromServer, tr } from "@/lib/i18n"
+import type { TagColor } from "@/lib/tags"
 
 export type Domain = {
   domain: string
@@ -25,7 +26,12 @@ export type Message = {
   spam_score: number
   spam_reasons: string
   verified: "pass" | "fail" | "unknown"
+  /** ID tag milik sendiri */
+  tags: number[]
 }
+
+export type TagFilter = { id: number; sender: string; recipient: string; words: string }
+export type Tag = { id: number; name: string; color: TagColor; unread: number; filters: TagFilter[] }
 
 export type Rule = {
   value: string
@@ -136,7 +142,7 @@ export type Summary = {
 }
 
 /** `domain` bisa juga berisi satu alamat lengkap. */
-export type Filter = { domain: string | null; q: string; unread: boolean; spam: boolean }
+export type Filter = { domain: string | null; q: string; unread: boolean; spam: boolean; tag: number | null }
 
 export const PAGE = 50
 
@@ -169,6 +175,12 @@ export const api = {
     post(`/api/messages/${seq}/read`, { read }),
   setSpam: (seq: number, spam: boolean) => post(`/api/messages/${seq}/spam`, { spam }),
   block: (seq: number, scope: BlockScope) => post(`/api/messages/${seq}/block`, { scope }),
+  setTag: (seq: number, tag: number, on: boolean) => post(`/api/messages/${seq}/tags`, { tag, on }),
+  tags: () => request<Tag[]>("/api/tags"),
+  saveTag: (id: number | null, name: string, color: TagColor) => post<unknown>(id === null ? "/api/tags" : `/api/tags/${id}`, { name, color }, id === null ? "POST" : "PUT"),
+  deleteTag: (id: number) => post(`/api/tags/${id}`, {}, "DELETE"),
+  addTagFilter: (tag: number, f: Omit<TagFilter, "id"> & { existing: boolean }) => post<{ tagged: number }>(`/api/tags/${tag}/filters`, f),
+  deleteTagFilter: (id: number) => post(`/api/tag-filters/${id}`, {}, "DELETE"),
   rules: () => request<Rule[]>("/api/rules"),
   addBlock: (value: string) => post("/api/rules", { value }),
   removeRule: ({ value, global }: Rule) => post("/api/rules/remove", { value, global }),
@@ -220,6 +232,7 @@ export const api = {
     if (f.q) p.set("q", f.q)
     if (f.unread) p.set("unread", "true")
     if (f.spam) p.set("spam", "true")
+    if (f.tag !== null) p.set("tag", String(f.tag))
     if (before) {
       p.set("before_at", before.received_at)
       p.set("before_seq", String(before.seq))

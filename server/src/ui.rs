@@ -15,7 +15,7 @@ use rust_embed::RustEmbed;
 use serde::Deserialize;
 use serde_json::json;
 
-use crate::{account, auth::Limiter, config, connections::{self, INSTANCE_HEADER, Vault}, db::{self, Db, Filter, Row}, mail, store::Store, totp::{self, Inbox}, tunnel::Tunnels, users::{Role, User}};
+use crate::{account, auth::Limiter, config, connections::{self, INSTANCE_HEADER, Vault}, db::{self, Db, Filter, Row}, mail, store::Store, tags, totp::{self, Inbox}, tunnel::Tunnels, users::{Role, User}};
 
 #[derive(RustEmbed)]
 #[folder = "../web/dist"]
@@ -79,6 +79,7 @@ pub fn router(state: Arc<Ui>) -> Router {
         .route("/api/messages/{seq}/attachments/{index}", get(attachment))
         .merge(account::member())
         .merge(totp::member())
+        .merge(tags::routes())
         .merge(admin)
         .merge(owner)
         .layer(middleware::from_fn_with_state(state.clone(), require_user));
@@ -210,12 +211,13 @@ struct ListParams {
     unread: bool,
     #[serde(default)]
     spam: bool,
+    tag: Option<i64>,
     before_at: Option<String>,
     before_seq: Option<i64>,
 }
 
 async fn list(State(ui): App, Extension(user): Extension<User>, Query(p): Query<ListParams>) -> Result<Response> {
-    let filter = Filter { user: user.id, domain: p.domain, query: p.q, unread: p.unread, spam: p.spam, before: p.before_at.zip(p.before_seq) };
+    let filter = Filter { user: user.id, domain: p.domain, query: p.q, unread: p.unread, spam: p.spam, tag: p.tag, before: p.before_at.zip(p.before_seq) };
     Ok(Json(ui.db.list(filter).await?).into_response())
 }
 
@@ -245,7 +247,7 @@ async fn set_read(State(ui): App, Extension(user): Extension<User>, Path(seq): P
     Ok(StatusCode::NO_CONTENT)
 }
 
-async fn find(ui: &Ui, user: i64, seq: i64) -> Result<Row> {
+pub async fn find(ui: &Ui, user: i64, seq: i64) -> Result<Row> {
     ui.db.get(user, seq).await?.ok_or_else(|| Error(StatusCode::NOT_FOUND, "Email tidak ditemukan".into()))
 }
 

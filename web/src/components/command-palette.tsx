@@ -1,4 +1,4 @@
-import { AtSignIcon, CornerDownLeftIcon, GlobeIcon, InboxIcon, OctagonAlertIcon, PlusIcon, SearchIcon, UserPlusIcon, UserRoundIcon, type LucideIcon } from "lucide-react"
+import { AtSignIcon, CornerDownLeftIcon, GlobeIcon, InboxIcon, OctagonAlertIcon, PlusIcon, SearchIcon, TagIcon, UserPlusIcon, UserRoundIcon, type LucideIcon } from "lucide-react"
 import { useId, useState } from "react"
 
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
@@ -15,7 +15,7 @@ const OPEN = tr("Buka")
 
 /** Satu kotak untuk mencari email, alamat, orang, halaman, dan perintah. */
 export function CommandPalette(props: { domains: Domain[]; onMail: (f: Partial<Filter>) => void; onFind: (q: string) => void; onClose: () => void }) {
-  const { user, owner, manager, data, open, go } = useWorkspace()
+  const { user, owner, manager, data, tags, open, go } = useWorkspace()
   const [query, setQuery] = useState("")
   const [index, setIndex] = useState(0)
   const list = useId()
@@ -42,6 +42,7 @@ export function CommandPalette(props: { domains: Domain[]; onMail: (f: Partial<F
         run: () => props.onMail({ domain: a.address, spam: false }),
       }))
     ),
+    ...tags.map((t) => ({ id: `t-${t.id}`, group: tr("Tag"), icon: TagIcon, label: t.name, hint: t.unread > 0 ? tr("{0} belum dibaca", t.unread) : undefined, run: () => props.onMail({ domain: null, spam: false, tag: t.id }) })),
     ...(data?.users.map((u) => ({ id: `u-${u.id}`, group: tr("Orang"), icon: UserRoundIcon, label: u.name, hint: u.login, run: () => open({ kind: "person", member: u }) })) ?? []),
     ...(data?.domains.map((d) => ({ id: `d-${d}`, group: tr("Kelola domain"), icon: GlobeIcon, label: d, run: () => go("workspace", d) })) ?? []),
     ...(data?.addresses

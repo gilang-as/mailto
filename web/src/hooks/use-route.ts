@@ -14,6 +14,7 @@ const PATHS: Record<Section, string> = {
   appearance: "tampilan",
   activity: "aktivitas",
   internet: "internet",
+  tags: "tag",
 }
 
 export type Route = { section: Section; arg: string | null } | null

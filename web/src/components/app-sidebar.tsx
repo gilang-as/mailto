@@ -14,6 +14,7 @@ import { useState, type ReactNode } from "react"
 
 import { AccountMenu } from "@/components/account-menu"
 import { Collapse, StatusIcon } from "@/components/settings-parts"
+import { TagDot } from "@/components/tag"
 import { Button } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import {
@@ -136,7 +137,7 @@ function useToggles() {
 }
 
 function MailNav({ filter, domains, onMail }: Props) {
-  const { status, manager, go, user } = useWorkspace()
+  const { status, manager, go, user, tags } = useWorkspace()
   const { setOpenMobile } = useSidebar()
   const toggle = useToggles()
   const unread = domains.reduce((n, d) => n + d.unread, 0)
@@ -151,7 +152,7 @@ function MailNav({ filter, domains, onMail }: Props) {
           <SidebarMenu>
             <SidebarMenuItem>
               <SidebarMenuButton
-                isActive={!filter.spam && filter.domain === null}
+                isActive={!filter.spam && filter.domain === null && filter.tag === null}
                 tooltip={tr("Semua email")}
                 onClick={() => pick({ domain: null, spam: false })}
               >
@@ -202,6 +203,26 @@ function MailNav({ filter, domains, onMail }: Props) {
                       ))}
                     </SidebarMenuSub>
                   </Branch>
+                ))}
+              </SidebarMenu>
+            </SidebarGroupContent>
+          </SidebarGroup>
+        )}
+        {tags.length > 0 && (
+          <SidebarGroup>
+            <SidebarGroupLabel>{tr("Tag")}</SidebarGroupLabel>
+            <SidebarGroupContent>
+              <SidebarMenu>
+                {tags.map((t) => (
+                  <SidebarMenuItem key={t.id}>
+                    <SidebarMenuButton isActive={filter.tag === t.id} tooltip={t.name} onClick={() => pick({ domain: null, spam: false, tag: t.id })}>
+                      <span className="flex size-4.5 shrink-0 items-center justify-center">
+                        <TagDot color={t.color} />
+                      </span>
+                      <span>{t.name}</span>
+                    </SidebarMenuButton>
+                    {t.unread > 0 && <SidebarMenuBadge>{t.unread}</SidebarMenuBadge>}
+                  </SidebarMenuItem>
                 ))}
               </SidebarMenu>
             </SidebarGroupContent>

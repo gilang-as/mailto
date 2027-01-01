@@ -10,6 +10,7 @@ import { SettingsInternet } from "@/components/settings-internet"
 import { SettingsOverview } from "@/components/settings-overview"
 import { SettingsPeople } from "@/components/settings-people"
 import { SettingsRules } from "@/components/settings-rules"
+import { SettingsTags } from "@/components/settings-tags"
 import { Skeleton } from "@/components/ui/skeleton"
 import { WorkspacePage } from "@/components/workspace"
 import { useWorkspace } from "@/hooks/use-workspace"
@@ -55,6 +56,7 @@ export function Settings({ section, arg, onAccount }: { section: Section; arg: s
         {section === "account" && <SettingsProfile user={user} onChange={onAccount} />}
         {section === "security" && <SettingsSecurity user={user} onChange={onAccount} />}
         {section === "appearance" && <SettingsAppearance />}
+        {section === "tags" && <SettingsTags sender={arg} />}
         {section === "internet" && <SettingsInternet />}
         {section === "activity" && <ActivityLog />}
       </div>

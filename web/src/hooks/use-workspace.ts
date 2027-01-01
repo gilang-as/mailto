@@ -1,7 +1,7 @@
 import { createContext, useContext } from "react"
 
 import type { Ask } from "@/components/settings-parts"
-import type { Access, Member, Overview, Source, Status, Summary, Tunnel, User } from "@/lib/api"
+import type { Access, Member, Overview, Source, Status, Summary, Tag, Tunnel, User } from "@/lib/api"
 import type { Issue, Section } from "@/lib/health"
 
 export type Granted = { name: string; login: string; access: Access }
@@ -29,6 +29,9 @@ export type Workspace = {
   summary: Summary | null
   status: Status | null
   issues: Issue[]
+  /** Tag milik sendiri */
+  tags: Tag[]
+  reloadTags: () => Promise<void>
   error: string | null
   reload: () => Promise<void>
   open: (dialog: DialogState) => void

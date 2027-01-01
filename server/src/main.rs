@@ -7,6 +7,7 @@ mod ingest;
 mod mail;
 mod spam;
 mod store;
+mod tags;
 mod totp;
 mod tunnel;
 mod ui;

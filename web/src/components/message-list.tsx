@@ -1,16 +1,18 @@
 import { InboxIcon, MailIcon, MailOpenIcon, OctagonAlertIcon, PaperclipIcon } from "lucide-react"
 import { Fragment } from "react"
 
+import { TagChip } from "@/components/tag"
 import { Button } from "@/components/ui/button"
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
 import { Skeleton } from "@/components/ui/skeleton"
-import type { Message } from "@/lib/api"
+import type { Message, Tag } from "@/lib/api"
 import { dayGroup, shortDate } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import { tr } from "@/lib/i18n"
 
 export function MessageList(props: {
   messages: Message[] | null
+  tags: Tag[]
   selected: number | null
   filtered: boolean
   spam: boolean
@@ -91,6 +93,13 @@ export function MessageList(props: {
                     {m.rcpt_to}
                   </span>
                 </span>
+                {m.tags.length > 0 && (
+                  <span className="mt-1 flex w-full flex-wrap gap-1">
+                    {props.tags.filter((t) => m.tags.includes(t.id)).map((t) => (
+                      <TagChip key={t.id} tag={t} />
+                    ))}
+                  </span>
+                )}
               </button>
               {/* Tindakan cepat, hanya untuk mouse. Di HP ada di dalam emailnya. */}
               <span className="absolute top-1/2 right-4 hidden -translate-y-1/2 gap-1 rounded-lg border bg-background p-0.5 shadow-sm pointer-fine:group-focus-within/row:flex pointer-fine:group-hover/row:flex">

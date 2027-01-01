@@ -12,6 +12,7 @@ Hanya menerima, tidak bisa mengirim atau membalas email.
 - Tiga peran: super admin, admin domain, dan user; tiap orang hanya melihat email ke alamat miliknya
 - Alamat yang tidak terdaftar ditolak sebelum email disimpan
 - Email menunggu di Cloudflare selama server mati, lalu dihapus dari sana setelah terkirim
+- Tag dan filter otomatis milik tiap orang: email yang cocok dengan pengirim, alamat, atau kata langsung diberi tag
 - Verifikasi dua langkah, dan inbox yang bisa dibuka dari internet lewat HTTPS
 - Bahasa Indonesia dan Inggris: mengikuti bahasa browser, bisa diganti di **Akun saya > Tampilan**
 - Anti spam, batas pemakaian harian, mode terang dan gelap dengan 6 warna, dan bisa dipasang sebagai PWA

@@ -21,6 +21,7 @@ It **cannot send or reply**. Use it for the addresses you only need to read: `sa
 - **No lost mail.** Cloudflare's copy is deleted only after your server has stored the message in two places.
 - **Unknown addresses are rejected** before anything is stored, and there are daily limits to keep usage in check.
 - **Two-step verification,** and an optional HTTPS address to read mail from anywhere.
+- **Tags and automatic filters.** Each person groups their own mail by sender, address or words. New mail is tagged as it arrives.
 - **Spam scoring and block rules.** Remote images stay blocked until you allow them.
 - **Guided setup.** Step-by-step Cloudflare instructions inside the app, with animated illustrations and ready-to-paste values.
 - English and Indonesian, keyboard shortcuts, light and dark mode in 6 colors, phone layout, installable as an app.

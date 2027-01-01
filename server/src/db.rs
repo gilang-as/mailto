@@ -4,7 +4,7 @@ use anyhow::Result;
 use rusqlite::{Connection, OptionalExtension, named_params, params};
 use serde::Serialize;
 
-use crate::{connections, mail::Summary, spam::{self, Report, Verdict}, totp, users};
+use crate::{connections, mail::Summary, spam::{self, Report, Verdict}, tags, totp, users};
 
 #[derive(Clone)]
 pub struct Db(Arc<Mutex<Connection>>);
@@ -41,6 +41,8 @@ pub struct Row {
     /// Dipisah baris baru.
     pub spam_reasons: String,
     pub verified: String,
+    /// ID tag milik user yang bertanya.
+    pub tags: Vec<i64>,
     #[serde(skip)]
     pub s3_key: String,
     #[serde(skip)]
@@ -85,14 +87,15 @@ pub struct Filter {
     pub domain: Option<String>,
     pub query: Option<String>,
     pub unread: bool,
+    pub tag: Option<i64>,
     /// Email terakhir dari halaman sebelumnya.
     pub before: Option<(String, i64)>,
 }
 
 const PAGE: i64 = 50;
 /// Email yang boleh dilihat user: hanya yang masuk ke alamat miliknya.
-const VISIBLE: &str = "m.address IN (SELECT address FROM address_users WHERE user_id = :user)";
-const COLUMNS: &str = "m.seq, m.source, m.mail_from, m.rcpt_to, m.domain, m.from_name, m.from_addr, m.subject, m.snippet, m.size, m.received_at, m.attachments, EXISTS (SELECT 1 FROM reads r WHERE r.user_id = :user AND r.seq = m.seq) AS is_read, m.s3_key, m.folder, m.spam_score, m.spam_reasons, m.verified, m.address";
+pub const VISIBLE: &str = "m.address IN (SELECT address FROM address_users WHERE user_id = :user)";
+const COLUMNS: &str = "m.seq, m.source, m.mail_from, m.rcpt_to, m.domain, m.from_name, m.from_addr, m.subject, m.snippet, m.size, m.received_at, m.attachments, EXISTS (SELECT 1 FROM reads r WHERE r.user_id = :user AND r.seq = m.seq) AS is_read, m.s3_key, m.folder, m.spam_score, m.spam_reasons, m.verified, m.address, (SELECT group_concat(mt.tag_id) FROM message_tags mt JOIN tags t ON t.id = mt.tag_id WHERE mt.seq = m.seq AND t.user_id = :user)";
 
 fn row(r: &rusqlite::Row<'_>) -> rusqlite::Result<Row> {
     Ok(Row {
@@ -115,6 +118,7 @@ fn row(r: &rusqlite::Row<'_>) -> rusqlite::Result<Row> {
         spam_reasons: r.get(16)?,
         verified: r.get(17)?,
         address: r.get(18)?,
+        tags: r.get::<_, Option<String>>(19)?.unwrap_or_default().split(',').filter_map(|t| t.parse().ok()).collect(),
     })
 }
 
@@ -188,6 +192,9 @@ impl Db {
         if version < 6 {
             conn.execute_batch(totp::SCHEMA_6)?;
         }
+        if version < 7 {
+            conn.execute_batch(tags::SCHEMA_7)?;
+        }
         Ok(Self(Arc::new(Mutex::new(conn))))
     }
 
@@ -244,6 +251,10 @@ impl Db {
                     "INSERT INTO messages_fts (rowid, subject, sender, recipient, body) VALUES (?, ?, ?, ?, ?)",
                     params![seq, s.subject, format!("{} {} {}", s.from_name, s.from_addr, m.mail_from), m.rcpt_to, s.text],
                 )?;
+                // Tag hanya pelengkap: kegagalannya tidak boleh menahan email.
+                if let Err(e) = tags::apply(&tx, Some(seq), None) {
+                    tracing::error!("filter tag gagal: {e:#}");
+                }
             }
             tx.commit()
         })
@@ -283,6 +294,7 @@ impl Db {
                    AND (:domain IS NULL OR m.domain = :domain OR m.address = :domain)
                    AND (:query IS NULL OR m.seq IN (SELECT rowid FROM messages_fts WHERE messages_fts MATCH :query))
                    AND (:unread = 0 OR NOT EXISTS (SELECT 1 FROM reads r WHERE r.user_id = :user AND r.seq = m.seq))
+                   AND (:tag IS NULL OR EXISTS (SELECT 1 FROM message_tags mt JOIN tags t ON t.id = mt.tag_id WHERE mt.seq = m.seq AND t.id = :tag AND t.user_id = :user))
                    AND (:at IS NULL OR (m.received_at, m.seq) < (:at, :seq))
                  ORDER BY m.received_at DESC, m.seq DESC LIMIT {PAGE}"
             );
@@ -290,7 +302,7 @@ impl Db {
                 .query_map(
                     named_params! {
                         ":folder": if f.spam { "spam" } else { "inbox" }, ":user": f.user, ":domain": f.domain,
-                        ":query": query, ":unread": f.unread, ":at": before_at, ":seq": before_seq,
+                        ":query": query, ":unread": f.unread, ":tag": f.tag, ":at": before_at, ":seq": before_seq,
                     },
                     row,
                 )?
@@ -781,6 +793,46 @@ mod tests {
         db.set_read(1, all[0].seq, true).await.unwrap();
         assert_eq!(db.list(Filter { user: 1, unread: true, ..Default::default() }).await.unwrap().len(), 1);
         assert_eq!(db.domains(1).await.unwrap()[0].unread, 0);
+    }
+
+    #[tokio::test]
+    async fn tags_are_personal_and_filled_by_filters() {
+        let db = setup().await;
+        let ani = join(&db, input("ani@satu.com", &[], 0, &["x@satu.com"])).await;
+        let filter = |sender: &str, recipient: &str, words: &str, existing| tags::FilterBody { sender: sender.into(), recipient: recipient.into(), words: words.into(), existing };
+        let listed = |user, tag| db.list(Filter { user, tag: Some(tag), ..Default::default() });
+        db.insert(message("1", "x@satu.com", "2026-01-01")).await.unwrap();
+        db.insert(message("2", "y@dua.com", "2026-01-02")).await.unwrap();
+
+        let boss = db.save_tag(1, None, "Penting".into(), "red".into()).await.unwrap().unwrap();
+        assert!(db.save_tag(1, None, "penting".into(), "red".into()).await.unwrap().is_err());
+        let hers = db.save_tag(ani.id, None, "Penting".into(), "blue".into()).await.unwrap().unwrap();
+
+        // Email lama ikut, tetapi hanya di alamat yang boleh dibaca pemilik tag.
+        assert_eq!(db.add_tag_filter(ani.id, hers, filter("LUAR.com", "", "", true)).await.unwrap(), Ok(1));
+        assert_eq!(db.add_tag_filter(1, boss, filter("", "y@dua.com", "", false)).await.unwrap(), Ok(0));
+        assert!(db.add_tag_filter(1, boss, filter("", "y@dua.com", "", false)).await.unwrap().is_err());
+        assert!(db.add_tag_filter(1, hers, filter("a", "", "", false)).await.unwrap().is_err());
+
+        db.insert(message("3", "y@dua.com", "2026-01-03")).await.unwrap();
+        db.insert(message("4", "x@satu.com", "2026-01-04")).await.unwrap();
+        assert_eq!(listed(1, boss).await.unwrap().iter().map(|m| m.seq).collect::<Vec<_>>(), [3]);
+        assert_eq!(listed(ani.id, hers).await.unwrap().iter().map(|m| m.seq).collect::<Vec<_>>(), [4, 1]);
+        // Tag orang lain tidak terlihat, walaupun emailnya sama.
+        assert!(listed(1, hers).await.unwrap().is_empty());
+        assert!(db.get(1, 4).await.unwrap().unwrap().tags.is_empty());
+        assert_eq!(db.get(ani.id, 4).await.unwrap().unwrap().tags, [hers]);
+        assert!(db.set_tag(1, 4, hers, true).await.unwrap().is_err());
+        assert_eq!(db.tags(ani.id).await.unwrap()[0].unread, 2);
+
+        // Semua syarat harus cocok.
+        db.add_tag_filter(1, boss, filter("luar.com", "", "kata yang tidak ada", true)).await.unwrap().unwrap();
+        assert_eq!(listed(1, boss).await.unwrap().len(), 1);
+
+        db.delete_tag(1, hers).await.unwrap();
+        assert_eq!(db.tags(ani.id).await.unwrap().len(), 1);
+        db.delete_tag(ani.id, hers).await.unwrap();
+        assert!(db.get(ani.id, 4).await.unwrap().unwrap().tags.is_empty());
     }
 
     #[tokio::test]

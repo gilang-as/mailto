@@ -2,7 +2,7 @@ import type { DomainInfo, Overview, Source, Status, Summary, Tunnel, User } from
 import { ago } from "@/lib/format"
 import { tr } from "@/lib/i18n"
 
-export type Section = "overview" | "workspace" | "connect" | "people" | "rules" | "activity" | "account" | "security" | "appearance" | "internet"
+export type Section = "overview" | "workspace" | "connect" | "people" | "rules" | "activity" | "account" | "security" | "appearance" | "internet" | "tags"
 
 export type Tone = "ok" | "wait" | "bad" | "todo" | "off"
 export type State = { tone: Tone; text: string }
