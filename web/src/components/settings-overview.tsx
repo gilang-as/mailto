@@ -6,8 +6,8 @@ import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useWorkspace } from "@/hooks/use-workspace"
 import type { Status } from "@/lib/api"
-import { ago, fileSize } from "@/lib/format"
-import { isUp, neverSeen, type Issue, type Section, type Tone } from "@/lib/health"
+import { fileSize } from "@/lib/format"
+import { headline, isReady, isUp, neverSeen, type Section, type Tone } from "@/lib/health"
 import { cn } from "@/lib/utils"
 import { LOCALE, tr } from "@/lib/i18n"
 
@@ -76,24 +76,6 @@ function Journey({ stops }: { stops: Stop[] }) {
   )
 }
 
-function headline(status: Status, issues: Issue[], ready: boolean, last: string | null): { tone: Tone; title: string; text: string } {
-  const tunnels = status.tunnels ?? []
-  if (!ready) return { tone: "todo", title: tr("Mailto belum siap menerima email"), text: tr("Selesaikan langkah di bawah. Cukup sekali.") }
-  const lastMail = last ? tr("Email terakhir masuk {0}.", ago(last)) : tr("Belum ada email yang masuk.")
-  if (!status.storage || !tunnels.some(isUp)) {
-    if (status.storage && tunnels.some((t) => t.status?.state === "starting"))
-      return { tone: "wait", title: tr("Sedang menyambung ke Cloudflare"), text: tr("Biasanya selesai dalam beberapa detik.") }
-    return {
-      tone: "bad",
-      title: tr("Email baru sedang tertahan"),
-      text: tr("Email yang datang menunggu di Cloudflare, lalu dikirim ke sini setelah masalahnya beres."),
-    }
-  }
-  if (issues.some((i) => i.level === "error"))
-    return { tone: "todo", title: tr("Email tetap masuk, tapi ada yang perlu diperbaiki"), text: lastMail }
-  return { tone: "ok", title: tr("Email masuk dengan lancar"), text: lastMail }
-}
-
 export function SettingsOverview() {
   const { status, issues, summary: data, data: people, error, go: onOpen } = useWorkspace()
   if (!status?.tunnels || !status.sources || !data || !people) return error ? null : <Skeleton className="h-64 w-full" />
@@ -105,7 +87,7 @@ export function SettingsOverview() {
     { title: tr("Tambah orang dan alamatnya"), text: tr("Hanya alamat yang terdaftar yang menerima email."), done: addresses > 0, section: "workspace" },
     { title: tr("Terima email pertama"), text: tr("Selesai saat Cloudflare pertama kali menghubungi Mailto."), done: seen, section: "connect", arg: data.domains[0]?.name },
   ]
-  const ready = setup.every((s) => s.done)
+  const ready = isReady(status, data, people)
   const next = setup.find((s) => !s.done)
   const head = headline(status, issues, ready, data.last_mail)
 

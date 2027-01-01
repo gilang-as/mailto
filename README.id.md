@@ -13,7 +13,7 @@ Hanya menerima, tidak bisa mengirim atau membalas email.
 - Alamat yang tidak terdaftar ditolak sebelum email disimpan
 - Email menunggu di Cloudflare selama server mati, lalu dihapus dari sana setelah terkirim
 - Verifikasi dua langkah, dan inbox yang bisa dibuka dari internet lewat HTTPS
-- Bahasa Indonesia dan Inggris: mengikuti bahasa browser, bisa diganti lewat tombol bahasa di kanan atas
+- Bahasa Indonesia dan Inggris: mengikuti bahasa browser, bisa diganti di **Akun saya > Tampilan**
 - Anti spam, batas pemakaian harian, mode terang dan gelap dengan 6 warna, dan bisa dipasang sebagai PWA
 
 ```
@@ -196,7 +196,7 @@ aturan alamat khusus yang sudah ada di Email Routing tetap didahulukan.
 
 ## Tampilan dan PWA
 
-- **Tampilan:** mode dan warnanya dipilih di **Akun saya > Tampilan** atau tombol tema di atas. Warnanya ada di `web/src/index.css`, pilihannya disimpan per browser oleh `web/public/theme.js`.
+- **Tampilan:** mode dan warnanya dipilih di **Akun saya > Tampilan**. Warnanya ada di `web/src/index.css`, pilihannya disimpan per browser oleh `web/public/theme.js`.
 - **Ikon:** `web/public/icons/` dan `web/public/favicon.ico`. `maskable-512.png` dan `apple-touch-icon.png` dibuat
   tanpa sudut transparan, karena Android dan iOS memotong sudutnya sendiri.
 - **Pasang sebagai aplikasi:** hanya bisa dari `http://localhost` atau alamat HTTPS, bukan `http://IP-server`.

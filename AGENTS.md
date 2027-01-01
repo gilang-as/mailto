@@ -53,6 +53,7 @@ Inggrisnya di [README.md](README.md). Kalau cara pakai berubah, ubah keduanya.
 | `web/src/components/workspace-dialogs.tsx`, `person-form.tsx`, `address-form.tsx`, `connection-forms.tsx` | Semua dialog. Dibuka dari mana saja lewat `useWorkspace().open()` |
 | `web/src/components/connect-domain.tsx` | Alur Hubungkan domain; melewati langkah yang sudah beres |
 | `web/src/components/app-sidebar.tsx`, `command-palette.tsx` | Menu (kotak masuk dan kelola) dan pencarian ⌘K |
+| `web/src/components/site-header.tsx`, `status-menu.tsx` | Satu pencarian untuk semuanya, dan tombol Status (super admin) |
 | `web/src/hooks/use-workspace.ts`, `use-route.ts` | Data bersama untuk halaman kelola, dan alamat halaman setelah `#` |
 | `web/src/lib/health.ts` | Aturan "Perlu perhatianmu" dan pesan masalah dalam bahasa biasa |
 | `web/src/components/cloudflare-guide.tsx`, `guide-scene.tsx` | Langkah Cloudflare di dalam Hubungkan domain dan ilustrasi bergeraknya |

@@ -1,16 +1,13 @@
-import { SearchIcon } from "lucide-react"
+import { SearchIcon, XIcon } from "lucide-react"
 import type { ReactNode } from "react"
 
-import { Input } from "@/components/ui/input"
 import { Toggle } from "@/components/ui/toggle"
 import type { Filter } from "@/lib/api"
 import { tr } from "@/lib/i18n"
 
-export const SEARCH_ID = "cari-email"
-
 export const filterTitle = (f: Filter) => (f.spam ? "Spam" : f.domain === null ? tr("Semua email") : f.domain || tr("(tanpa domain)"))
 
-export function MailPanel(props: { filter: Filter; search: string; onSearch: (search: string) => void; onUnread: (unread: boolean) => void; children: ReactNode }) {
+export function MailPanel(props: { filter: Filter; onClear: () => void; onUnread: (unread: boolean) => void; children: ReactNode }) {
   const { filter } = props
   return (
     <section className="flex h-full min-h-0 flex-col" aria-label={tr("Daftar email")}>
@@ -23,18 +20,18 @@ export function MailPanel(props: { filter: Filter; search: string; onSearch: (se
             {tr("Belum dibaca")}
           </Toggle>
         </div>
-        <div className="relative">
-          <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            id={SEARCH_ID}
-            type="search"
-            className="pl-8"
-            placeholder={tr("Cari email")}
-            aria-label={tr("Cari email")}
-            value={props.search}
-            onChange={(e) => props.onSearch(e.target.value)}
-          />
-        </div>
+        {filter.q && (
+          <button
+            type="button"
+            className="flex w-full items-center gap-2 rounded-lg bg-accent px-3 py-2 text-left text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+            aria-label={tr("Hapus pencarian {0}", filter.q)}
+            onClick={props.onClear}
+          >
+            <SearchIcon className="size-4 shrink-0 text-primary" aria-hidden />
+            <span className="min-w-0 flex-1 truncate">{filter.q}</span>
+            <XIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+          </button>
+        )}
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto">{props.children}</div>
     </section>

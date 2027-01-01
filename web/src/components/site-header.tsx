@@ -1,12 +1,13 @@
 import { SearchIcon } from "lucide-react"
 
-import { LanguageMenu } from "@/components/language-menu"
-import { ThemeMenu } from "@/components/theme-menu"
+import { StatusMenu } from "@/components/status-menu"
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from "@/components/ui/breadcrumb"
 import { Button } from "@/components/ui/button"
 import { Separator } from "@/components/ui/separator"
 import { SidebarTrigger } from "@/components/ui/sidebar"
 import { tr } from "@/lib/i18n"
+
+const SEARCH_KEY = /Mac|iP/.test(navigator.platform) ? "⌘K" : "Ctrl K"
 
 type Crumb = { label: string; onClick?: () => void }
 
@@ -38,11 +39,12 @@ export function SiteHeader({ path, onSearch }: { path: Crumb[]; onSearch: () => 
           )}
         </BreadcrumbList>
       </Breadcrumb>
-      <Button variant="outline" size="icon" className="md:hidden" aria-label={tr("Cari apa saja")} onClick={onSearch}>
+      <Button variant="outline" className="h-9 w-9 shrink-0 justify-start gap-2 px-2.5 font-normal text-muted-foreground md:w-64" aria-label={tr("Cari apa saja")} onClick={onSearch}>
         <SearchIcon />
+        <span className="hidden flex-1 text-left md:inline">{tr("Cari apa saja")}</span>
+        <kbd className="hidden rounded border bg-muted px-1.5 font-sans text-xs md:inline">{SEARCH_KEY}</kbd>
       </Button>
-      <LanguageMenu />
-      <ThemeMenu />
+      <StatusMenu />
     </header>
   )
 }

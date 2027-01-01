@@ -1,4 +1,4 @@
-import type { DomainInfo, Source, Status, Tunnel, User } from "@/lib/api"
+import type { DomainInfo, Overview, Source, Status, Summary, Tunnel, User } from "@/lib/api"
 import { ago } from "@/lib/format"
 import { tr } from "@/lib/i18n"
 
@@ -111,4 +111,27 @@ export function findIssues(user: User, status: Status | null): Issue[] {
       section: "people",
     })
   return out
+}
+
+/** Semua langkah persiapan sudah selesai. */
+export const isReady = (status: Status, summary: Summary, people: Overview) =>
+  summary.domains.length > 0 && !!status.tunnels?.length && people.addresses.length > 0 && !!status.sources?.some((s) => !neverSeen(s))
+
+/** Satu kalimat tentang keadaan email, untuk Ringkasan dan tombol Status. */
+export function headline(status: Status, issues: Issue[], ready: boolean, last: string | null): { tone: Tone; title: string; text: string } {
+  const tunnels = status.tunnels ?? []
+  if (!ready) return { tone: "todo", title: tr("Mailto belum siap menerima email"), text: tr("Selesaikan langkah di bawah. Cukup sekali.") }
+  const lastMail = last ? tr("Email terakhir masuk {0}.", ago(last)) : tr("Belum ada email yang masuk.")
+  if (!status.storage || !tunnels.some(isUp)) {
+    if (status.storage && tunnels.some((t) => t.status?.state === "starting"))
+      return { tone: "wait", title: tr("Sedang menyambung ke Cloudflare"), text: tr("Biasanya selesai dalam beberapa detik.") }
+    return {
+      tone: "bad",
+      title: tr("Email baru sedang tertahan"),
+      text: tr("Email yang datang menunggu di Cloudflare, lalu dikirim ke sini setelah masalahnya beres."),
+    }
+  }
+  if (issues.some((i) => i.level === "error"))
+    return { tone: "todo", title: tr("Email tetap masuk, tapi ada yang perlu diperbaiki"), text: lastMail }
+  return { tone: "ok", title: tr("Email masuk dengan lancar"), text: lastMail }
 }

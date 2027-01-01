@@ -10,7 +10,7 @@ open a port. If your server is offline, mail waits in Cloudflare and arrives whe
 
 It **cannot send or reply**. Use it for the addresses you only need to read: `sales@`, `support@`, sign-ups, invoices, side projects.
 
-> The app is available in English and Indonesian. It follows your browser, and you can switch with the language button at the top. The detailed guides in
+> The app is available in English and Indonesian. It follows your browser, and you can switch in **My account > Appearance** or on the sign-in page. The detailed guides in
 > `docs/` and the server log are in Indonesian, so this README covers the full setup.
 
 ## Features

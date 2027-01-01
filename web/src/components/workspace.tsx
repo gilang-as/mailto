@@ -351,6 +351,9 @@ export function WorkspacePage({ data, focus }: { data: Overview; focus: string |
       <div className="flex flex-wrap gap-2">
         {view === "map" ? (
           <p className="flex-1 basis-full self-center text-sm text-muted-foreground @2xl:basis-40">{tr("Sorot atau klik untuk melihat siapa membaca apa.")}</p>
+        ) : data.domains.length <= 3 && data.addresses.length <= 12 ? (
+          // Daftar pendek tidak perlu disaring; pencarian umum ada di atas.
+          <span className="flex-1" />
         ) : (
           <Input
             type="search"

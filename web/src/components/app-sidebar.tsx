@@ -7,7 +7,6 @@ import {
   InboxIcon,
   OctagonAlertIcon,
   PlusIcon,
-  SearchIcon,
   SettingsIcon,
   UserPlusIcon,
 } from "lucide-react"
@@ -47,7 +46,6 @@ type Props = {
   domains: Domain[]
   route: Route
   onMail: (filter: Partial<Filter>) => void
-  onSearch: () => void
 }
 
 /** Membuat apa saja dari satu tombol. */
@@ -64,7 +62,7 @@ function NewButton() {
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button
-          className="w-full justify-start group-data-[collapsible=icon]:size-8 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0"
+          className="h-10 w-full justify-start group-data-[collapsible=icon]:size-8 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0"
           aria-label={tr("Buat baru")}
         >
           <PlusIcon />
@@ -111,7 +109,7 @@ function Branch(props: {
           aria-expanded={props.open}
           aria-label={`${props.open ? tr("Tutup") : tr("Buka")} ${props.label}`}
           onClick={props.onToggle}
-          className="absolute top-1 left-0.5 z-10 flex size-6 items-center justify-center rounded-md outline-none group-data-[collapsible=icon]:hidden hover:bg-sidebar-border focus-visible:ring-2 focus-visible:ring-sidebar-ring"
+          className="absolute top-2 left-0.5 z-10 flex size-6 items-center justify-center rounded-md outline-none group-data-[collapsible=icon]:hidden hover:bg-sidebar-border focus-visible:ring-2 focus-visible:ring-sidebar-ring"
         >
           <ChevronRightIcon
             className={cn("size-4 text-muted-foreground transition-transform motion-reduce:transition-none", props.open && "rotate-90")}
@@ -137,8 +135,8 @@ function useToggles() {
   })
 }
 
-function MailNav({ filter, domains, onMail, onSearch }: Props) {
-  const { status, issues, manager, go, user } = useWorkspace()
+function MailNav({ filter, domains, onMail }: Props) {
+  const { status, manager, go, user } = useWorkspace()
   const { setOpenMobile } = useSidebar()
   const toggle = useToggles()
   const unread = domains.reduce((n, d) => n + d.unread, 0)
@@ -151,19 +149,6 @@ function MailNav({ filter, domains, onMail, onSearch }: Props) {
       <SidebarContent>
         <SidebarGroup className="pt-0">
           <SidebarMenu>
-            <SidebarMenuItem>
-              <SidebarMenuButton
-                tooltip={tr("Cari (Ctrl K)")}
-                onClick={() => {
-                  setOpenMobile(false)
-                  onSearch()
-                }}
-              >
-                <SearchIcon />
-                <span>{tr("Cari apa saja")}</span>
-                <kbd className="ml-auto rounded border px-1 font-sans text-xs text-muted-foreground">⌘K</kbd>
-              </SidebarMenuButton>
-            </SidebarMenuItem>
             <SidebarMenuItem>
               <SidebarMenuButton
                 isActive={!filter.spam && filter.domain === null}
@@ -237,15 +222,6 @@ function MailNav({ filter, domains, onMail, onSearch }: Props) {
                 <SettingsIcon />
                 <span>{tr("Kelola workspace")}</span>
               </SidebarMenuButton>
-              {issues.length > 0 && (
-                <>
-                  <SidebarMenuBadge>
-                    {issues.length}
-                    <span className="sr-only">{tr(" perlu perhatian")}</span>
-                  </SidebarMenuBadge>
-                  <span className="pointer-events-none absolute top-1 right-1 hidden size-2 rounded-full bg-destructive ring-2 ring-sidebar group-data-[collapsible=icon]:block" />
-                </>
-              )}
             </SidebarMenuItem>
           </SidebarMenu>
         </SidebarFooter>
@@ -407,8 +383,15 @@ export function AppSidebar(props: Props) {
   return (
     <Sidebar variant="inset" collapsible="icon">
       {/* Di HP Sidebar tidak meneruskan className, jadi warnanya dipasang di sini. */}
-      <div className="contents [&_[data-sidebar=menu-badge]]:right-2 [&_[data-sidebar=menu-badge]]:justify-end [&_[data-sidebar=menu-badge]]:px-0 [&_[data-sidebar=menu-button]>svg]:text-primary">
-        <SidebarHeader className="gap-3">
+      <div
+        className={cn(
+          "contents [&_[data-sidebar=menu-badge]]:right-3 [&_[data-sidebar=menu-badge]]:justify-end [&_[data-sidebar=menu-badge]]:px-0 [&_[data-sidebar=menu-button]>svg]:text-primary",
+          // Baris lebih tinggi dan berjarak supaya mudah dibaca dan ditekan.
+          "[&_[data-sidebar=menu]]:gap-1 [&_[data-sidebar=menu-badge]]:top-2.5! [&_[data-sidebar=menu-button]]:gap-3 [&_[data-sidebar=menu-button][data-size=default]]:h-10 [&_[data-sidebar=menu-button]>svg]:size-4.5",
+          "[&_[data-sidebar=group]]:py-3 [&_[data-sidebar=group-label]]:mb-1 [&_[data-sidebar=menu-sub]]:py-1 [&_[data-sidebar=menu-sub-button]]:h-9 [&_[data-sidebar=menu-sub-button]]:px-3"
+        )}
+      >
+        <SidebarHeader className="gap-4 pb-3">
           <div className="flex items-center gap-2.5">
             <svg role="img" aria-label="Mailto" className="size-8 shrink-0">
               <use href="#logo" />
@@ -417,7 +400,7 @@ export function AppSidebar(props: Props) {
               Mailto
             </span>
           </div>
-          <NewButton />
+          {area === "workspace" && <NewButton />}
         </SidebarHeader>
         {!props.route ? <MailNav {...props} /> : area === "personal" ? <AccountNav {...props} /> : <ManageNav {...props} />}
         <AccountMenu />

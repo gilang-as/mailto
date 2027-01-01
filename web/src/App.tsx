@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties }
 import { AppSidebar } from "@/components/app-sidebar"
 import { CommandPalette } from "@/components/command-palette"
 import { MailHome } from "@/components/mail-home"
-import { filterTitle, MailPanel, SEARCH_ID } from "@/components/mail-panel"
+import { filterTitle, MailPanel } from "@/components/mail-panel"
 import { MessageList } from "@/components/message-list"
 import { MessageView } from "@/components/message-view"
 import { Settings } from "@/components/settings"
@@ -40,7 +40,6 @@ export default function App({ user, onAccount }: { user: User; onAccount: () => 
     unread: false,
     spam: false,
   })
-  const [search, setSearch] = useState("")
   const [domains, setDomains] = useState<Domain[]>([])
   const [status, setStatus] = useState<Status | null>(null)
   const [messages, setMessages] = useState<Message[] | null>(null)
@@ -97,13 +96,6 @@ export default function App({ user, onAccount }: { user: User; onAccount: () => 
     }, REFRESH_MS)
     return () => clearInterval(timer)
   }, [filter, refresh])
-
-  useEffect(() => {
-    const q = search.trim()
-    if (q === filter.q) return
-    const timer = setTimeout(() => changeFilter({ q }), 250)
-    return () => clearTimeout(timer)
-  }, [search, filter.q, changeFilter])
 
   const loadWorkspace = useCallback(async () => {
     if (!manager) return
@@ -185,7 +177,8 @@ export default function App({ user, onAccount }: { user: User; onAccount: () => 
 
   const go = (change: Partial<Filter>) => {
     if (Object.keys(change).length > 0) {
-      changeFilter(change)
+      // Pindah kotak masuk mengakhiri pencarian.
+      changeFilter({ q: "", ...change })
       setSelected(null)
     }
     goTo(null)
@@ -217,7 +210,7 @@ export default function App({ user, onAccount }: { user: User; onAccount: () => 
         void markRead(selected, false)
       } else if (e.key === "/") {
         e.preventDefault()
-        document.getElementById(SEARCH_ID)?.focus()
+        setPalette(true)
       }
     }
   })
@@ -246,8 +239,8 @@ export default function App({ user, onAccount }: { user: User; onAccount: () => 
   return (
     <WorkspaceContext value={workspace}>
       <TooltipProvider>
-        <SidebarProvider style={{ "--sidebar-width": "16.5rem", "--header-height": "calc(var(--spacing) * 14)" } as CSSProperties}>
-          <AppSidebar filter={filter} domains={domains} route={route} onMail={go} onSearch={() => setPalette(true)} />
+        <SidebarProvider style={{ "--sidebar-width": "17.5rem", "--header-height": "calc(var(--spacing) * 14)" } as CSSProperties}>
+          <AppSidebar filter={filter} domains={domains} route={route} onMail={go} />
           {/* Varian inset punya margin 0.5rem atas dan bawah mulai layar md. */}
           <SidebarInset className="h-svh min-w-0 overflow-hidden md:h-[calc(100svh-1rem)]">
             <SiteHeader path={path} onSearch={() => setPalette(true)} />
@@ -263,7 +256,7 @@ export default function App({ user, onAccount }: { user: User; onAccount: () => 
               // Kalau sempit, daftar dan isi email bergantian.
               <div className="@container flex min-h-0 flex-1">
                 <div className={cn("min-h-0 w-full shrink-0 @4xl:block @4xl:w-96 @4xl:border-r", selected && "hidden")}>
-                  <MailPanel filter={filter} search={search} onSearch={setSearch} onUnread={(unread) => changeFilter({ unread })}>
+                  <MailPanel filter={filter} onClear={() => changeFilter({ q: "" })} onUnread={(unread) => changeFilter({ unread })}>
                     <MessageList
                       messages={messages}
                       selected={selected?.seq ?? null}
@@ -305,10 +298,7 @@ export default function App({ user, onAccount }: { user: User; onAccount: () => 
             <CommandPalette
               domains={domains}
               onMail={go}
-              onFind={(q) => {
-                setSearch(q)
-                go({ domain: null, spam: false, q })
-              }}
+              onFind={(q) => go({ domain: null, spam: false, unread: false, q })}
               onClose={() => setPalette(false)}
             />
           )}

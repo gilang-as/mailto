@@ -69,8 +69,8 @@ export function SettingsPeople({ data }: { data: Overview }) {
   return (
     <section className="flex flex-col gap-4">
       <div className="flex flex-wrap gap-2">
-        <Input type="search" className="basis-full @lg:flex-1 @lg:basis-40" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={tr("Cari nama atau email")} aria-label={tr("Cari orang")} />
-        {data.domains.length > 1 && (
+        {data.users.length > 8 && <Input type="search" className="basis-full @lg:flex-1 @lg:basis-40" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={tr("Cari nama atau email")} aria-label={tr("Cari orang")} />}
+        {data.users.length > 8 && data.domains.length > 1 && (
           <select className={cn(SELECT, "h-8 w-full @lg:w-44")} aria-label={tr("Saring domain")} value={domain} onChange={(e) => setDomain(e.target.value)}>
             <option value="">{tr("Semua domain")}</option>
             {data.domains.map((d) => (
@@ -78,7 +78,7 @@ export function SettingsPeople({ data }: { data: Overview }) {
             ))}
           </select>
         )}
-        <Button onClick={() => open({ kind: "person", domain: domain || undefined })}>
+        <Button className="ml-auto" onClick={() => open({ kind: "person", domain: domain || undefined })}>
           <PlusIcon />{tr(" Tambah orang")}
         </Button>
       </div>
