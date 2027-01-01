@@ -13,6 +13,7 @@ Hanya menerima, tidak bisa mengirim atau membalas email.
 - Alamat yang tidak terdaftar ditolak sebelum email disimpan
 - Email menunggu di Cloudflare selama server mati, lalu dihapus dari sana setelah terkirim
 - Verifikasi dua langkah, dan inbox yang bisa dibuka dari internet lewat HTTPS
+- Bahasa Indonesia dan Inggris: mengikuti bahasa browser, bisa diganti lewat tombol bahasa di kanan atas
 - Anti spam, batas pemakaian harian, 12 tema, dan bisa dipasang sebagai PWA
 
 ```
@@ -200,3 +201,7 @@ aturan alamat khusus yang sudah ada di Email Routing tetap didahulukan.
   tanpa sudut transparan, karena Android dan iOS memotong sudutnya sendiri.
 - **Pasang sebagai aplikasi:** hanya bisa dari `http://localhost` atau alamat HTTPS, bukan `http://IP-server`.
   Tidak ada service worker, jadi email tidak disimpan di browser untuk dibuka offline.
+
+## Lisensi
+
+[MIT](LICENSE)
