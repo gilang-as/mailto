@@ -1,6 +1,6 @@
 # Rancangan: Mailto sebagai email workspace
 
-Status: **akun, peran, serta tunnel dan secret dari Pengaturan selesai; pemasangan Cloudflare otomatis masih usulan.** Ditulis 1 Januari 2027 dari kode di commit `9d7aa1b` dan dokumentasi resmi Cloudflare. Belum
+Status: **akun, peran, serta tunnel dan secret dari Pengaturan selesai; pemasangan Cloudflare otomatis masih usulan.** Ditulis 1 Januari 2027 dari kode di commit `6d87269` dan dokumentasi resmi Cloudflare. Belum
 ada satu pun panggilan API di bawah yang dicoba ke akun sungguhan; daftarnya ada di [Yang harus dicoba dulu](#yang-harus-dicoba-dulu).
 
 ## Tujuan
