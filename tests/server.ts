@@ -19,9 +19,24 @@ export class Server {
   ui = ""
   ingest = ""
   private process?: Bun.Subprocess
+  /** Kalau MAILTO_TEST_POSTGRES berisi alamat Postgres, tiap server memakai skema kosongnya sendiri di sana. */
+  private env: Record<string, string | undefined> = { ...process.env }
+
+  /** `same`: memakai database Postgres yang sama. */
+  constructor(same?: Server) {
+    if (same) this.env.MAILTO_DATABASE_URL = same.env.MAILTO_DATABASE_URL
+  }
 
   /** `extra`: baris tambahan di config.toml. */
-  async start(extra = "") {
+  async start(extra = "", tries = 100) {
+    const postgres = process.env.MAILTO_TEST_POSTGRES
+    if (postgres && !this.env.MAILTO_DATABASE_URL) {
+      const schema = `tes_${crypto.randomUUID().slice(0, 8)}`
+      const sql = new Bun.SQL(postgres, { max: 1 })
+      await sql.unsafe(`CREATE SCHEMA ${schema}`)
+      await sql.close()
+      this.env.MAILTO_DATABASE_URL = `${postgres}?options=-csearch_path%3D${schema}`
+    }
     const [a, b] = [await freePort(), await freePort()]
     this.ui = `http://127.0.0.1:${a}`
     this.ingest = `http://127.0.0.1:${b}`
@@ -33,8 +48,8 @@ ui = { listen = "127.0.0.1:${a}" }
 s3 = { endpoint = "http://127.0.0.1:1", bucket = "tes", access_key = "a", secret_key = "b" }
 ${extra}`
     )
-    this.process = Bun.spawn([binary, join(this.dir, "config.toml")], { stdout: "ignore", stderr: "ignore" })
-    for (let i = 0; i < 100; i++) {
+    this.process = Bun.spawn([binary, join(this.dir, "config.toml")], { env: this.env, stdout: "ignore", stderr: "ignore" })
+    for (let i = 0; i < tries; i++) {
       if (await fetch(this.ui + "/api/session").then((r) => r.ok, () => false)) return
       await Bun.sleep(50)
     }
@@ -53,7 +68,7 @@ ${extra}`
 
   /** Perintah darurat yang dijalankan di server. */
   async reset(login: string) {
-    const p = Bun.spawn([binary, join(this.dir, "config.toml"), "reset-2fa", login], { stdout: "ignore", stderr: "ignore" })
+    const p = Bun.spawn([binary, join(this.dir, "config.toml"), "reset-2fa", login], { env: this.env, stdout: "ignore", stderr: "ignore" })
     if ((await p.exited) !== 0) throw new Error("reset-2fa gagal")
   }
 

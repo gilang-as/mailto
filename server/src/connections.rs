@@ -15,7 +15,7 @@ use chacha20poly1305::{
     ChaCha20Poly1305, Nonce,
     aead::{Aead, Generate, KeyInit},
 };
-use rusqlite::{OptionalExtension, Transaction, params};
+use crate::sql::{self, OptionalExtension, Transaction, params};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sha2::{Digest, Sha256};
@@ -156,16 +156,16 @@ pub fn valid_host(host: &str) -> bool {
     host.is_empty() || (valid_domain(host) && !host.rsplit('.').next().is_some_and(|t| t.bytes().all(|b| b.is_ascii_digit())))
 }
 
-fn owner(tx: &Transaction, by: i64) -> rusqlite::Result<Checked<User>> {
+fn owner(tx: &Transaction, by: i64) -> sql::Result<Checked<User>> {
     let user = actor(tx, by)?;
     Ok(if user.role == Role::Super { Ok(user) } else { Err(DENIED) })
 }
 
-fn taken(tx: &Transaction, table: &str, name: &str, id: &dyn rusqlite::ToSql) -> rusqlite::Result<bool> {
-    tx.query_row(&format!("SELECT EXISTS (SELECT 1 FROM {table} WHERE name = ?1 AND id IS NOT ?2)"), params![name, id], |r| r.get(0))
+fn taken(tx: &Transaction, table: &str, name: &str, id: impl sql::ToValue) -> sql::Result<bool> {
+    tx.query_row(&format!("SELECT EXISTS (SELECT 1 FROM {table} WHERE name = ?1 AND id IS DISTINCT FROM ?2)"), params![name, id], |r| r.get(0))
 }
 
-fn tunnel_exists(tx: &Transaction, id: Option<i64>) -> rusqlite::Result<bool> {
+fn tunnel_exists(tx: &Transaction, id: Option<i64>) -> sql::Result<bool> {
     Ok(id.is_none() || tx.query_row("SELECT EXISTS (SELECT 1 FROM tunnels WHERE id = ?)", [id], |r| r.get(0))?)
 }
 
@@ -176,16 +176,16 @@ impl Db {
         let tunnels = config.tunnels.iter().map(|t| Ok((t.name.clone(), vault.seal(&t.token)?))).collect::<Result<Vec<_>>>()?;
         let sources: Vec<_> = config.sources.iter().map(|s| (s.id.clone(), auth::digest(&s.secret))).collect();
         self.write(move |tx| {
-            if tx.execute("INSERT OR IGNORE INTO settings (name, value) VALUES ('config_imported', ?)", [now().to_string()])? == 0 {
+            if tx.execute("INSERT INTO settings (name, value) VALUES ('config_imported', ?) ON CONFLICT DO NOTHING", [now().to_string()])? == 0 {
                 return Ok(Ok(false));
             }
             for (name, token) in &tunnels {
                 tx.execute("INSERT INTO tunnels (name, token) VALUES (?, ?)", params![name, token])?;
             }
             for (id, secret) in &sources {
+                let seconds = if tx.is_postgres() { "extract(epoch FROM CAST(max(received_at) AS timestamptz))" } else { "strftime('%s', max(received_at))" };
                 tx.execute(
-                    "INSERT INTO sources (id, name, secret, last_seen)
-                     VALUES (?1, ?1, ?2, (SELECT CAST(strftime('%s', max(received_at)) AS INTEGER) FROM messages WHERE source = ?1))",
+                    &format!("INSERT INTO sources (id, name, secret, last_seen) VALUES (?1, ?1, ?2, (SELECT CAST({seconds} AS BIGINT) FROM messages WHERE source = ?1))"),
                     params![id, secret],
                 )?;
             }
@@ -199,8 +199,8 @@ impl Db {
         let vault = vault.clone();
         self.call(move |c| {
             c.prepare("SELECT id, name, hostname, token FROM tunnels ORDER BY id")?
-                .query_map([], |r| {
-                    Ok(Tunnel { id: r.get(0)?, name: r.get(1)?, hostname: r.get(2)?, token: vault.open(&r.get::<_, Vec<u8>>(3)?) })
+                .query_map((), |r| {
+                    Ok(Tunnel { id: r.get(0)?, name: r.get(1)?, hostname: r.get(2)?, token: vault.open(&r.get::<Vec<u8>>(3)?) })
                 })?
                 .collect()
         })
@@ -226,11 +226,11 @@ impl Db {
             let Some(id) = id else {
                 let Some(token) = token else { return Ok(Err(BAD_TOKEN)) };
                 tx.execute("INSERT INTO tunnels (name, hostname, token) VALUES (?, ?, ?)", params![name, hostname, token])?;
-                let id = tx.last_insert_rowid();
+                let id = tx.last_id()?;
                 log(tx, &by.login, "tunnel.add", &name, "")?;
                 return Ok(Ok(id));
             };
-            if tx.execute("UPDATE tunnels SET name = ?, hostname = ?, token = ifnull(?, token) WHERE id = ?", params![name, hostname, token, id])? == 0 {
+            if tx.execute("UPDATE tunnels SET name = ?, hostname = ?, token = coalesce(?, token) WHERE id = ?", params![name, hostname, token, id])? == 0 {
                 return Ok(Err("Jalur tidak ditemukan"));
             }
             log(tx, &by.login, "tunnel.edit", &name, if token.is_some() { "token diganti" } else { "" })?;
@@ -257,7 +257,7 @@ impl Db {
     pub async fn sources(&self) -> Result<Vec<Source>> {
         self.call(|c| {
             c.prepare("SELECT id, name, last_seen, next_secret IS NOT NULL, tunnel FROM sources ORDER BY rowid")?
-                .query_map([], |r| Ok(Source { id: r.get(0)?, name: r.get(1)?, last_seen: r.get(2)?, renewing: r.get(3)?, tunnel: r.get(4)? }))?
+                .query_map((), |r| Ok(Source { id: r.get(0)?, name: r.get(1)?, last_seen: r.get(2)?, renewing: r.get(3)?, tunnel: r.get(4)? }))?
                 .collect()
         })
         .await
@@ -290,7 +290,7 @@ impl Db {
     /// pindah akun ikut pindah.
     pub async fn link_domain(&self, source: &str, rcpt: &str) -> Result<()> {
         let (source, domain) = (source.to_owned(), rcpt.rsplit_once('@').map_or("", |(_, d)| d).to_lowercase());
-        self.call(move |c| c.execute("UPDATE domains SET source = ?1 WHERE name = ?2 AND source IS NOT ?1", [source, domain]).map(|_| ())).await
+        self.call(move |c| c.execute("UPDATE domains SET source = ?1 WHERE name = ?2 AND source IS DISTINCT FROM ?1", [source, domain]).map(|_| ())).await
     }
 
     /// Domain yang belum punya akun dihubungkan menurut email terakhirnya.
@@ -299,7 +299,7 @@ impl Db {
             c.execute(
                 "UPDATE domains SET source = (SELECT m.source FROM messages m JOIN sources s ON s.id = m.source
                  WHERE m.domain = domains.name ORDER BY m.received_at DESC LIMIT 1) WHERE source IS NULL",
-                [],
+                (),
             )
             .map(|_| ())
         })
@@ -315,7 +315,7 @@ impl Db {
             if !valid_name(&b.name) {
                 return Ok(Err(BAD_NAME));
             }
-            if taken(tx, "sources", &b.name, &None::<String>)? {
+            if taken(tx, "sources", &b.name, None::<String>)? {
                 return Ok(Err("Nama akun ini sudah dipakai"));
             }
             if !tunnel_exists(tx, b.tunnel)? {
@@ -390,24 +390,34 @@ impl Db {
 
     /// Angka untuk halaman Ringkasan, tanpa isi atau pengirim email. `offset`: selisih menit zona waktu dari UTC.
     async fn summary(&self, offset: i32) -> Result<Overview> {
-        let shift = format!("{:+} minutes", offset.clamp(-900, 900));
+        let offset = i64::from(offset.clamp(-900, 900));
         self.call(move |c| {
             let (mails, bytes, last_mail) =
-                c.query_row("SELECT count(*), ifnull(sum(size), 0), max(received_at) FROM messages", [], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
+                c.query_row("SELECT count(*), CAST(coalesce(sum(size), 0) AS BIGINT), max(received_at) FROM messages", (), |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
+            // Tanggal dari Worker selalu ISO 8601. Yang bentuknya lain tidak dihitung, bukan menggagalkan seluruh halaman.
+            let (day, start) = if c.is_postgres() {
+                (
+                    r"CASE WHEN received_at ~ '^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z$' THEN to_char(CAST(received_at AS timestamptz) AT TIME ZONE 'UTC' + make_interval(mins => CAST(?1 AS INT)), 'YYYY-MM-DD') END",
+                    "to_char(now() - interval '15 days', 'YYYY-MM-DD')",
+                )
+            } else {
+                ("date(received_at, ?1 || ' minutes')", "strftime('%Y-%m-%d', 'now', '-15 days')")
+            };
             let days = c
-                .prepare(
-                    "SELECT date(received_at, ?1) AS day, count(*), sum(folder = 'spam') FROM messages
-                     WHERE received_at >= strftime('%Y-%m-%d', 'now', '-15 days') AND day IS NOT NULL GROUP BY day ORDER BY day",
-                )?
-                .query_map([&shift], |r| Ok(Day { day: r.get(0)?, mails: r.get(1)?, spam: r.get(2)? }))?
-                .collect::<rusqlite::Result<_>>()?;
+                .prepare(&format!(
+                    "SELECT day, count(*), sum(CASE WHEN folder = 'spam' THEN 1 ELSE 0 END)
+                     FROM (SELECT {day} AS day, folder FROM messages WHERE received_at >= {start}) AS recent
+                     WHERE day IS NOT NULL GROUP BY day ORDER BY day"
+                ))?
+                .query_map([offset], |r| Ok(Day { day: r.get(0)?, mails: r.get(1)?, spam: r.get(2)? }))?
+                .collect::<sql::Result<_>>()?;
             let domains = c
                 .prepare("SELECT d.name, d.source, count(m.seq), max(m.received_at) FROM domains d LEFT JOIN messages m ON m.domain = d.name GROUP BY d.name ORDER BY d.name")?
-                .query_map([], |r| Ok(DomainInfo { name: r.get(0)?, source: r.get(1)?, mails: r.get(2)?, last_mail: r.get(3)? }))?
-                .collect::<rusqlite::Result<_>>()?;
+                .query_map((), |r| Ok(DomainInfo { name: r.get(0)?, source: r.get(1)?, mails: r.get(2)?, last_mail: r.get(3)? }))?
+                .collect::<sql::Result<_>>()?;
             let (users, waiting) = c.query_row(
-                "SELECT count(*), ifnull(sum(password IS NULL OR temp_until IS NOT NULL), 0) FROM users WHERE disabled = 0",
-                [],
+                "SELECT count(*), coalesce(sum(CASE WHEN password IS NULL OR temp_until IS NOT NULL THEN 1 ELSE 0 END), 0) FROM users WHERE disabled = 0",
+                (),
                 |r| Ok((r.get(0)?, r.get(1)?)),
             )?;
             Ok(Overview { mails, bytes, last_mail, days, domains, users, waiting })

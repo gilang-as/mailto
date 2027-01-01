@@ -7,7 +7,7 @@ use axum::{
     response::{IntoResponse, Response},
     routing::{get, post, put},
 };
-use rusqlite::{Connection, OptionalExtension, named_params, params};
+use crate::sql::{self, Connection, OptionalExtension, named_params, params};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::{collections::HashMap, sync::Arc};
@@ -82,9 +82,9 @@ pub struct TagFilter {
 
 /// Memasang tag sesuai filter: satu email baru untuk semua filter, atau satu filter baru untuk semua email.
 /// Hanya email di alamat yang dibaca pemilik tag.
-pub fn apply(c: &Connection, seq: Option<i64>, filter: Option<i64>) -> rusqlite::Result<usize> {
+pub fn apply(c: &Connection, seq: Option<i64>, filter: Option<i64>) -> sql::Result<usize> {
     c.execute(
-        "INSERT OR IGNORE INTO message_tags (tag_id, seq)
+        "INSERT INTO message_tags (tag_id, seq)
          SELECT f.tag_id, m.seq
          FROM tag_filters f
          JOIN tags t ON t.id = f.tag_id
@@ -94,26 +94,27 @@ pub fn apply(c: &Connection, seq: Option<i64>, filter: Option<i64>) -> rusqlite:
          WHERE (:seq IS NULL OR m.seq = :seq) AND (:filter IS NULL OR f.id = :filter)
            AND (f.recipient = '' OR m.address = f.recipient)
            AND (f.sender = '' OR instr(lower(m.from_name || ' ' || m.from_addr || ' ' || m.mail_from), lower(f.sender)) > 0)
-           AND (f.words = '' OR instr(lower(x.subject || ' ' || x.body), lower(f.words)) > 0)",
+           AND (f.words = '' OR instr(lower(x.subject || ' ' || x.body), lower(f.words)) > 0)
+         ON CONFLICT DO NOTHING",
         named_params! { ":seq": seq, ":filter": filter },
     )
 }
 
-fn owns(c: &Connection, user: i64, tag: i64) -> rusqlite::Result<bool> {
+fn owns(c: &Connection, user: i64, tag: i64) -> sql::Result<bool> {
     c.query_row("SELECT EXISTS (SELECT 1 FROM tags WHERE id = ? AND user_id = ?)", [tag, user], |r| r.get(0))
 }
 
-fn name_taken(c: &Connection, user: i64, name: &str, except: i64) -> rusqlite::Result<bool> {
-    c.query_row("SELECT EXISTS (SELECT 1 FROM tags WHERE user_id = ? AND name = ? AND id <> ?)", params![user, name, except], |r| r.get(0))
+fn name_taken(c: &Connection, user: i64, name: &str, except: i64) -> sql::Result<bool> {
+    c.query_row("SELECT EXISTS (SELECT 1 FROM tags WHERE user_id = ? AND lower(name) = lower(?) AND id <> ?)", params![user, name, except], |r| r.get(0))
 }
 
 /// Induk harus milik orang yang sama, bukan turunannya sendiri, dan susunannya tidak terlalu dalam.
-fn check_parent(c: &Connection, user: i64, id: Option<i64>, parent: Option<i64>) -> rusqlite::Result<Checked<()>> {
+fn check_parent(c: &Connection, user: i64, id: Option<i64>, parent: Option<i64>) -> sql::Result<Checked<()>> {
     let Some(parent) = parent else { return Ok(Ok(())) };
     let parents: HashMap<i64, Option<i64>> = c
         .prepare("SELECT id, parent FROM tags WHERE user_id = ?")?
         .query_map([user], |r| Ok((r.get(0)?, r.get(1)?)))?
-        .collect::<rusqlite::Result<_>>()?;
+        .collect::<sql::Result<_>>()?;
     if !parents.contains_key(&parent) {
         return Ok(Err(GONE));
     }
@@ -143,12 +144,12 @@ impl Db {
                 .query_map(named_params! { ":user": user }, |r| {
                     Ok(Tag { id: r.get(0)?, name: r.get(1)?, color: r.get(2)?, parent: r.get(3)?, unread: r.get(4)?, filters: vec![] })
                 })?
-                .collect::<rusqlite::Result<Vec<_>>>()?;
-            let mut query = c.prepare("SELECT id, sender, recipient, words FROM tag_filters WHERE tag_id = ? ORDER BY id")?;
+                .collect::<sql::Result<Vec<_>>>()?;
+            let query = c.prepare("SELECT id, sender, recipient, words FROM tag_filters WHERE tag_id = ? ORDER BY id")?;
             for t in &mut tags {
                 t.filters = query
                     .query_map([t.id], |r| Ok(TagFilter { id: r.get(0)?, sender: r.get(1)?, recipient: r.get(2)?, words: r.get(3)? }))?
-                    .collect::<rusqlite::Result<_>>()?;
+                    .collect::<sql::Result<_>>()?;
             }
             Ok(tags)
         })
@@ -178,7 +179,7 @@ impl Db {
                         return Ok(Err("Tag sudah terlalu banyak. Hapus yang tidak dipakai dulu."));
                     }
                     tx.execute("INSERT INTO tags (user_id, name, color, parent) VALUES (?, ?, ?, ?)", params![user, name, color, parent])?;
-                    tx.last_insert_rowid()
+                    tx.last_id()?
                 }
             };
             tx.commit()?;
@@ -198,7 +199,7 @@ impl Db {
             if !owns(c, user, tag)? {
                 return Ok(Err(GONE));
             }
-            let sql = if on { "INSERT OR IGNORE INTO message_tags (tag_id, seq) VALUES (?, ?)" } else { "DELETE FROM message_tags WHERE tag_id = ? AND seq = ?" };
+            let sql = if on { "INSERT INTO message_tags (tag_id, seq) VALUES (?, ?) ON CONFLICT DO NOTHING" } else { "DELETE FROM message_tags WHERE tag_id = ? AND seq = ?" };
             c.execute(sql, [tag, seq])?;
             Ok(Ok(()))
         })
@@ -220,7 +221,7 @@ impl Db {
                 }
             }
             let (count, same): (i64, bool) = tx.query_row(
-                "SELECT count(*), coalesce(max(sender = ?3 AND recipient = ?4 AND words = ?5), 0) FROM tag_filters WHERE tag_id = ?1 AND id <> ?2",
+                "SELECT count(*), coalesce(max(CASE WHEN sender = ?3 AND recipient = ?4 AND words = ?5 THEN 1 ELSE 0 END), 0) FROM tag_filters WHERE tag_id = ?1 AND id <> ?2",
                 params![tag, id.unwrap_or(0), f.sender, f.recipient, f.words],
                 |r| Ok((r.get(0)?, r.get(1)?)),
             )?;
@@ -237,7 +238,7 @@ impl Db {
                 }
                 None => {
                     tx.execute("INSERT INTO tag_filters (tag_id, sender, recipient, words) VALUES (?, ?, ?, ?)", params![tag, f.sender, f.recipient, f.words])?;
-                    tx.last_insert_rowid()
+                    tx.last_id()?
                 }
             };
             let tagged = if f.existing { apply(&tx, None, Some(id))? } else { 0 };

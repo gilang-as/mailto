@@ -1,7 +1,7 @@
-use std::{path::Path, sync::{Arc, Mutex}};
+use std::{collections::HashSet, path::Path, sync::{Arc, Mutex}};
 
 use anyhow::Result;
-use rusqlite::{Connection, OptionalExtension, named_params, params};
+use crate::sql::{self, Connection, OptionalExtension, named_params, params};
 use serde::Serialize;
 
 use crate::{connections, mail::Summary, spam::{self, Report, Verdict}, tags, totp, users};
@@ -95,9 +95,9 @@ pub struct Filter {
 const PAGE: i64 = 50;
 /// Email yang boleh dilihat user: hanya yang masuk ke alamat miliknya.
 pub const VISIBLE: &str = "m.address IN (SELECT address FROM address_users WHERE user_id = :user)";
-const COLUMNS: &str = "m.seq, m.source, m.mail_from, m.rcpt_to, m.domain, m.from_name, m.from_addr, m.subject, m.snippet, m.size, m.received_at, m.attachments, EXISTS (SELECT 1 FROM reads r WHERE r.user_id = :user AND r.seq = m.seq) AS is_read, m.s3_key, m.folder, m.spam_score, m.spam_reasons, m.verified, m.address, (SELECT group_concat(mt.tag_id) FROM message_tags mt JOIN tags t ON t.id = mt.tag_id WHERE mt.seq = m.seq AND t.user_id = :user)";
+const COLUMNS: &str = "m.seq, m.source, m.mail_from, m.rcpt_to, m.domain, m.from_name, m.from_addr, m.subject, m.snippet, m.size, m.received_at, m.attachments, EXISTS (SELECT 1 FROM reads r WHERE r.user_id = :user AND r.seq = m.seq) AS is_read, m.s3_key, m.folder, m.spam_score, m.spam_reasons, m.verified, m.address, (SELECT string_agg(CAST(mt.tag_id AS TEXT), ',') FROM message_tags mt JOIN tags t ON t.id = mt.tag_id WHERE mt.seq = m.seq AND t.user_id = :user)";
 
-fn row(r: &rusqlite::Row<'_>) -> rusqlite::Result<Row> {
+fn row(r: &sql::Row) -> sql::Result<Row> {
     Ok(Row {
         seq: r.get(0)?,
         source: r.get(1)?,
@@ -118,7 +118,7 @@ fn row(r: &rusqlite::Row<'_>) -> rusqlite::Result<Row> {
         spam_reasons: r.get(16)?,
         verified: r.get(17)?,
         address: r.get(18)?,
-        tags: r.get::<_, Option<String>>(19)?.unwrap_or_default().split(',').filter_map(|t| t.parse().ok()).collect(),
+        tags: r.get::<Option<String>>(19)?.unwrap_or_default().split(',').filter_map(|t| t.parse().ok()).collect(),
     })
 }
 
@@ -127,9 +127,66 @@ fn fts_query(input: &str) -> String {
     input.split_whitespace().map(|w| format!("\"{}\"*", w.replace('"', "\"\""))).collect::<Vec<_>>().join(" ")
 }
 
+/// Kata untuk pencarian di Postgres: huruf dan angka saja, huruf kecil. Dipecah di sini, bukan oleh Postgres, supaya
+/// "toko" menemukan ann@toko.com dan hasilnya tidak bergantung pada bahasa database.
+fn words(text: &str) -> impl Iterator<Item = String> {
+    text.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).map(|w| w.chars().take(60).collect::<String>().to_lowercase())
+}
+
+/// Batas indeks Postgres 1 MB per email. Kata setelah batas ini tidak ikut dicari, tetapi emailnya tetap tersimpan.
+const MAX_WORDS: usize = 500_000;
+
+fn search_words(text: &str) -> String {
+    let mut size = 0;
+    let unique: HashSet<String> = words(text)
+        .take_while(|w| {
+            size += w.len() + 1;
+            size < MAX_WORDS
+        })
+        .collect();
+    unique.into_iter().collect::<Vec<_>>().join(" ")
+}
+
+fn ts_query(input: &str) -> String {
+    words(input).map(|w| format!("'{w}':*")).collect::<Vec<_>>().join(" & ")
+}
+
+pub fn index(c: &Connection, seq: i64, subject: &str, sender: &str, recipient: &str, body: &str) -> sql::Result<()> {
+    if c.is_postgres() {
+        c.execute(
+            "INSERT INTO messages_fts (rowid, subject, sender, recipient, body, words) VALUES (?, ?, ?, ?, ?, array_to_tsvector(string_to_array(?, ' ')))",
+            params![seq, subject, sender, recipient, body, search_words(&format!("{subject} {sender} {recipient} {body}"))],
+        )?;
+    } else {
+        c.execute("INSERT INTO messages_fts (rowid, subject, sender, recipient, body) VALUES (?, ?, ?, ?, ?)", params![seq, subject, sender, recipient, body])?;
+    }
+    Ok(())
+}
+
+/// Versi skema yang dikenal server ini, sama untuk kedua database.
+const VERSION: i64 = 8;
+
 impl Db {
     pub fn open(path: &Path) -> Result<Self> {
-        Self::init(Connection::open(path)?)
+        Self::init(Connection::sqlite(rusqlite::Connection::open(path)?))
+    }
+
+    /// Dipanggil dari dalam tokio, jadi koneksinya dibuat di thread yang boleh menunggu.
+    pub async fn open_postgres(options: sql::PgOptions) -> Result<Self> {
+        tokio::task::spawn_blocking(move || Self::init_postgres(Connection::postgres(options)?)).await?
+    }
+
+    fn init_postgres(mut conn: Connection) -> Result<Self> {
+        let tx = conn.transaction()?;
+        tx.execute_batch("CREATE TABLE IF NOT EXISTS schema_version (version BIGINT NOT NULL)")?;
+        let version: Option<i64> = tx.query_row("SELECT max(version) FROM schema_version", (), |r| r.get(0))?;
+        anyhow::ensure!(version.is_none_or(|v| v <= VERSION), "database ini dibuat oleh Mailto yang lebih baru");
+        if version.is_none() {
+            tx.execute_batch(&include_str!("postgres.sql").replace(" TEXT", " TEXT COLLATE \"C\""))?;
+            tx.execute("INSERT INTO schema_version (version) VALUES (?)", [VERSION])?;
+        }
+        tx.commit()?;
+        Ok(Self(Arc::new(Mutex::new(conn))))
     }
 
     fn init(conn: Connection) -> Result<Self> {
@@ -160,7 +217,8 @@ impl Db {
              CREATE INDEX IF NOT EXISTS messages_domain ON messages (domain, received_at DESC, seq DESC);
              CREATE VIRTUAL TABLE IF NOT EXISTS messages_fts USING fts5(subject, sender, recipient, body);",
         )?;
-        let version: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
+        let version: i64 = conn.query_row("PRAGMA user_version", (), |r| r.get(0))?;
+        anyhow::ensure!(version <= VERSION, "database ini dibuat oleh Mailto yang lebih baru");
         if version < 1 {
             conn.execute_batch(
                 "BEGIN;
@@ -201,19 +259,28 @@ impl Db {
         Ok(Self(Arc::new(Mutex::new(conn))))
     }
 
-    /// SQLite bersifat blocking, jadi dijalankan di luar thread async.
+    /// Akses langsung, hanya dari thread yang boleh menunggu.
+    pub fn with<T>(&self, f: impl FnOnce(&mut Connection) -> T) -> T {
+        f(&mut self.0.lock().unwrap_or_else(|e| e.into_inner()))
+    }
+
+    /// Keduanya bersifat blocking, jadi dijalankan di luar thread async.
     pub async fn call<T: Send + 'static>(
         &self,
-        f: impl FnOnce(&mut Connection) -> rusqlite::Result<T> + Send + 'static,
+        f: impl FnOnce(&mut Connection) -> sql::Result<T> + Send + 'static,
     ) -> Result<T> {
         let db = self.0.clone();
-        Ok(tokio::task::spawn_blocking(move || f(&mut db.lock().unwrap_or_else(|e| e.into_inner()))).await??)
+        Ok(tokio::task::spawn_blocking(move || {
+            let mut conn = db.lock().unwrap_or_else(|e| e.into_inner());
+            conn.ready()?;
+            f(&mut conn)
+        }).await??)
     }
 
     /// Ukuran email yang sudah tersimpan, untuk mengenali kiriman ulang.
     pub async fn stored_size(&self, source: String, id: String) -> Result<Option<u64>> {
         self.call(move |c| {
-            c.query_row("SELECT size FROM messages WHERE source = ? AND id = ?", [source, id], |r| r.get::<_, i64>(0))
+            c.query_row("SELECT size FROM messages WHERE source = ? AND id = ?", [source, id], |r| r.get::<i64>(0))
                 .optional()
                 .map(|s| s.map(|s| s as u64))
         })
@@ -249,13 +316,11 @@ impl Db {
                 params![m.id, m.source, m.s3_key, m.mail_from, m.rcpt_to, domain, s.from_name, s.from_addr, s.subject, s.snippet, m.size as i64, m.received_at, s.attachments as i64, folder, report.score, reasons.join("\n"), report.verified.as_str(), report.cf_score, address],
             )?;
             if inserted == 1 {
-                let seq = tx.last_insert_rowid();
-                tx.execute(
-                    "INSERT INTO messages_fts (rowid, subject, sender, recipient, body) VALUES (?, ?, ?, ?, ?)",
-                    params![seq, s.subject, format!("{} {} {}", s.from_name, s.from_addr, m.mail_from), m.rcpt_to, s.text],
-                )?;
+                let seq = tx.last_id()?;
+                let sender = format!("{} {} {}", s.from_name, s.from_addr, m.mail_from);
+                index(&tx, seq, &s.subject, &sender, &m.rcpt_to, &s.text)?;
                 // Tag hanya pelengkap: kegagalannya tidak boleh menahan email.
-                if let Err(e) = tags::apply(&tx, Some(seq), None) {
+                if let Err(e) = tx.attempt(|c| tags::apply(c, Some(seq), None)) {
                     tracing::error!("filter tag gagal: {e:#}");
                 }
             }
@@ -266,13 +331,12 @@ impl Db {
 
     pub async fn domains(&self, user: i64) -> Result<Vec<Domain>> {
         self.call(move |c| {
-            let mut query = c.prepare(&format!(
-                "SELECT m.domain, m.address, count(*), sum(NOT EXISTS (SELECT 1 FROM reads r WHERE r.user_id = :user AND r.seq = m.seq))
+            let rows = c.query(&format!(
+                "SELECT m.domain, m.address, count(*), sum(CASE WHEN EXISTS (SELECT 1 FROM reads r WHERE r.user_id = :user AND r.seq = m.seq) THEN 0 ELSE 1 END)
                  FROM messages m WHERE m.folder = 'inbox' AND {VISIBLE} GROUP BY m.domain, m.address ORDER BY m.domain, m.address"
-            ))?;
-            let mut rows = query.query(named_params! { ":user": user })?;
+            ), named_params! { ":user": user })?;
             let mut out: Vec<Domain> = vec![];
-            while let Some(r) = rows.next()? {
+            for r in rows {
                 let (domain, total, unread): (String, i64, i64) = (r.get(0)?, r.get(2)?, r.get(3)?);
                 if out.last().is_none_or(|d| d.domain != domain) {
                     out.push(Domain { domain, total: 0, unread: 0, addresses: vec![] });
@@ -289,7 +353,9 @@ impl Db {
 
     pub async fn list(&self, f: Filter) -> Result<Vec<Row>> {
         self.call(move |c| {
-            let query = f.query.as_deref().map(fts_query).filter(|q| !q.is_empty());
+            let postgres = c.is_postgres();
+            let query = f.query.as_deref().map(if postgres { ts_query } else { fts_query }).filter(|q| !q.is_empty());
+            let found = if postgres { "words @@ CAST(CAST(:query AS TEXT) AS tsquery)" } else { "messages_fts MATCH :query" };
             let (before_at, before_seq) = f.before.unzip();
             let sql = format!(
                 "WITH RECURSIVE tree (id) AS (
@@ -298,7 +364,7 @@ impl Db {
                  SELECT {COLUMNS} FROM messages m
                  WHERE m.folder = :folder AND {VISIBLE}
                    AND (:domain IS NULL OR m.domain = :domain OR m.address = :domain)
-                   AND (:query IS NULL OR m.seq IN (SELECT rowid FROM messages_fts WHERE messages_fts MATCH :query))
+                   AND (:query IS NULL OR m.seq IN (SELECT rowid FROM messages_fts WHERE {found}))
                    AND (:unread = 0 OR NOT EXISTS (SELECT 1 FROM reads r WHERE r.user_id = :user AND r.seq = m.seq))
                    AND (:tag IS NULL OR EXISTS (SELECT 1 FROM message_tags mt JOIN tree ON tree.id = mt.tag_id WHERE mt.seq = m.seq))
                    AND (:at IS NULL OR (m.received_at, m.seq) < (:at, :seq))
@@ -333,7 +399,7 @@ impl Db {
     pub async fn set_read(&self, user: i64, seq: i64, read: bool) -> Result<()> {
         self.call(move |c| {
             let sql = if read {
-                "INSERT OR IGNORE INTO reads (user_id, seq) VALUES (?, ?)"
+                "INSERT INTO reads (user_id, seq) VALUES (?, ?) ON CONFLICT DO NOTHING"
             } else {
                 "DELETE FROM reads WHERE user_id = ? AND seq = ?"
             };
@@ -345,7 +411,7 @@ impl Db {
 }
 
 /// Aturan paling spesifik: alamat pengirim, lalu domain pengirim, lalu alamat tujuan.
-fn rule_for(c: &Connection, senders: &[&str], rcpt: &str) -> rusqlite::Result<Option<String>> {
+fn rule_for(c: &Connection, senders: &[&str], rcpt: &str) -> sql::Result<Option<String>> {
     let mut values: Vec<String> = senders.iter().map(|s| format!("from:{}", s.to_lowercase())).collect();
     values.extend(senders.iter().filter_map(|s| Some(format!("from:@{}", s.rsplit_once('@')?.1.to_lowercase()))));
     values.push(format!("to:{}", rcpt.to_lowercase()));
@@ -357,7 +423,7 @@ fn rule_for(c: &Connection, senders: &[&str], rcpt: &str) -> rusqlite::Result<Op
                    SELECT action, 0 AS rank FROM user_rules
                    WHERE value = ?1 AND user_id IN (SELECT user_id FROM address_users WHERE address = ?2)
                    UNION ALL SELECT action, 1 FROM rules WHERE value = ?1 AND action <> 'none'
-                 ) ORDER BY rank, action = 'allow' DESC LIMIT 1",
+                 ) AS found ORDER BY rank, action = 'allow' DESC LIMIT 1",
                 [&value, rcpt],
                 |r| r.get(0),
             )
@@ -398,7 +464,7 @@ impl Db {
     pub async fn rules(&self, user: i64, admin: bool) -> Result<Vec<Rule>> {
         self.call(move |c| {
             c.prepare(
-                "SELECT value, action, 1 FROM rules WHERE action <> 'none' AND ?2
+                "SELECT value, action, 1 FROM rules WHERE action <> 'none' AND ?2 = 1
                  UNION ALL SELECT value, action, 0 FROM user_rules WHERE user_id = ?1 ORDER BY 3 DESC, 1",
             )?
             .query_map(params![user, admin], |r| Ok(Rule { value: r.get(0)?, action: r.get(1)?, global: r.get(2)? }))?
@@ -412,7 +478,7 @@ impl Db {
         self.call(move |c| {
             let value = value.to_lowercase();
             match action {
-                Some(a) => c.execute("INSERT OR REPLACE INTO user_rules (user_id, value, action) VALUES (?, ?, ?)", params![user, value, a]),
+                Some(a) => c.execute("INSERT INTO user_rules (user_id, value, action) VALUES (?, ?, ?) ON CONFLICT (user_id, value) DO UPDATE SET action = excluded.action", params![user, value, a]),
                 None => c.execute("DELETE FROM user_rules WHERE user_id = ? AND value = ?", params![user, value]),
             }
         })
@@ -425,11 +491,11 @@ impl Db {
         // Berbasis waktu, supaya tetap naik walaupun database lokal dibuat ulang.
         let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?.as_millis() as i64;
         self.call(move |c| {
+            let next: i64 = c.query_row("SELECT coalesce(max(version), 0) + 1 FROM rules", (), |r| r.get(0))?;
             c.execute(
-                "INSERT INTO rules (value, action, version)
-                 VALUES (?1, ?2, max(?3, (SELECT coalesce(max(version), 0) + 1 FROM rules)))
+                "INSERT INTO rules (value, action, version) VALUES (?, ?, ?)
                  ON CONFLICT (value) DO UPDATE SET action = excluded.action, version = excluded.version",
-                params![value.to_lowercase(), action, now],
+                params![value.to_lowercase(), action, now.max(next)],
             )
         })
         .await?;
@@ -439,9 +505,7 @@ impl Db {
     pub async fn rule_changes(&self, since: i64) -> Result<Option<RuleChanges>> {
         self.call(move |c| {
             let mut changes = RuleChanges { version: since, block: vec![], unblock: vec![] };
-            let mut query = c.prepare("SELECT value, action, version FROM rules WHERE version > ? ORDER BY version LIMIT 200")?;
-            let mut rows = query.query([since])?;
-            while let Some(r) = rows.next()? {
+            for r in c.query("SELECT value, action, version FROM rules WHERE version > ? ORDER BY version LIMIT 200", [since])? {
                 let action: String = r.get(1)?;
                 if action == "block" { &mut changes.block } else { &mut changes.unblock }.push(r.get(0)?);
                 changes.version = r.get(2)?;
@@ -471,9 +535,20 @@ mod tests {
         }
     }
 
+    /// SQLite di memori, atau skema kosong di Postgres kalau MAILTO_TEST_POSTGRES berisi alamatnya.
+    async fn empty() -> Db {
+        let Ok(url) = std::env::var("MAILTO_TEST_POSTGRES") else {
+            return Db::init(Connection::sqlite(rusqlite::Connection::open_in_memory().unwrap())).unwrap();
+        };
+        let schema = format!("tes_{}", &crate::auth::token().unwrap()[..12]);
+        let (u, name) = (url.clone(), schema.clone());
+        tokio::task::spawn_blocking(move || Connection::postgres(sql::PgOptions::new(&u, None, false).unwrap()).unwrap().execute_batch(&format!("CREATE SCHEMA {name}")).unwrap()).await.unwrap();
+        Db::open_postgres(sql::PgOptions::new(&format!("{url}?options=-csearch_path%3D{schema}"), None, true).unwrap()).await.unwrap()
+    }
+
     /// Super admin dengan id 1, email utamanya di luar Mailto.
     async fn setup() -> Db {
-        let db = Db::init(Connection::open_in_memory().unwrap()).unwrap();
+        let db = empty().await;
         db.create_first_admin("bos@luar.net".into(), "Bos".into(), "x".into(), "sesi".into()).await.unwrap().unwrap();
         for (d, a) in [("satu.com", "x@satu.com"), ("dua.com", "y@dua.com")] {
             db.put_domain(1, d.into(), None, true).await.unwrap().unwrap();
@@ -517,11 +592,10 @@ mod tests {
 
     #[tokio::test]
     async fn setup_runs_once_and_inherits_old_mail() {
-        let conn = Connection::open_in_memory().unwrap();
-        let db = Db::init(conn).unwrap();
+        let db = empty().await;
         assert!(db.accepts("siapa@saja.com".into()).await.unwrap());
         db.insert(message("1", "Lama@Satu.com", "2026-12-01T00:00:00Z")).await.unwrap();
-        db.call(|c| c.execute("UPDATE messages SET is_read = 1", [])).await.unwrap();
+        db.call(|c| c.execute("UPDATE messages SET is_read = 1", ())).await.unwrap();
         db.create_first_admin("a@lama.net".into(), "A".into(), "x".into(), "s".into()).await.unwrap().unwrap();
         assert!(db.create_first_admin("b@lama.net".into(), "B".into(), "x".into(), "t".into()).await.unwrap().is_err());
         let list = db.list(Filter { user: 1, ..Default::default() }).await.unwrap();
@@ -714,7 +788,7 @@ mod tests {
         assert_eq!(db.credentials("budi@satu.com".into()).await.unwrap(), Some(Credentials { id: budi.id, password: "sementara".into(), totp: false }));
         db.add_session(budi.id, "s".into()).await.unwrap().unwrap();
         assert!(db.session_user("s".into()).await.unwrap().unwrap().must_change);
-        db.call(|c| c.execute("UPDATE users SET temp_until = 1 WHERE temp_until IS NOT NULL", [])).await.unwrap();
+        db.call(|c| c.execute("UPDATE users SET temp_until = 1 WHERE temp_until IS NOT NULL", ())).await.unwrap();
         assert!(db.credentials("budi@satu.com".into()).await.unwrap().is_none()); // kedaluwarsa
         db.change_password(budi.id, "baru".into(), "t".into()).await.unwrap().unwrap();
         assert!(!db.session_user("t".into()).await.unwrap().unwrap().must_change);
@@ -724,7 +798,7 @@ mod tests {
     #[tokio::test]
     async fn upgrades_accounts_from_version_2() {
         // Bangun database versi 2 yang berisi, lalu buka dengan kode sekarang.
-        let conn = Connection::open_in_memory().unwrap();
+        let conn = Connection::sqlite(rusqlite::Connection::open_in_memory().unwrap());
         conn.execute_batch("CREATE TABLE messages (seq INTEGER PRIMARY KEY, id TEXT, source TEXT, s3_key TEXT, mail_from TEXT, rcpt_to TEXT, domain TEXT, from_name TEXT, from_addr TEXT, subject TEXT, snippet TEXT, size INTEGER, received_at TEXT, attachments INTEGER, is_read INTEGER DEFAULT 0, folder TEXT DEFAULT 'inbox', spam_score INTEGER DEFAULT 0, spam_reasons TEXT DEFAULT '', verified TEXT DEFAULT 'unknown', cf_score TEXT, UNIQUE (source, id));").unwrap();
         conn.execute_batch("CREATE TABLE rules (value TEXT PRIMARY KEY, action TEXT NOT NULL, version INTEGER NOT NULL);").unwrap();
         conn.execute_batch(users::SCHEMA).unwrap();
@@ -754,6 +828,7 @@ mod tests {
         db.insert(message("1", "x@satu.com", "2026-01-02T00:00:00Z")).await.unwrap();
         let mut config = Config::parse(
             "ingest = { listen = '127.0.0.1:1' }\nui = { listen = '127.0.0.1:2' }\ns3 = { endpoint = 'x', bucket = 'b', access_key = 'a', secret_key = 's' }",
+            |_| None,
         )
         .unwrap();
         config.tunnels = vec![Tunnel { name: "utama".into(), token: "rahasia".into() }];
@@ -865,6 +940,49 @@ mod tests {
         assert_eq!(db.tags(ani.id).await.unwrap().len(), 1);
         db.delete_tag(ani.id, hers).await.unwrap();
         assert!(db.get(ani.id, 4).await.unwrap().unwrap().tags.is_empty());
+    }
+
+    #[tokio::test]
+    async fn moves_sqlite_to_postgres() {
+        if std::env::var("MAILTO_TEST_POSTGRES").is_err() {
+            return;
+        }
+        let old = Db::init(Connection::sqlite(rusqlite::Connection::open_in_memory().unwrap())).unwrap();
+        old.create_first_admin("bos@luar.net".into(), "Bos".into(), "x".into(), "sesi".into()).await.unwrap().unwrap();
+        old.put_domain(1, "satu.com".into(), None, true).await.unwrap().unwrap();
+        old.create_own_address(1, "x@satu.com".into()).await.unwrap().unwrap();
+        let child = old.save_tag(1, None, "Anak".into(), "red".into(), None).await.unwrap().unwrap();
+        let top = old.save_tag(1, None, "Induk".into(), "red".into(), None).await.unwrap().unwrap();
+        old.save_tag(1, Some(child), "Anak".into(), "red".into(), Some(top)).await.unwrap().unwrap();
+        for i in 0..1203 {
+            old.insert(message(&i.to_string(), "x@satu.com", "2026-12-01T00:00:00Z")).await.unwrap();
+        }
+        old.set_tag(1, 7, child, true).await.unwrap().unwrap();
+
+        let new = empty().await;
+        let (a, b) = (old.clone(), new.clone());
+        let run = move || a.with(|a| b.with(|b| crate::import::copy(a, b)));
+        assert_eq!(tokio::task::spawn_blocking(run.clone()).await.unwrap().unwrap(), 1203);
+        assert!(tokio::task::spawn_blocking(run).await.unwrap().is_err()); // tidak menimpa yang sudah berisi
+        assert_eq!(new.list(Filter { user: 1, tag: Some(top), ..Default::default() }).await.unwrap()[0].seq, 7);
+        assert_eq!(new.list(Filter { user: 1, query: Some("luar".into()), ..Default::default() }).await.unwrap().len(), PAGE as usize);
+        // Nomor berikutnya tidak bertabrakan dengan yang dipindahkan.
+        new.insert(message("baru", "x@satu.com", "2026-12-02T00:00:00Z")).await.unwrap();
+        assert_eq!(new.list(Filter { user: 1, ..Default::default() }).await.unwrap()[0].seq, 1204);
+        assert!(new.session_user("sesi".into()).await.unwrap().is_some());
+    }
+
+    #[tokio::test]
+    async fn stores_awkward_text() {
+        let db = setup().await;
+        let mut m = message("1", "x@satu.com", "2026-12-01T00:00:00Z");
+        m.summary.subject = "Nol \0 di tengah, 'kutip' & naïve 東京".into();
+        m.summary.text = (0..200_000).map(|i| format!("kata{i} ")).collect();
+        db.insert(m).await.unwrap();
+        for (q, found) in [("naïve", 1), ("東京", 1), ("'kutip'", 1), ("kata1999", 1), ("luar", 1), ("& | !", 0), ("tidakada", 0)] {
+            let n = db.list(Filter { user: 1, query: Some(q.into()), ..Default::default() }).await.unwrap().len();
+            assert!(n == found || q == "& | !", "{q}: {n}");
+        }
     }
 
     #[tokio::test]

@@ -3,9 +3,11 @@ mod auth;
 mod config;
 mod connections;
 mod db;
+mod import;
 mod ingest;
 mod mail;
 mod spam;
+mod sql;
 mod store;
 mod tags;
 mod totp;
@@ -23,6 +25,19 @@ fn write_private(path: &std::path::Path, text: &str) -> std::io::Result<()> {
     std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(path)?.write_all(text.as_bytes())
 }
 
+async fn open_db(config: &config::Config, sqlite: &std::path::Path, exclusive: bool) -> Result<db::Db> {
+    let Some(url) = &config.database.url else { return db::Db::open(sqlite) };
+    // Postgres bisa menyala belakangan, misalnya setelah server dimulai ulang.
+    for attempt in 1.. {
+        match db::Db::open_postgres(sql::PgOptions::new(url, config.database.ca.as_deref(), exclusive)?).await {
+            Err(e) if attempt < 10 => tracing::warn!("Postgres belum siap: {e:#}"),
+            result => return result.context("tidak bisa memakai Postgres"),
+        }
+        tokio::time::sleep(Duration::from_secs(3)).await;
+    }
+    unreachable!()
+}
+
 #[tokio::main]
 async fn main() -> Result<()> {
     tracing_subscriber::fmt()
@@ -34,18 +49,32 @@ async fn main() -> Result<()> {
     let path = std::env::args().nth(1).unwrap_or_else(|| "config.toml".into());
     let config = config::Config::load(&path)?;
     std::fs::create_dir_all(&config.data_dir).context("tidak bisa membuat data_dir")?;
-    let db = db::Db::open(&config.data_dir.join("mail.db"))?;
-    // Jalan terakhir kalau satu-satunya super admin kehilangan HP dan kode pemulihannya.
-    if let Some(command) = std::env::args().nth(2) {
-        anyhow::ensure!(command == "reset-2fa", "perintah tidak dikenal: {command}");
-        let login = std::env::args().nth(3).context("tulis emailnya: mailto-server <config> reset-2fa <email>")?;
-        db.reset_totp_by_login(login.to_lowercase()).await?.map_err(anyhow::Error::msg)?;
-        println!("Verifikasi dua langkah untuk {login} sudah dimatikan.");
-        return Ok(());
+    let sqlite = config.data_dir.join("mail.db");
+    let command = std::env::args().nth(2);
+    let db = open_db(&config, &sqlite, command.as_deref() != Some("reset-2fa")).await?;
+    match command.as_deref() {
+        None => {}
+        // Jalan terakhir kalau satu-satunya super admin kehilangan HP dan kode pemulihannya.
+        Some("reset-2fa") => {
+            let login = std::env::args().nth(3).context("tulis emailnya: mailto-server <config> reset-2fa <email>")?;
+            db.reset_totp_by_login(login.to_lowercase()).await?.map_err(anyhow::Error::msg)?;
+            println!("Verifikasi dua langkah untuk {login} sudah dimatikan.");
+            return Ok(());
+        }
+        Some("import-sqlite") => {
+            anyhow::ensure!(config.database.url.is_some(), "isi dulu alamat Postgres tujuannya di MAILTO_DATABASE_URL");
+            let mails = import::run(&sqlite, &db).await?;
+            println!("Selesai. {mails} email dan semua akun sudah ada di Postgres. {} tetap disimpan.", sqlite.display());
+            return Ok(());
+        }
+        Some(other) => anyhow::bail!("perintah tidak dikenal: {other}"),
     }
     let store = store::Store::new(&config.s3);
     let setup_code = config.data_dir.join("setup-code.txt");
     if !db.setup_done().await? {
+        if config.database.url.is_some() && sqlite.exists() {
+            tracing::warn!("Postgres masih kosong, tetapi ada {} dari pemasangan sebelumnya. Untuk memindahkan isinya, jalankan perintah import-sqlite", sqlite.display());
+        }
         if !setup_code.exists() {
             write_private(&setup_code, &auth::readable_code()?).context("tidak bisa menulis kode setup")?;
         }

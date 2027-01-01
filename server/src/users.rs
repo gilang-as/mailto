@@ -1,7 +1,7 @@
 //! User, sesi, undangan, domain, dan alamat email.
 
 use anyhow::Result;
-use rusqlite::{Connection, OptionalExtension, Transaction, params};
+use crate::sql::{self, Connection, OptionalExtension, Transaction, params};
 use serde::{Deserialize, Serialize};
 
 use crate::db::Db;
@@ -253,11 +253,11 @@ pub fn now() -> i64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64)
 }
 
-fn column(c: &Connection, sql: &str, id: i64) -> rusqlite::Result<Vec<String>> {
-    c.prepare_cached(sql)?.query_map([id], |r| r.get(0))?.collect()
+fn column(c: &Connection, sql: &str, id: i64) -> sql::Result<Vec<String>> {
+    c.prepare(sql)?.query_map([id], |r| r.get(0))?.collect()
 }
 
-fn load_user(c: &Connection, id: i64) -> rusqlite::Result<User> {
+fn load_user(c: &Connection, id: i64) -> sql::Result<User> {
     let mut user = c.query_row(
         "SELECT id, login, name, role, max_addresses, (SELECT count(*) FROM addresses WHERE created_by = users.id), temp_until IS NOT NULL, totp IS NOT NULL
          FROM users WHERE id = ?",
@@ -267,7 +267,7 @@ fn load_user(c: &Connection, id: i64) -> rusqlite::Result<User> {
                 id: r.get(0)?,
                 login: r.get(1)?,
                 name: r.get(2)?,
-                role: Role::parse(&r.get::<_, String>(3)?),
+                role: Role::parse(&r.get::<String>(3)?),
                 max_addresses: r.get(4)?,
                 created_addresses: r.get(5)?,
                 must_change: r.get(6)?,
@@ -279,7 +279,7 @@ fn load_user(c: &Connection, id: i64) -> rusqlite::Result<User> {
     )?;
     match user.role {
         Role::Super => {
-            user.manage_domains = c.prepare_cached("SELECT name FROM domains ORDER BY name")?.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+            user.manage_domains = c.prepare("SELECT name FROM domains ORDER BY name")?.query_map((), |r| r.get(0))?.collect::<sql::Result<_>>()?;
         }
         Role::Admin => user.manage_domains = column(c, "SELECT domain FROM admin_domains WHERE user_id = ? ORDER BY domain", id)?,
         Role::User => user.create_domains = column(c, "SELECT domain FROM user_domains WHERE user_id = ? ORDER BY domain", id)?,
@@ -287,7 +287,7 @@ fn load_user(c: &Connection, id: i64) -> rusqlite::Result<User> {
     Ok(user)
 }
 
-fn load_member(c: &Connection, id: i64) -> rusqlite::Result<Member> {
+fn load_member(c: &Connection, id: i64) -> sql::Result<Member> {
     let (disabled, pending) =
         c.query_row("SELECT disabled, password IS NULL OR temp_until IS NOT NULL FROM users WHERE id = ?", [id], |r| Ok((r.get(0)?, r.get(1)?)))?;
     let addresses = column(c, "SELECT address FROM address_users WHERE user_id = ? ORDER BY address", id)?;
@@ -316,12 +316,12 @@ fn can_manage(actor: &User, m: &Member) -> bool {
 }
 
 /// Dibaca ulang di dalam transaksi, supaya hak yang baru dicabut langsung berlaku.
-pub fn actor(tx: &Transaction, id: i64) -> rusqlite::Result<User> {
+pub fn actor(tx: &Transaction, id: i64) -> sql::Result<User> {
     tx.query_row("SELECT 1 FROM users WHERE id = ? AND disabled = 0", [id], |_| Ok(()))?;
     load_user(tx, id)
 }
 
-pub fn find_member(tx: &Transaction, actor: &User, id: i64) -> rusqlite::Result<Checked<Member>> {
+pub fn find_member(tx: &Transaction, actor: &User, id: i64) -> sql::Result<Checked<Member>> {
     Ok(match load_member(tx, id).optional()? {
         Some(m) if can_manage(actor, &m) => Ok(m),
         Some(_) => Err(DENIED),
@@ -329,13 +329,13 @@ pub fn find_member(tx: &Transaction, actor: &User, id: i64) -> rusqlite::Result<
     })
 }
 
-pub fn log(tx: &Transaction, actor: &str, action: &str, target: &str, detail: &str) -> rusqlite::Result<()> {
+pub fn log(tx: &Transaction, actor: &str, action: &str, target: &str, detail: &str) -> sql::Result<()> {
     tx.execute("INSERT INTO audit (at, actor, action, target, detail) VALUES (?, ?, ?, ?, ?)", params![now(), actor, action, target, detail])?;
     Ok(())
 }
 
 /// Domain yang sudah ada hanya dipindah akunnya. Pemanggil memastikan `by` super admin.
-pub fn put_domain(tx: &Transaction, by: &User, name: &str, source: Option<&str>) -> rusqlite::Result<Checked<()>> {
+pub fn put_domain(tx: &Transaction, by: &User, name: &str, source: Option<&str>) -> sql::Result<Checked<()>> {
     if !valid_domain(name) {
         return Ok(Err("Nama domain tidak valid"));
     }
@@ -350,8 +350,8 @@ pub fn put_domain(tx: &Transaction, by: &User, name: &str, source: Option<&str>)
     // Super admin yang email utamanya di domain ini langsung bisa menerima email.
     let waiting: Vec<(i64, String)> = tx
         .prepare("SELECT id, login FROM users WHERE role = 'super' AND login LIKE '%@%'")?
-        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
-        .collect::<rusqlite::Result<_>>()?;
+        .query_map((), |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect::<sql::Result<_>>()?;
     for (id, login) in waiting.iter().filter(|(_, l)| domain_of(l) == name) {
         if let Err(e) = attach_primary(tx, *id, login, Role::Super)? {
             return Ok(Err(e));
@@ -362,11 +362,11 @@ pub fn put_domain(tx: &Transaction, by: &User, name: &str, source: Option<&str>)
 }
 
 /// Mengganti siapa yang membaca sebuah alamat. Pembaca yang tidak boleh diurus `by` dibiarkan.
-fn set_readers(tx: &Transaction, by: &User, address: &str, users: &[i64]) -> rusqlite::Result<Checked<()>> {
+fn set_readers(tx: &Transaction, by: &User, address: &str, users: &[i64]) -> sql::Result<Checked<()>> {
     if tx.query_row("SELECT EXISTS (SELECT 1 FROM users WHERE login = ?)", [address], |r| r.get(0))? {
         return Ok(Err("Email utama seseorang tidak bisa dibagi"));
     }
-    let old = tx.prepare("SELECT user_id FROM address_users WHERE address = ?")?.query_map([address], |r| r.get(0))?.collect::<rusqlite::Result<Vec<i64>>>()?;
+    let old = tx.prepare("SELECT user_id FROM address_users WHERE address = ?")?.query_map([address], |r| r.get(0))?.collect::<sql::Result<Vec<i64>>>()?;
     for id in old.iter().filter(|id| !users.contains(id)) {
         if find_member(tx, by, *id)?.is_ok() {
             tx.execute("DELETE FROM address_users WHERE address = ? AND user_id = ?", params![address, id])?;
@@ -381,12 +381,12 @@ fn set_readers(tx: &Transaction, by: &User, address: &str, users: &[i64]) -> rus
     let names: Vec<String> = tx
         .prepare("SELECT u.login FROM address_users a JOIN users u ON u.id = a.user_id WHERE a.address = ? ORDER BY u.login")?
         .query_map([address], |r| r.get(0))?
-        .collect::<rusqlite::Result<_>>()?;
+        .collect::<sql::Result<_>>()?;
     log(tx, &by.login, "address.edit", address, &if names.is_empty() { "tanpa pembaca".into() } else { format!("dibaca {}", names.join(" ")) })?;
     Ok(Ok(()))
 }
 
-fn add_address(tx: &Transaction, address: &str, by: Option<i64>) -> rusqlite::Result<Checked<()>> {
+fn add_address(tx: &Transaction, address: &str, by: Option<i64>) -> sql::Result<Checked<()>> {
     let Some((local, domain)) = address.rsplit_once('@') else { return Ok(Err("Alamat email tidak valid")) };
     if !valid_local(local) {
         return Ok(Err("Alamat hanya boleh huruf kecil, angka, titik, - dan _"));
@@ -403,20 +403,20 @@ fn add_address(tx: &Transaction, address: &str, by: Option<i64>) -> rusqlite::Re
 
 /// Email utama didaftarkan dan dipasang. Di luar domain Mailto hanya untuk super admin, yang harus tetap bisa masuk
 /// walaupun belum ada domain.
-fn attach_primary(tx: &Transaction, id: i64, login: &str, role: Role) -> rusqlite::Result<Checked<()>> {
+fn attach_primary(tx: &Transaction, id: i64, login: &str, role: Role) -> sql::Result<Checked<()>> {
     if !tx.query_row("SELECT EXISTS (SELECT 1 FROM domains WHERE name = ?)", [domain_of(login)], |r| r.get(0))? {
         return Ok(if role == Role::Super { Ok(()) } else { Err("Domain email utama belum terdaftar") });
     }
     if tx.query_row("SELECT EXISTS (SELECT 1 FROM address_users WHERE address = ? AND user_id <> ?)", params![login, id], |r| r.get(0))? {
         return Ok(Err("Email utama tidak bisa dibagi. Lepaskan dulu alamat ini dari user lain."));
     }
-    tx.execute("INSERT OR IGNORE INTO addresses (address, domain) VALUES (?, ?)", [login, domain_of(login)])?;
-    tx.execute("INSERT OR IGNORE INTO address_users (address, user_id) VALUES (?, ?)", params![login, id])?;
+    tx.execute("INSERT INTO addresses (address, domain) VALUES (?, ?) ON CONFLICT DO NOTHING", [login, domain_of(login)])?;
+    tx.execute("INSERT INTO address_users (address, user_id) VALUES (?, ?) ON CONFLICT DO NOTHING", params![login, id])?;
     Ok(Ok(()))
 }
 
 /// Seluruh akses diganti dengan isi formulir.
-fn set_access(tx: &Transaction, id: i64, input: &UserInput) -> rusqlite::Result<Checked<()>> {
+fn set_access(tx: &Transaction, id: i64, input: &UserInput) -> sql::Result<Checked<()>> {
     for table in ["user_domains", "admin_domains", "address_users"] {
         tx.execute(&format!("DELETE FROM {table} WHERE user_id = ?"), [id])?;
     }
@@ -426,7 +426,7 @@ fn set_access(tx: &Transaction, id: i64, input: &UserInput) -> rusqlite::Result<
         Role::User => ("user_domains", &input.create_domains[..]),
     };
     for d in domains {
-        if tx.execute(&format!("INSERT OR IGNORE INTO {table} (user_id, domain) SELECT ?, name FROM domains WHERE name = ?"), params![id, d])? == 0
+        if tx.execute(&format!("INSERT INTO {table} (user_id, domain) SELECT ?, name FROM domains WHERE name = ? ON CONFLICT DO NOTHING"), params![id, d])? == 0
             && !tx.query_row("SELECT EXISTS (SELECT 1 FROM domains WHERE name = ?)", [d], |r| r.get(0))?
         {
             return Ok(Err("Domain belum terdaftar"));
@@ -442,7 +442,7 @@ fn set_access(tx: &Transaction, id: i64, input: &UserInput) -> rusqlite::Result<
         {
             return Ok(Err(e));
         }
-        tx.execute("INSERT OR IGNORE INTO address_users (address, user_id) VALUES (?, ?)", params![a, id])?;
+        tx.execute("INSERT INTO address_users (address, user_id) VALUES (?, ?) ON CONFLICT DO NOTHING", params![a, id])?;
     }
     if input.login.contains('@') { attach_primary(tx, id, &input.login, input.role) } else { Ok(Ok(())) }
 }
@@ -498,7 +498,7 @@ fn changes(old: &Member, new: &Member) -> String {
 
 /// Undangan atau password sementara menggantikan semua cara masuk yang lama, kecuali link: password lama tetap
 /// berlaku sampai linknya dipakai.
-fn give_access(tx: &Transaction, id: i64, access: &Access) -> rusqlite::Result<()> {
+fn give_access(tx: &Transaction, id: i64, access: &Access) -> sql::Result<()> {
     match access {
         Access::Link(digest) => save_link(tx, id, digest)?,
         Access::Temporary(hash) => {
@@ -510,22 +510,22 @@ fn give_access(tx: &Transaction, id: i64, access: &Access) -> rusqlite::Result<(
     Ok(())
 }
 
-fn save_link(tx: &Transaction, id: i64, digest: &str) -> rusqlite::Result<usize> {
-    tx.execute("INSERT OR REPLACE INTO links (user_id, token, expires_at) VALUES (?, ?, ?)", params![id, digest, now() + LINK_SECS])
+fn save_link(tx: &Transaction, id: i64, digest: &str) -> sql::Result<usize> {
+    tx.execute("INSERT INTO links (user_id, token, expires_at) VALUES (?, ?, ?) ON CONFLICT (user_id) DO UPDATE SET token = excluded.token, expires_at = excluded.expires_at", params![id, digest, now() + LINK_SECS])
 }
 
-fn save_session(tx: &Transaction, id: i64, digest: &str) -> rusqlite::Result<usize> {
+fn save_session(tx: &Transaction, id: i64, digest: &str) -> sql::Result<usize> {
     tx.execute("DELETE FROM sessions WHERE expires_at < ?", [now()])?;
     tx.execute("INSERT INTO sessions (token, user_id, expires_at) VALUES (?, ?, ?)", params![digest, id, now() + SESSION_SECS])
 }
 
 const LAST_SUPER: &str = "Harus ada minimal satu super admin yang aktif";
-fn has_super(tx: &Transaction) -> rusqlite::Result<bool> {
-    tx.query_row("SELECT EXISTS (SELECT 1 FROM users WHERE role = 'super' AND disabled = 0 AND password IS NOT NULL AND temp_until IS NULL)", [], |r| r.get(0))
+fn has_super(tx: &Transaction) -> sql::Result<bool> {
+    tx.query_row("SELECT EXISTS (SELECT 1 FROM users WHERE role = 'super' AND disabled = 0 AND password IS NOT NULL AND temp_until IS NULL)", (), |r| r.get(0))
 }
 
 /// Alamat terdaftar untuk penerima ini; `nama+tag@domain` dianggap `nama@domain`.
-pub fn resolve(c: &Connection, rcpt: &str) -> rusqlite::Result<Option<String>> {
+pub fn resolve(c: &Connection, rcpt: &str) -> sql::Result<Option<String>> {
     let rcpt = rcpt.to_lowercase();
     let plain = rcpt.rsplit_once('@').and_then(|(l, d)| Some(format!("{}@{d}", l.split_once('+')?.0)));
     c.query_row(
@@ -536,14 +536,14 @@ pub fn resolve(c: &Connection, rcpt: &str) -> rusqlite::Result<Option<String>> {
     .optional()
 }
 
-pub fn is_setup(c: &Connection) -> rusqlite::Result<bool> {
-    c.query_row("SELECT EXISTS (SELECT 1 FROM users)", [], |r| r.get(0))
+pub fn is_setup(c: &Connection) -> sql::Result<bool> {
+    c.query_row("SELECT EXISTS (SELECT 1 FROM users)", (), |r| r.get(0))
 }
 
 impl Db {
     pub async fn write<T: Send + 'static>(
         &self,
-        f: impl FnOnce(&Transaction) -> rusqlite::Result<Checked<T>> + Send + 'static,
+        f: impl FnOnce(&Transaction) -> sql::Result<Checked<T>> + Send + 'static,
     ) -> Result<Checked<T>> {
         self.call(move |c| {
             let tx = c.transaction()?;
@@ -572,15 +572,15 @@ impl Db {
                 return Ok(Err("Setup sudah selesai"));
             }
             tx.execute("INSERT INTO users (login, name, password, role) VALUES (?, ?, ?, 'super')", [&login, &name, &password])?;
-            let id = tx.last_insert_rowid();
+            let id = tx.last_id()?;
             let old: Vec<String> = tx
                 .prepare("SELECT DISTINCT address FROM messages WHERE address LIKE '_%@_%'")?
-                .query_map([], |r| r.get(0))?
-                .collect::<rusqlite::Result<_>>()?;
+                .query_map((), |r| r.get(0))?
+                .collect::<sql::Result<_>>()?;
             for a in old {
                 let domain = a.rsplit_once('@').map(|(_, d)| d).unwrap_or_default();
-                tx.execute("INSERT OR IGNORE INTO domains (name) VALUES (?)", [domain])?;
-                tx.execute("INSERT OR IGNORE INTO addresses (address, domain) VALUES (?, ?)", [a.as_str(), domain])?;
+                tx.execute("INSERT INTO domains (name) VALUES (?) ON CONFLICT DO NOTHING", [domain])?;
+                tx.execute("INSERT INTO addresses (address, domain) VALUES (?, ?) ON CONFLICT DO NOTHING", [a.as_str(), domain])?;
                 tx.execute("INSERT INTO address_users (address, user_id) VALUES (?, ?)", params![a, id])?;
             }
             tx.execute("INSERT INTO reads (user_id, seq) SELECT ?, seq FROM messages WHERE is_read = 1", [id])?;
@@ -597,7 +597,7 @@ impl Db {
     pub async fn credentials(&self, login: String) -> Result<Option<Credentials>> {
         self.call(move |c| {
             c.query_row(
-                "SELECT id, password, totp IS NOT NULL FROM users WHERE login = ? AND disabled = 0 AND password IS NOT NULL AND coalesce(temp_until > ?, 1)",
+                "SELECT id, password, totp IS NOT NULL FROM users WHERE login = ? AND disabled = 0 AND password IS NOT NULL AND (temp_until IS NULL OR temp_until > ?)",
                 params![login, now()],
                 |r| Ok(Credentials { id: r.get(0)?, password: r.get(1)?, totp: r.get(2)? }),
             )
@@ -714,7 +714,7 @@ impl Db {
     pub async fn overview(&self, by: i64) -> Result<Overview> {
         self.call(move |c| {
             let me = load_user(c, by)?;
-            let ids: Vec<i64> = c.prepare("SELECT id FROM users ORDER BY name COLLATE NOCASE, id")?.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+            let ids: Vec<i64> = c.prepare("SELECT id FROM users ORDER BY lower(name), id")?.query_map((), |r| r.get(0))?.collect::<sql::Result<_>>()?;
             let mut users = vec![];
             for id in ids {
                 let m = load_member(c, id)?;
@@ -724,15 +724,15 @@ impl Db {
             }
             let mut addresses: Vec<Address> = c
                 .prepare(
-                    "SELECT a.address, a.domain, coalesce(group_concat(u.login, ' '), ''), EXISTS (SELECT 1 FROM users p WHERE p.login = a.address)
+                    "SELECT a.address, a.domain, coalesce(string_agg(u.login, ' '), ''), EXISTS (SELECT 1 FROM users p WHERE p.login = a.address)
                      FROM addresses a LEFT JOIN address_users au ON au.address = a.address LEFT JOIN users u ON u.id = au.user_id
                      GROUP BY a.address ORDER BY a.domain, a.address",
                 )?
-                .query_map([], |r| {
+                .query_map((), |r| {
                     let names: String = r.get(2)?;
                     Ok(Address { address: r.get(0)?, domain: r.get(1)?, users: names.split_whitespace().map(Into::into).collect(), primary: r.get(3)? })
                 })?
-                .collect::<rusqlite::Result<_>>()?;
+                .collect::<sql::Result<_>>()?;
             addresses.retain(|a| me.manages(&a.domain));
             Ok(Overview { users, domains: me.manage_domains, addresses })
         })
@@ -752,7 +752,7 @@ impl Db {
             if n == 0 {
                 return Ok(Err("Email utama ini sudah dipakai user lain"));
             }
-            let id = tx.last_insert_rowid();
+            let id = tx.last_id()?;
             give_access(tx, id, &access)?;
             if let Err(e) = set_access(tx, id, &input)? {
                 return Ok(Err(e));

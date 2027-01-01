@@ -144,5 +144,5 @@ test("secret lama berlaku sampai yang baru dipakai", async () => {
   const log = (await boss.get("/api/admin/activity")).body
   expect(log.map((a: any) => a.action)).toEqual(expect.arrayContaining(["tunnel.add", "tunnel.edit", "tunnel.delete", "source.add", "source.renew", "source.delete"]))
   expect(JSON.stringify(log)).not.toContain(next)
-  expect(existsSync(join(server.dir, "data/mail.db"))).toBe(true)
+  expect(existsSync(join(server.dir, "data/mail.db"))).toBe(!process.env.MAILTO_TEST_POSTGRES)
 })

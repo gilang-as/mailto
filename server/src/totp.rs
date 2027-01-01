@@ -12,7 +12,7 @@ use axum::{
 };
 use hmac::{Hmac, KeyInit, Mac};
 use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
-use rusqlite::{OptionalExtension, Transaction, params};
+use crate::sql::{self, OptionalExtension, Transaction, params};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sha1::Sha1;
@@ -79,7 +79,7 @@ fn plain(code: &str) -> String {
     code.chars().filter(char::is_ascii_alphanumeric).collect::<String>().to_lowercase()
 }
 
-fn use_code(tx: &Transaction, vault: &Vault, id: i64, code: &str) -> rusqlite::Result<bool> {
+fn use_code(tx: &Transaction, vault: &Vault, id: i64, code: &str) -> sql::Result<bool> {
     let (sealed, last): (Option<Vec<u8>>, i64) = tx.query_row("SELECT totp, totp_step FROM users WHERE id = ?", [id], |r| Ok((r.get(0)?, r.get(1)?)))?;
     let code = plain(code);
     if code.len() != 6 {
@@ -92,7 +92,7 @@ fn use_code(tx: &Transaction, vault: &Vault, id: i64, code: &str) -> rusqlite::R
     Ok(true)
 }
 
-fn new_codes(tx: &Transaction, id: i64, codes: &[String]) -> rusqlite::Result<()> {
+fn new_codes(tx: &Transaction, id: i64, codes: &[String]) -> sql::Result<()> {
     tx.execute("DELETE FROM recovery_codes WHERE user_id = ?", [id])?;
     for c in codes {
         tx.execute("INSERT INTO recovery_codes (user_id, code) VALUES (?, ?)", params![id, auth::digest(&plain(c))])?;
@@ -100,7 +100,7 @@ fn new_codes(tx: &Transaction, id: i64, codes: &[String]) -> rusqlite::Result<()
     Ok(())
 }
 
-fn turn_off(tx: &Transaction, id: i64) -> rusqlite::Result<()> {
+fn turn_off(tx: &Transaction, id: i64) -> sql::Result<()> {
     tx.execute("UPDATE users SET totp = NULL, totp_new = NULL WHERE id = ?", [id])?;
     new_codes(tx, id, &[])
 }
@@ -204,7 +204,7 @@ impl Db {
     }
 
     pub async fn inbox(&self) -> Result<Inbox> {
-        let text: Option<String> = self.call(|c| c.query_row("SELECT value FROM settings WHERE name = 'inbox'", [], |r| r.get(0)).optional()).await?;
+        let text: Option<String> = self.call(|c| c.query_row("SELECT value FROM settings WHERE name = 'inbox'", (), |r| r.get(0)).optional()).await?;
         Ok(text.map(|t| serde_json::from_str(&t)).transpose()?.unwrap_or_default())
     }
 
@@ -226,7 +226,7 @@ impl Db {
                     return Ok(Err("Alamat ini sudah dipakai untuk jalur email. Pakai yang lain, misalnya inbox.domainku.com"));
                 }
             }
-            tx.execute("INSERT OR REPLACE INTO settings (name, value) VALUES ('inbox', ?)", [text])?;
+            tx.execute("INSERT INTO settings (name, value) VALUES ('inbox', ?) ON CONFLICT (name) DO UPDATE SET value = excluded.value", [text])?;
             let detail = if next.require_all { "dua langkah untuk semua orang" } else { "dua langkah untuk admin" };
             let (action, detail) = if next.host.is_empty() { ("inbox.close", "") } else { ("inbox.open", detail) };
             log(tx, &by.login, action, &next.host, detail)?;
