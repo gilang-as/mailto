@@ -187,7 +187,7 @@ Setelah ini, akun super admin bisa mengubah DNS dan email semua domain. Karena i
 - Token API dan token tunnel dienkripsi di SQLite; secret akun hanya disimpan sebagai hash. Kuncinya diturunkan dari kunci S3 di `config.toml`, supaya
   salinan backup database saja tidak cukup untuk membukanya. Kalau server-nya sendiri diambil alih, enkripsi ini tidak menolong.
 - (Belum dibuat) Password diminta lagi sebelum mengubah Cloudflare, tunnel, atau peran.
-- Verifikasi dua langkah (TOTP) untuk super admin sebelum inbox dibuka ke internet.
+- Verifikasi dua langkah (TOTP) wajib bagi super admin sebelum inbox dibuka ke internet, dan bagi semua admin yang masuk dari internet.
 - Port ingest dan port inbox tetap terpisah, dengan hostname berbeda.
 
 ## Yang harus dicoba dulu

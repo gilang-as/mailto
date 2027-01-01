@@ -15,7 +15,7 @@ Terakhir diperbarui: 1 Januari 2027, di atas commit `dd677dd`.
 | 2 | Akun seperti workspace: login dengan email utama, password sementara, tiga peran, catatan aktivitas | Selesai |
 | 3 | Tunnel dan akun Cloudflare dari UI tanpa mengedit `config.toml`, Pengaturan baru dengan Ringkasan | Selesai |
 | 3b | Rancang ulang UI: Workspace bersarang dan Peta, alur Hubungkan domain, tambah orang dengan email otomatis, menu pohon, ⌘K | Selesai |
-| 4 | Verifikasi dua langkah, inbox lewat HTTPS publik | Belum dimulai |
+| 4 | Verifikasi dua langkah, inbox lewat HTTPS publik | Selesai di branch `login-aman`, belum dipasang |
 | 5 | `install.sh` untuk VM tanpa Docker | Belum dimulai |
 | Pilihan | Pemasangan Cloudflare otomatis | Bisa dibuat, tidak diprioritaskan |
 
@@ -42,6 +42,10 @@ Workspace, cukup sekali deploy, dan selebihnya lewat UI. Rincian dan urutannya m
 | Satu halaman Workspace (akun > domain > alamat > orang), bukan halaman tunnel, domain, dan alamat terpisah | Permintaan pemilik proyek; satu akun Cloudflare memang berisi banyak domain |
 | Akun sebuah domain mengikuti Worker yang terakhir menghubungi server untuk domain itu | Domain lama terhubung sendiri, dan pilihan yang salah betul sendiri |
 | Nama email diusulkan dari nama orang, alamat dibuat saat akun disimpan | Permintaan pemilik proyek; cara yang sama dipakai Google Workspace |
+| Alamat inbox di internet diisi di Mailto, bukan di `config.toml` | Cukup sekali deploy; selama kosong, alamat asing dijawab 403 walaupun route Cloudflare-nya sudah ada |
+| Dua langkah wajib untuk admin dari internet, pilihan untuk yang lain | Akun admin bisa mengubah semuanya; dari jaringan sendiri tidak dipaksa supaya tidak ada yang terkunci |
+| Link undangan dan password sementara tidak mematikan dua langkah | Mematikannya tindakan terpisah yang tercatat di Aktivitas |
+| README utama bahasa Inggris, versi Indonesia di `README.id.md` | Permintaan pemilik proyek, untuk open source. UI dan dokumen lain tetap bahasa Indonesia |
 | Tidak ada service worker di PWA | Email tidak disimpan di browser |
 
 ## Belum selesai atau belum dibuktikan
@@ -51,6 +55,7 @@ Workspace, cukup sekali deploy, dan selebihnya lewat UI. Rincian dan urutannya m
 - Panduan Cloudflare disusun dari dokumentasi resmi, belum dicocokkan dengan dashboard sungguhan langkah demi langkah.
 - **Tes jalur** sudah dites untuk alamat yang salah. Hasil berhasil baru bisa dibuktikan di instalasi dengan tunnel sungguhan.
 - Mengubah tunnel atau peran belum meminta password lagi.
+- **Buka dari internet** dites dengan header Cloudflare tiruan, belum lewat Cloudflare sungguhan.
 - Belum ada CI.
 - Satu error lint lama di `web/src/hooks/use-mobile.ts`.
-- Sebelum repo dibuat publik: pilih lisensi (MIT atau AGPL-3.0), README bahasa Inggris, dan email penulis di riwayat commit.
+- Sebelum repo dibuat publik: pilih lisensi (MIT atau AGPL-3.0), nyalakan *private vulnerability reporting* di GitHub, dan putuskan email penulis di riwayat commit.

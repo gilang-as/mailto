@@ -1,7 +1,8 @@
 # Panduan untuk agent
 
 Mailto adalah inbox **terima-saja**: Cloudflare Email Routing → Worker → R2 + D1 (sementara) → Tunnel → server Rust →
-RustFS + SQLite. Gambaran lengkap dan cara memasang ada di [README.md](README.md).
+RustFS + SQLite. Gambaran lengkap dan cara memasang ada di [README.id.md](README.id.md), dan versi
+Inggrisnya di [README.md](README.md). Kalau cara pakai berubah, ubah keduanya.
 
 ## Mulai dari sini
 
@@ -39,6 +40,7 @@ RustFS + SQLite. Gambaran lengkap dan cara memasang ada di [README.md](README.md
 | `server/src/account.rs` | Route wizard, login, undangan, password, alamat, `/api/admin/*` (`admin()` untuk kedua peran admin, `owner()` hanya super admin) |
 | `server/src/users.rs` | Skema versi 2 dan 3, peran, dan semua query user, sesi, domain, alamat, aktivitas |
 | `server/src/db.rs` | Koneksi SQLite, migrasi, email, pencarian, aturan blokir |
+| `server/src/totp.rs` | Skema versi 6, verifikasi dua langkah, kode cadangan, alamat inbox di internet, dan perintah `reset-2fa` |
 | `server/src/auth.rs` | argon2, token, pembatas percobaan login |
 | `server/src/connections.rs` | Skema versi 4 dan 5, tunnel dan akun Cloudflare dari UI, enkripsi token, impor dari `config.toml`, angka Ringkasan |
 | `server/src/tunnel.rs` | Satu proses `cloudflared` per tunnel; bisa ditambah, diganti, dan dihentikan selagi jalan |
@@ -46,6 +48,7 @@ RustFS + SQLite. Gambaran lengkap dan cara memasang ada di [README.md](README.md
 | `web/src/root.tsx` | Memilih wizard, login, halaman undangan, atau inbox |
 | `web/src/App.tsx` | Inbox |
 | `web/src/components/settings.tsx`, `settings-*.tsx` | Halaman kelola: Ringkasan, Orang, Aturan blokir, Akun saya. Daftar bagian dan perannya ada di `web/src/lib/sections.ts` |
+| `web/src/components/two-step.tsx`, `settings-internet.tsx` | Dua langkah di Akun saya dan halaman masuk; Buka dari internet |
 | `web/src/components/workspace.tsx`, `workspace-map.tsx` | Akun > domain > alamat > orang: tampilan Susunan dan Peta |
 | `web/src/components/workspace-dialogs.tsx`, `person-form.tsx`, `address-form.tsx`, `connection-forms.tsx` | Semua dialog. Dibuka dari mana saja lewat `useWorkspace().open()` |
 | `web/src/components/connect-domain.tsx` | Alur Hubungkan domain; melewati langkah yang sudah beres |
@@ -53,7 +56,8 @@ RustFS + SQLite. Gambaran lengkap dan cara memasang ada di [README.md](README.md
 | `web/src/hooks/use-workspace.ts`, `use-route.ts` | Data bersama untuk halaman kelola, dan alamat halaman setelah `#` |
 | `web/src/lib/health.ts` | Aturan "Perlu perhatianmu" dan pesan masalah dalam bahasa biasa |
 | `web/src/components/cloudflare-guide.tsx`, `guide-scene.tsx` | Langkah Cloudflare di dalam Hubungkan domain dan ilustrasi bergeraknya |
-| `tests/` | Tes akun, peran, dan koneksi lewat HTTP, dengan server sungguhan dan `cloudflared` tiruan |
+| `docs/diagrams.md`, `docs/images/` | Diagram (Mermaid dan gambar) dan screenshot untuk README. Data di dalamnya contoh |
+| `tests/` | Tes akun, peran, dua langkah, dan koneksi lewat HTTP, dengan server sungguhan dan `cloudflared` tiruan |
 | `web/src/lib/api.ts` | Semua panggilan API dan tipenya |
 | `web/src/components/ui/` | Komponen shadcn/ui |
 
@@ -64,13 +68,15 @@ RustFS + SQLite. Gambaran lengkap dan cara memasang ada di [README.md](README.md
 2. **Ragu berarti terima.** Worker menolak dengan `Address not found` hanya kalau server jelas menjawab `known: false`. Server mati,
    timeout, atau jawaban aneh: email masuk antrean. Sebelum admin dibuat, semua alamat diterima.
 3. **Kirim ulang aman.** Pasangan `(source, id)` unik; ID yang sama dengan ukuran berbeda dijawab 409.
-4. **Tunnel tidak pernah menampilkan inbox.** Port ingest dan port UI terpisah.
+4. **Alamat jalur email tidak pernah menampilkan inbox.** Port ingest dan port UI terpisah, dengan alamat berbeda. Inbox hanya menjawab alamat internet
+   yang diisi super admin di **Buka dari internet**, dan dari sana admin wajib memakai dua langkah (`guard` dan `require_user` di `ui.rs`).
 5. **Hak akses diperiksa di server.** User hanya melihat email yang alamatnya ada di `address_users`, termasuk untuk
    pencarian, file `.eml`, dan lampiran. Menyembunyikan tombol di UI bukan pengamanan.
 6. **Wizard super admin hanya sekali.** Tidak ada pendaftaran; akun hanya dibuat admin.
 7. **Admin domain tidak bisa keluar dari domainnya.** Setiap perubahan lewat `can_manage` dan `check_input` di `users.rs`, di dalam
    transaksi yang sama. Ia tidak boleh mereset user yang juga punya akses di domain lain.
-8. **Database hanya menyimpan hash** dari token sesi, undangan, dan secret akun. Token tunnel dienkripsi (`Vault`) dan tidak pernah dijawab API.
+8. **Database hanya menyimpan hash** dari token sesi, undangan, dan secret akun. Token tunnel dan rahasia dua langkah dienkripsi (`Vault`). Rahasia dua
+   langkah hanya dijawab sekali saat dipasang, token tunnel tidak pernah.
 
 ### Kontrak Worker dan server
 
@@ -108,7 +114,7 @@ Pemilik proyek minta UI yang dipahami orang awam:
 
 ## Mengubah skema
 
-- SQLite: tambahkan blok `if version < 6` di `db.rs` dengan `PRAGMA user_version = 6`. Jangan mengubah migrasi yang sudah ada,
+- SQLite: tambahkan blok `if version < 7` di `db.rs` dengan `PRAGMA user_version = 7`. Jangan mengubah migrasi yang sudah ada,
   karena sudah berjalan di instalasi nyata. Backup `data/` sebelum memasang.
 - D1: tambahkan file bernomor baru di `worker/migrations/`, dan samakan `worker/manual/d1.sql`.
 

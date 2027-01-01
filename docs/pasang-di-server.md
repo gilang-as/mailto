@@ -55,7 +55,7 @@ Di dashboard Cloudflare:
    - Subdomain `mail-in`, domain `domainku.com`
    - Service URL: `http://127.0.0.1:8787`
 
-> Jangan arahkan tunnel ke port **8788**. Itu inbox-mu.
+> Jangan arahkan alamat ini ke port **8788**. Itu inbox-mu, yang punya alamat sendiri (langkah 8).
 
 Tempel perintah tadi di Mailto: buka inbox dan buat super admin (langkah 8), lalu **Hubungkan domain**. Isi
 alamatnya dengan `mail-in.domainku.com`, lalu klik **Tes jalur**. Tidak perlu mulai ulang.
@@ -132,6 +132,9 @@ Akun lain dibuat dari **Orang**. Link undangannya memakai alamat yang sedang kam
 ```sh
 ssh -N -L 8788:127.0.0.1:8788 user@server
 ```
+
+Supaya bisa dibuka dari mana saja, pakai menu **Buka dari internet** di Mailto. Langkah Cloudflare-nya juga ada di
+[cloudflare-manual.md](cloudflare-manual.md), bagian D.
 
 Atau dari jaringan lokal: di `compose.yml` ubah `"127.0.0.1:8788:8788"` menjadi `"8788:8788"`, lalu isi alamat server
 di `config.toml` dan jalankan `docker compose up -d && docker compose restart mailto`. Koneksinya HTTP tanpa enkripsi,

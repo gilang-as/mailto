@@ -128,3 +128,16 @@ Perbarui server dulu, baru Worker. Ulangi B4 langkah 4 dengan `worker.js` yang b
 1. Di Email Routing, matikan catch-all atau pilih **Settings > Disable Email Routing**. Arahkan MX ke layanan lain kalau emailnya masih dipakai.
 2. Tunggu sampai antrean di D1 kosong.
 3. Baru hapus Worker, bucket, database, dan akun itu di **Workspace**.
+
+## D. Buka inbox dari internet (pilihan)
+
+Panduan yang sama ada di Mailto: **Buka dari internet**.
+
+1. Nyalakan verifikasi dua langkah di **Akun saya**.
+2. Di **Buka dari internet**, isi alamat inbox, misalnya `inbox.domainku.com`. Harus berbeda dari alamat jalur email.
+3. Di Cloudflare, buka tunnel yang dipakai Mailto, tab **Routes > Add route > Published application**:
+   - Subdomain `inbox`, domain `domainku.com`.
+   - Service URL: `http://127.0.0.1:8788`. Route email yang menuju 8787 jangan diubah.
+4. Kembali ke Mailto, klik **Tes alamat**.
+
+Untuk menutupnya lagi, klik **Tutup** di Mailto, lalu hapus route itu di Cloudflare.
