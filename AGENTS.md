@@ -45,6 +45,7 @@ RustFS + SQLite. Gambaran lengkap dan cara memasang ada di [README.md](README.md
 | `web/src/root.tsx` | Memilih wizard, login, halaman undangan, atau inbox |
 | `web/src/App.tsx` | Inbox |
 | `web/src/components/console.tsx` | Console admin |
+| `web/src/components/cloudflare-guide.tsx`, `guide-scene.tsx` | Panduan Cloudflare di Console dan ilustrasi bergeraknya |
 | `web/src/lib/api.ts` | Semua panggilan API dan tipenya |
 | `web/src/components/ui/` | Komponen shadcn/ui |
 
@@ -83,6 +84,7 @@ Kedua sisi di-deploy terpisah, jadi perubahan harus tetap cocok dengan versi lam
 - Untuk web pakai `build`, bukan `typecheck`: skrip `typecheck` tidak memeriksa project reference.
 - `lint` punya satu error lama di `web/src/hooks/use-mobile.ts`. Selain itu harus bersih.
 - Setelah mengubah `worker/src/`, jalankan `bun run manual` dan commit hasilnya.
+- Langkah Cloudflare ada di dua tempat: `docs/cloudflare-manual.md` dan `cloudflare-guide.tsx`. Ubah keduanya bersamaan.
 - Wrangler: `bunx wrangler`. Untuk akun selain yang utama, **selalu** tambahkan `-c wrangler.akunN.jsonc`.
 
 ## Mengubah skema

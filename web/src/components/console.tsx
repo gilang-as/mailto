@@ -1,6 +1,8 @@
-import { CheckIcon, CopyIcon, PencilIcon, PlusIcon, Trash2Icon } from "lucide-react"
+import { PencilIcon, PlusIcon, Trash2Icon } from "lucide-react"
 import { useCallback, useEffect, useId, useState, type ReactNode } from "react"
 
+import { CloudflareGuide } from "@/components/cloudflare-guide"
+import { CopyButton } from "@/components/copy-button"
 import { Field, FormError } from "@/components/field"
 import {
   AlertDialog,
@@ -17,7 +19,8 @@ import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { useSubmit } from "@/hooks/use-submit"
-import { api, type Member, type Overview, type UserInput } from "@/lib/api"
+import { api, type Member, type Overview, type Status, type UserInput } from "@/lib/api"
+import { cn } from "@/lib/utils"
 
 type Ask = { title: string; text: string; action: string; run: () => Promise<unknown> }
 
@@ -191,22 +194,10 @@ function UserForm(props: {
 }
 
 function LinkBox({ link }: { link: string }) {
-  const [copied, setCopied] = useState(false)
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(link)
-      setCopied(true)
-    } catch {
-      // Tanpa HTTPS browser menolak; teksnya tetap bisa disalin manual.
-    }
-  }
   return (
     <div className="flex gap-2">
       <Input readOnly value={link} aria-label="Link undangan" onFocus={(e) => e.target.select()} />
-      <Button onClick={() => void copy()}>
-        {copied ? <CheckIcon /> : <CopyIcon />}
-        {copied ? "Tersalin" : "Salin"}
-      </Button>
+      <CopyButton text={link} />
     </div>
   )
 }
@@ -255,7 +246,10 @@ function Section(props: { title: string; description: string; action?: ReactNode
 
 const ROW = "flex items-center gap-2 px-3 py-2 text-sm"
 
-export function Console({ self, onChange }: { self: number; onChange: () => Promise<void> }) {
+const PAGES = { people: "User dan domain", cloudflare: "Hubungkan Cloudflare" }
+
+export function Console({ self, status, onChange }: { self: number; status: Status | null; onChange: () => Promise<void> }) {
+  const [page, setPage] = useState<keyof typeof PAGES>("people")
   const [data, setData] = useState<Overview | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [editing, setEditing] = useState<Member | "new" | null>(null)
@@ -292,8 +286,28 @@ export function Console({ self, onChange }: { self: number; onChange: () => Prom
   return (
     <div className="min-h-0 flex-1 overflow-y-auto p-4 lg:p-6">
       <div className="mx-auto flex w-full max-w-4xl flex-col gap-8">
+        <nav className="flex gap-1 border-b" aria-label="Bagian console">
+          {(Object.keys(PAGES) as (keyof typeof PAGES)[]).map((p) => (
+            <button
+              key={p}
+              type="button"
+              aria-current={p === page ? "page" : undefined}
+              onClick={() => setPage(p)}
+              className={cn(
+                "-mb-px rounded-t-md border-b-2 border-transparent px-3 py-2 text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50",
+                p === page && "border-primary font-medium text-foreground"
+              )}
+            >
+              {PAGES[p]}
+            </button>
+          ))}
+        </nav>
         <FormError>{error}</FormError>
-        {data && (
+        {/* Tetap terpasang supaya isian panduan tidak hilang saat berpindah. */}
+        <div hidden={page !== "cloudflare"}>
+          <CloudflareGuide status={status} onAddresses={() => setPage("people")} />
+        </div>
+        {page === "people" && data && (
           <>
             <Section
               title="User"

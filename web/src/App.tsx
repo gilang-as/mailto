@@ -230,7 +230,7 @@ export default function App({ user, onAccount }: { user: User; onAccount: () => 
             </Alert>
           )}
           {admin ? (
-            <Console self={user.id} onChange={onAccount} />
+            <Console self={user.id} status={status} onChange={onAccount} />
           ) : isMobile && !selected ? (
             panel
           ) : (

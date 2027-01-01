@@ -14,7 +14,7 @@ Mailto tetap hanya menerima email.
 
 ## Kesimpulan
 
-**Keduanya bisa dibuat.** Yang tetap dilakukan di luar Mailto hanya empat hal:
+**Keduanya bisa dibuat.** Dengan jalur token API, yang tetap dilakukan di luar Mailto hanya empat hal:
 
 | Di luar UI Mailto | Seberapa sering | Kenapa |
 |---|---|---|
@@ -22,6 +22,23 @@ Mailto tetap hanya menerima email.
 | Mengaktifkan R2 (checkout di dashboard) | Sekali per akun Cloudflare | R2 butuh langganan, walau ada kuota gratis |
 | Mengarahkan nameserver domain ke Cloudflare | Sekali per domain yang belum di Cloudflare | Dilakukan di tempat membeli domain |
 | Memperbarui versi Mailto | Tiap versi baru | Mengganti program yang sedang jalan |
+
+## Cloudflare: manual dulu, otomatis sebagai pilihan
+
+Keputusan pemilik proyek: **jalur utama untuk Cloudflare adalah manual**, dengan tutorial [cloudflare-manual.md](cloudflare-manual.md). Jalur
+otomatis tetap dicatat di sini karena secara teknis bisa.
+
+| Cara | Yang dikerjakan manual | Risiko | Kesimpulan |
+|---|---|---|---|
+| **Manual lewat dashboard** | Semua langkah, sekitar 15 per akun | Salah ketik; Worker diperbarui satu per satu di tiap akun | **Dipakai** |
+| **Tombol "Deploy to Cloudflare"** | Klik, isi `TARGETS`, lalu tunnel dan catch-all tetap manual | Mailto tidak memegang token. Repo harus publik, dan kodenya disalin ke GitHub pemilik akun | Bisa menyusul setelah repo publik |
+| **Token API** | Membuat token dan mengaktifkan R2 | Mailto memegang token yang bisa mengubah DNS dan email semua domain | Bisa, hanya kalau akunnya banyak atau sering berubah |
+
+Yang tetap dibuat walau Cloudflare manual: tunnel dan secret akun diatur dari Console, tanpa mengedit `config.toml` dan tanpa restart. Console
+juga menampilkan isi `TARGETS` yang siap disalin dan menandai akun yang belum pernah mengirim email.
+
+Tombol "Deploy to Cloudflare" membuat R2 dan D1 sendiri dari konfigurasi Wrangler dan bisa menanyakan secret. Yang harus disiapkan:
+`wrangler.jsonc` tanpa data pribadi di repo, `.dev.vars.example` berisi `TARGETS`, dan perintah deploy yang juga menjalankan migrasi D1.
 
 ## Alur yang dituju
 
@@ -31,14 +48,14 @@ Mailto tetap hanya menerima email.
 2. Buka `http://localhost:8788`. Di server jauh, lewat `ssh -L 8788:127.0.0.1:8788 user@server`, karena belum ada tunnel.
 3. Masukkan kode setup, lalu buat super admin. Halaman ini tertutup selamanya setelah itu.
 
-**Menghubungkan akun Cloudflare** (Console > Cloudflare > Hubungkan akun)
+**Menghubungkan akun Cloudflare**: manual lewat tutorial. Kalau jalur token API dibuat (Console > Cloudflare > Hubungkan akun):
 
 1. Klik tombol ke halaman pembuatan token dengan izin yang sudah terisi, buat token, lalu tempel.
 2. Mailto memeriksa token, izin yang kurang, dan apakah R2 sudah aktif.
 3. Mailto menampilkan apa yang akan dibuat. Setelah disetujui: R2, D1, Worker, jadwal, dan secret. Untuk akun pertama juga tunnel
    beserta alamat HTTPS untuk inbox.
 
-**Menambah domain** (Console > Domain > Tambah)
+**Menambah domain**: daftarkan di Console, lalu aktifkan catch-all lewat tutorial. Kalau jalur token API dibuat:
 
 1. Pilih domain dari daftar domain di akun yang terhubung.
 2. Mailto memeriksa MX dan catch-all. Kalau masih dipakai layanan email lain, muncul peringatan dan tidak ada yang diubah sebelum
@@ -100,7 +117,7 @@ perubahan alamat, reset password, dan perubahan peran.
 
 ## Bagian 2: semuanya lewat UI
 
-### Yang bisa diotomatiskan
+### Yang bisa diotomatiskan dengan token API
 
 Semua di bawah `https://api.cloudflare.com/client/v4`.
 
@@ -178,7 +195,7 @@ Dengan satu akun Cloudflare percobaan dan satu domain yang tidak dipakai:
 
 1. Apakah URL token dengan ID izin mengisi semua izin yang diperlukan, terutama Cloudflare Tunnel dan Email Routing Rules.
 2. Apakah token akun diterima oleh semua endpoint Email Routing.
-3. Jawaban API kalau R2 belum aktif, supaya pesannya bisa dibuat jelas.
+3. Apakah API bucket menjawab kode `10042` (*NotEntitled*) kalau R2 belum aktif, seperti di dokumentasi S3-nya.
 4. Apakah binding D1, R2, `TARGETS`, dan handler email jalan kalau Worker dipasang lewat API, bukan Wrangler.
 5. Apakah memasang ulang Worker mempertahankan jadwal cron.
 
@@ -190,9 +207,9 @@ Kalau salah satu gagal, langkah itu memakai jalur manual. Bagian lainnya tetap b
 |---|---|---|
 | 2 | Akun seperti workspace: email utama, password sementara, tiga peran, catatan aktivitas | Halaman Cloudflare butuh peran super admin |
 | 3 | Tunnel dan source dari UI, enkripsi, jalur manual | Setelah ini `config.toml` tidak perlu diedit lagi |
-| 4 | Otomatisasi Cloudflare dengan token API, diawali percobaan di atas | Memakai fondasi tahap 3 |
-| 5 | TOTP, inbox lewat HTTPS publik | Sebelum dibuka ke internet |
-| 6 | `install.sh` untuk VM | Cara pasangnya sudah tidak berubah lagi |
+| 4 | TOTP, inbox lewat HTTPS publik | Sebelum dibuka ke internet |
+| 5 | `install.sh` untuk VM | Cara pasangnya sudah tidak berubah lagi |
+| Pilihan | Tombol "Deploy to Cloudflare" atau token API, diawali percobaan di atas | Hanya kalau cara manual terasa merepotkan |
 
 Tiap tahap bisa dipasang sendiri-sendiri, dan instalasi yang ada tetap jalan di setiap tahap.
 
@@ -200,7 +217,7 @@ Tiap tahap bisa dipasang sendiri-sendiri, dan instalasi yang ada tetap jalan di 
 
 | Pertanyaan | Saran |
 |---|---|
-| Token API disimpan atau diminta tiap kali? | Disimpan terenkripsi, dengan pilihan "jangan simpan" |
+| Token API disimpan atau diminta tiap kali? (kalau jalur itu dibuat) | Disimpan terenkripsi, dengan pilihan "jangan simpan" |
 | Admin domain boleh membuat user sendiri? | Ya, hanya di domainnya |
 | Aktivasi lewat undangan atau password sementara? | Keduanya, admin yang memilih |
 
@@ -210,4 +227,5 @@ Tiap tahap bisa dipasang sendiri-sendiri, dan instalasi yang ada tetap jalan di 
 - [Token akun](https://developers.cloudflare.com/fundamentals/api/get-started/account-owned-tokens/) dan [URL pembuatan token](https://developers.cloudflare.com/fundamentals/api/how-to/account-owned-token-template/)
 - [Memasang Worker lewat API](https://developers.cloudflare.com/workers/platform/infrastructure-as-code/) dan [metadata-nya](https://developers.cloudflare.com/workers/configuration/multipart-upload-metadata/)
 - [Email Routing API](https://developers.cloudflare.com/api/resources/email_routing/), [subdomain](https://developers.cloudflare.com/email-service/configuration/subdomains/)
+- [Tombol Deploy to Cloudflare](https://developers.cloudflare.com/workers/platform/deploy-buttons/)
 - [Langganan R2](https://developers.cloudflare.com/r2/get-started/), [batas D1](https://developers.cloudflare.com/d1/platform/limits/)

@@ -6,7 +6,11 @@ import { defineConfig } from "vite"
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react(), tailwindcss()],
-  server: { proxy: { "/api": "http://127.0.0.1:8788" } },
+  server: {
+    proxy: { "/api": "http://127.0.0.1:8788" },
+    // Panduan Cloudflare memuat file Worker. Folder lain di repo, termasuk config.toml, tetap tertutup.
+    fs: { allow: [".", "../worker/manual"] },
+  },
   resolve: {
     alias: {
       "@": resolve(import.meta.dirname, "./src"),

@@ -89,6 +89,8 @@ Disarankan: lindungi hostname dengan Cloudflare Access, policy **Service Auth** 
 
 ## 3. Worker
 
+Lebih suka lewat dashboard, tanpa Wrangler? Ikuti [docs/cloudflare-manual.md](docs/cloudflare-manual.md), termasuk untuk akun kedua dan seterusnya.
+
 Wrangler dijalankan lewat Bun. `wrangler dev` tidak didukung Bun dan butuh Node.js.
 
 ```sh
@@ -157,7 +159,7 @@ aturan alamat khusus yang sudah ada di Email Routing tetap didahulukan.
   Hari dihitung dalam UTC. Kuota gratis R2 dan D1 dihitung per akun, termasuk bucket dan database lain.
 - **Anti spam:** nilai dan ambangnya ada di `server/src/spam.rs`. Email yang diblokir dari inbox ditolak di Worker;
   perubahannya terkirim bersama ACK email berikutnya.
-- **Tanpa Wrangler:** tempel `worker/manual/worker.js` dan `worker/manual/d1.sql` di dashboard. Buat ulang file pertama dengan
+- **Tanpa Wrangler:** ikuti [docs/cloudflare-manual.md](docs/cloudflare-manual.md). Buat ulang `worker/manual/worker.js` dengan
   `cd worker && bun run manual` setelah mengubah kode.
 - **Backup:** `data/mail.db` dan volume Docker `rustfs_data`. `docker compose down -v` menghapus semua email.
 - **Tes:** `cd worker && bun test`, `cd server && cargo test`

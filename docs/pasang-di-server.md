@@ -86,6 +86,8 @@ Setelah ini `curl .../health` tanpa token memang akan ditolak.
 
 ## 6. Deploy Worker dari komputermu
 
+Tanpa Wrangler: ikuti bagian B dan C di [cloudflare-manual.md](cloudflare-manual.md), lalu lanjut ke langkah 8.
+
 ```sh
 cd mailto/worker && bun install
 cp wrangler.example.jsonc wrangler.jsonc

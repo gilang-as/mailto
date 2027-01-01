@@ -3,6 +3,8 @@ WORKDIR /web
 COPY web/package.json web/bun.lock ./
 RUN bun install --frozen-lockfile
 COPY web/ ./
+# Ditampilkan di panduan Cloudflare pada Console.
+COPY worker/manual /worker/manual
 RUN bun run build
 
 FROM rust:1-slim-trixie AS server
