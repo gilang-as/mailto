@@ -1,46 +1,24 @@
-import { CheckIcon, MonitorIcon, PaletteIcon } from "lucide-react"
-import { useState } from "react"
+import { MonitorIcon, MoonIcon, PaletteIcon, SunIcon } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
   DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { PALETTES, type Palette, type Theme } from "@/lib/theme"
-import { cn } from "@/lib/utils"
 import { tr } from "@/lib/i18n"
+import { COLORS, MODES, useTheme, type Color, type Mode } from "@/lib/theme"
 
-const MODES = [
-  { id: "dark", name: tr("Gelap") },
-  { id: "light", name: tr("Terang") },
-] as const
-
-/** Contoh warna memakai token tema itu sendiri. */
-function Swatch({ palette, dark }: { palette: Palette; dark: boolean }) {
-  return (
-    <span
-      data-palette={palette}
-      className={cn("flex size-5 shrink-0 overflow-hidden rounded-full border", dark && "dark")}
-      aria-hidden
-    >
-      <span className="w-1/2 bg-sidebar" />
-      <span className="w-1/2 bg-primary" />
-    </span>
-  )
-}
+const ICONS = { light: SunIcon, dark: MoonIcon, system: MonitorIcon }
 
 export function ThemeMenu() {
-  const [theme, setTheme] = useState<Theme>(() => window.mailtoTheme.read())
-  const change = (next: Theme) => {
-    window.mailtoTheme.save(next)
-    setTheme(next)
-  }
-
+  const [theme, change] = useTheme()
+  // Menu tetap terbuka supaya pilihannya bisa dibandingkan.
+  const stay = (e: Event) => e.preventDefault()
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -48,49 +26,27 @@ export function ThemeMenu() {
           <PaletteIcon />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-72">
-        {MODES.map((mode) => (
-          <DropdownMenuGroup key={mode.id} className="grid grid-cols-2">
-            <DropdownMenuLabel className="col-span-2">{mode.name}</DropdownMenuLabel>
-            {PALETTES.map((p) => {
-              const active = theme.mode === mode.id && theme[mode.id] === p.id
-              return (
-                <DropdownMenuItem
-                  key={p.id}
-                  role="menuitemradio"
-                  aria-checked={active}
-                  onSelect={(e) => {
-                    e.preventDefault() // menu tetap terbuka supaya tema bisa dibandingkan
-                    change({ ...theme, mode: mode.id, [mode.id]: p.id })
-                  }}
-                >
-                  <Swatch palette={p.id} dark={mode.id === "dark"} />
-                  {p.name}
-                  {active && <CheckIcon className="ml-auto" />}
-                </DropdownMenuItem>
-              )
-            })}
-          </DropdownMenuGroup>
-        ))}
+      <DropdownMenuContent align="end" className="w-52">
+        <DropdownMenuLabel>{tr("Mode")}</DropdownMenuLabel>
+        <DropdownMenuRadioGroup value={theme.mode} onValueChange={(v) => change({ ...theme, mode: v as Mode })}>
+          {MODES.map((m) => {
+            const Icon = ICONS[m.id]
+            return (
+              <DropdownMenuRadioItem key={m.id} value={m.id} onSelect={stay}>
+                <Icon /> {m.name}
+              </DropdownMenuRadioItem>
+            )
+          })}
+        </DropdownMenuRadioGroup>
         <DropdownMenuSeparator />
-        <DropdownMenuItem
-          role="menuitemradio"
-          aria-checked={theme.mode === "system"}
-          onSelect={(e) => {
-            e.preventDefault()
-            change({ ...theme, mode: "system" })
-          }}
-        >
-          <MonitorIcon />
-          <span className="flex flex-col">
-            {tr("Sistem")}
-            <span className="text-xs text-muted-foreground">
-              {tr("Terang ")}{PALETTES.find((p) => p.id === theme.light)?.name}{tr(", gelap")}{" "}
-              {PALETTES.find((p) => p.id === theme.dark)?.name}
-            </span>
-          </span>
-          {theme.mode === "system" && <CheckIcon className="ml-auto" />}
-        </DropdownMenuItem>
+        <DropdownMenuLabel>{tr("Warna")}</DropdownMenuLabel>
+        <DropdownMenuRadioGroup value={theme.color} onValueChange={(v) => change({ ...theme, color: v as Color })}>
+          {COLORS.map((c) => (
+            <DropdownMenuRadioItem key={c.id} value={c.id} onSelect={stay}>
+              <span data-palette={c.id} className="size-4 shrink-0 rounded-full bg-primary" aria-hidden /> {c.name}
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
       </DropdownMenuContent>
     </DropdownMenu>
   )

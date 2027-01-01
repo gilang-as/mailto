@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react"
 
-import { AccountMenu } from "@/components/account-menu"
 import { AppSidebar } from "@/components/app-sidebar"
 import { CommandPalette } from "@/components/command-palette"
 import { MailHome } from "@/components/mail-home"
@@ -232,11 +231,13 @@ export default function App({ user, onAccount }: { user: User; onAccount: () => 
   const workspace: Workspace = { user, owner, manager, data, summary, status, issues, error: manageError, reload, open: setDialog, go: goTo }
 
   const inbox = { label: tr("Semua email"), onClick: () => go({ domain: null, spam: false }) }
+  const info = route && sectionInfo(user, route.section)
   const path = route
     ? [
         inbox,
         ...(route.section === "connect" ? [{ label: "Workspace", onClick: () => goTo("workspace") }] : []),
-        { label: sectionInfo(user, route.section)!.label },
+        ...(info?.area === "personal" ? [{ label: tr("Akun saya"), onClick: () => goTo("account") }] : []),
+        { label: info!.label },
       ]
     : filter.spam || filter.domain !== null
       ? [inbox, { label: filterTitle(filter) }]
@@ -249,7 +250,7 @@ export default function App({ user, onAccount }: { user: User; onAccount: () => 
           <AppSidebar filter={filter} domains={domains} route={route} onMail={go} onSearch={() => setPalette(true)} />
           {/* Varian inset punya margin 0.5rem atas dan bawah mulai layar md. */}
           <SidebarInset className="h-svh min-w-0 overflow-hidden md:h-[calc(100svh-1rem)]">
-            <SiteHeader path={path} account={<AccountMenu user={user} onAccount={() => goTo("account")} />} onSearch={() => setPalette(true)} />
+            <SiteHeader path={path} onSearch={() => setPalette(true)} />
             {error && (
               <Alert variant="destructive" className="m-4 mb-0 w-auto">
                 <AlertTitle>{tr("Gagal menghubungi server")}</AlertTitle>

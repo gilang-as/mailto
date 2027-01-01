@@ -4,7 +4,8 @@ import { useEffect, useRef } from "react"
 import { ActivityLog } from "@/components/activity"
 import { ConnectDomain } from "@/components/connect-domain"
 import { FormError } from "@/components/field"
-import { SettingsAccount } from "@/components/settings-account"
+import { SettingsProfile, SettingsSecurity } from "@/components/settings-account"
+import { SettingsAppearance } from "@/components/settings-appearance"
 import { SettingsInternet } from "@/components/settings-internet"
 import { SettingsOverview } from "@/components/settings-overview"
 import { SettingsPeople } from "@/components/settings-people"
@@ -15,6 +16,7 @@ import { useWorkspace } from "@/hooks/use-workspace"
 import type { Section } from "@/lib/health"
 import { sectionInfo } from "@/lib/sections"
 import { tr } from "@/lib/i18n"
+import { cn } from "@/lib/utils"
 
 export function Settings({ section, arg, onAccount }: { section: Section; arg: string | null; onAccount: () => Promise<void> }) {
   const { user, owner, data, error, go } = useWorkspace()
@@ -29,7 +31,7 @@ export function Settings({ section, arg, onAccount }: { section: Section; arg: s
   const needsData = section === "people" || section === "workspace"
   return (
     <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto p-4 lg:p-8">
-      <div className="@container mx-auto flex w-full max-w-5xl flex-col gap-6">
+      <div className={cn("@container mx-auto flex w-full flex-col gap-6", info.area === "personal" ? "max-w-2xl" : "max-w-5xl")}>
         <header>
           {section === "connect" && (
             <button
@@ -50,7 +52,9 @@ export function Settings({ section, arg, onAccount }: { section: Section; arg: s
         {section === "workspace" && data && <WorkspacePage key={arg} data={data} focus={arg} />}
         {section === "people" && data && <SettingsPeople data={data} />}
         {section === "rules" && <SettingsRules owner={owner} />}
-        {section === "account" && <SettingsAccount user={user} onChange={onAccount} />}
+        {section === "account" && <SettingsProfile user={user} onChange={onAccount} />}
+        {section === "security" && <SettingsSecurity user={user} onChange={onAccount} />}
+        {section === "appearance" && <SettingsAppearance />}
         {section === "internet" && <SettingsInternet />}
         {section === "activity" && <ActivityLog />}
       </div>

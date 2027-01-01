@@ -31,7 +31,7 @@ export function CommandPalette(props: { domains: Domain[]; onMail: (f: Partial<F
     ...(owner ? [{ id: "connect", group: CREATE, icon: GlobeIcon, label: tr("Hubungkan domain"), words: tr("tambah cloudflare akun baru tunnel"), run: () => go("connect") }] : []),
     { id: "inbox", group: OPEN, icon: InboxIcon, label: tr("Semua email"), words: tr("inbox kotak masuk"), run: () => props.onMail({ domain: null, spam: false }) },
     { id: "spam", group: OPEN, icon: OctagonAlertIcon, label: "Spam", run: () => props.onMail({ domain: null, spam: true }) },
-    ...sectionsFor(user).map((s) => ({ id: `s-${s.id}`, group: OPEN, icon: s.icon, label: s.label, words: tr("pengaturan {0}", s.hint), run: () => go(s.id) })),
+    ...sectionsFor(user).map((s) => ({ id: `s-${s.id}`, group: OPEN, icon: s.icon, label: s.label, words: s.area === "personal" ? tr("akun saya pengaturan {0}", s.hint) : tr("pengaturan {0}", s.hint), run: () => go(s.id) })),
     ...props.domains.flatMap((d) =>
       d.addresses.map((a) => ({
         id: `m-${a.address}`,

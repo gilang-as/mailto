@@ -10,6 +10,8 @@ const PATHS: Record<Section, string> = {
   people: "orang",
   rules: "blokir",
   account: "akun",
+  security: "keamanan",
+  appearance: "tampilan",
   activity: "aktivitas",
   internet: "internet",
 }

@@ -14,7 +14,7 @@ Hanya menerima, tidak bisa mengirim atau membalas email.
 - Email menunggu di Cloudflare selama server mati, lalu dihapus dari sana setelah terkirim
 - Verifikasi dua langkah, dan inbox yang bisa dibuka dari internet lewat HTTPS
 - Bahasa Indonesia dan Inggris: mengikuti bahasa browser, bisa diganti lewat tombol bahasa di kanan atas
-- Anti spam, batas pemakaian harian, 12 tema, dan bisa dipasang sebagai PWA
+- Anti spam, batas pemakaian harian, mode terang dan gelap dengan 6 warna, dan bisa dipasang sebagai PWA
 
 ```
 Email → Email Routing (catch-all tiap domain) → Worker → R2 (.eml) + D1 (antrean)
@@ -64,7 +64,7 @@ Buka <http://localhost:8788>, lalu buat super admin dengan kode dari `data/setup
 Emailnya boleh di luar Mailto, karena domainmu baru ditambahkan setelah itu.
 
 Setelah itu klik **Hubungkan domain pertamamu**. Mailto memandu dari Cloudflare sampai email pertama masuk; domain berikutnya tinggal beberapa
-langkah, karena yang sudah beres dilewati. Selebihnya ada di **Kelola & pengaturan**, di kiri bawah:
+langkah, karena yang sudah beres dilewati. Selebihnya ada di **Kelola workspace**, di kiri bawah:
 
 - **Ringkasan:** apakah email masuk dengan lancar, apa yang belum lengkap, dan bagian mana yang putus.
 - **Workspace:** akun Cloudflare, domain di dalamnya, alamat, dan pembacanya dalam satu halaman. Tampilan **Peta** menunjukkan siapa membaca apa.
@@ -90,7 +90,7 @@ Aturannya:
 
   Admin domain hanya bisa mengurus user yang semua alamatnya ada di domainnya. Admin tidak otomatis melihat email orang lain, tetapi
   ia bisa memasang alamat ke akun lain atau mereset password; semua itu tercatat di **Aktivitas**.
-- **Verifikasi dua langkah:** dinyalakan tiap orang di **Akun saya**, dengan 8 kode cadangan. Kalau HP dan kodenya hilang, admin mematikannya dari
+- **Verifikasi dua langkah:** dinyalakan tiap orang di **Akun saya > Keamanan**, dengan 8 kode cadangan. Kalau HP dan kodenya hilang, admin mematikannya dari
   **Orang**. Super admin satu-satunya bisa memakai perintah di server:
   `docker compose run --rm mailto mailto-server /etc/mailto/config.toml reset-2fa EMAIL`
 - **Buka dari internet:** menu dengan empat langkah untuk memberi inbox alamat HTTPS sendiri, misalnya `inbox.domainku.com`. Dari sana admin wajib
@@ -196,7 +196,7 @@ aturan alamat khusus yang sudah ada di Email Routing tetap didahulukan.
 
 ## Tampilan dan PWA
 
-- **Tema:** warnanya ada di `web/src/index.css`, pilihannya disimpan per browser oleh `web/public/theme.js`.
+- **Tampilan:** mode dan warnanya dipilih di **Akun saya > Tampilan** atau tombol tema di atas. Warnanya ada di `web/src/index.css`, pilihannya disimpan per browser oleh `web/public/theme.js`.
 - **Ikon:** `web/public/icons/` dan `web/public/favicon.ico`. `maskable-512.png` dan `apple-touch-icon.png` dibuat
   tanpa sudut transparan, karena Android dan iOS memotong sudutnya sendiri.
 - **Pasang sebagai aplikasi:** hanya bisa dari `http://localhost` atau alamat HTTPS, bukan `http://IP-server`.

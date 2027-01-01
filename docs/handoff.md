@@ -47,6 +47,8 @@ Workspace, cukup sekali deploy, dan selebihnya lewat UI. Rincian dan urutannya m
 | Link undangan dan password sementara tidak mematikan dua langkah | Mematikannya tindakan terpisah yang tercatat di Aktivitas |
 | README utama bahasa Inggris, versi Indonesia di `README.id.md` | Permintaan pemilik proyek, untuk open source. Panduan di `docs/` tetap bahasa Indonesia |
 | UI dua bahasa, ikut bahasa browser dan bisa diganti | Permintaan pemilik proyek. Diterjemahkan di web saja, jadi server dan Worker tidak berubah |
+| Akun saya terpisah dari Kelola workspace | Permintaan pemilik proyek. Akun saya untuk semua orang, dibuka dari profil di kiri bawah; daftar blokir pribadi ada di sana, blokir untuk semua ada di Kelola workspace |
+| Tema = satu mode dan satu warna | Permintaan pemilik proyek; pilihan lama dipindahkan otomatis di `theme.js` |
 | Lisensi MIT | Dipilih pemilik proyek, 1 Januari 2027 |
 | Tidak ada service worker di PWA | Email tidak disimpan di browser |
 

@@ -47,8 +47,8 @@ Inggrisnya di [README.md](README.md). Kalau cara pakai berubah, ubah keduanya.
 | `server/src/{mail,spam,store,config}.rs` | Parse email, skor spam, S3, `config.toml` |
 | `web/src/root.tsx` | Memilih wizard, login, halaman undangan, atau inbox |
 | `web/src/App.tsx` | Inbox |
-| `web/src/components/settings.tsx`, `settings-*.tsx` | Halaman kelola: Ringkasan, Orang, Aturan blokir, Akun saya. Daftar bagian dan perannya ada di `web/src/lib/sections.ts` |
-| `web/src/components/two-step.tsx`, `settings-internet.tsx` | Dua langkah di Akun saya dan halaman masuk; Buka dari internet |
+| `web/src/components/settings.tsx`, `settings-*.tsx` | Kelola workspace (Ringkasan, Orang, Aturan blokir, dan lainnya) dan Akun saya (Profil, Keamanan, Tampilan). Daftar bagian dan perannya ada di `web/src/lib/sections.ts` |
+| `web/src/components/two-step.tsx`, `settings-internet.tsx` | Dua langkah di Akun saya > Keamanan dan halaman masuk; Buka dari internet |
 | `web/src/components/workspace.tsx`, `workspace-map.tsx` | Akun > domain > alamat > orang: tampilan Susunan dan Peta |
 | `web/src/components/workspace-dialogs.tsx`, `person-form.tsx`, `address-form.tsx`, `connection-forms.tsx` | Semua dialog. Dibuka dari mana saja lewat `useWorkspace().open()` |
 | `web/src/components/connect-domain.tsx` | Alur Hubungkan domain; melewati langkah yang sudah beres |

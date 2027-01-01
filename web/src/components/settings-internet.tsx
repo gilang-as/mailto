@@ -95,8 +95,8 @@ export function SettingsInternet() {
         <Step number={1} title={tr("Nyalakan verifikasi dua langkah")} done={user.totp}>
           <p className="text-muted-foreground">{tr("Dari internet siapa pun bisa mencoba menebak password, jadi akunmu perlu kunci kedua.")}</p>
           {!user.totp && (
-            <Button className="w-fit" onClick={() => go("account")}>
-              {tr("Buka Akun saya")}
+            <Button className="w-fit" onClick={() => go("security")}>
+              {tr("Buka Keamanan")}
             </Button>
           )}
         </Step>

@@ -1,5 +1,4 @@
 import { SearchIcon } from "lucide-react"
-import type { ReactNode } from "react"
 
 import { LanguageMenu } from "@/components/language-menu"
 import { ThemeMenu } from "@/components/theme-menu"
@@ -12,7 +11,7 @@ import { tr } from "@/lib/i18n"
 type Crumb = { label: string; onClick?: () => void }
 
 /** Yang terakhir adalah tempat sekarang. */
-export function SiteHeader({ path, account, onSearch }: { path: Crumb[]; account: ReactNode; onSearch: () => void }) {
+export function SiteHeader({ path, onSearch }: { path: Crumb[]; onSearch: () => void }) {
   return (
     <header className="flex h-(--header-height) shrink-0 items-center gap-2 border-b px-4">
       <SidebarTrigger className="-ml-1" aria-label={tr("Buka atau tutup menu")} />
@@ -44,7 +43,6 @@ export function SiteHeader({ path, account, onSearch }: { path: Crumb[]; account
       </Button>
       <LanguageMenu />
       <ThemeMenu />
-      {account}
     </header>
   )
 }

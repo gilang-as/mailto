@@ -1,7 +1,7 @@
 // Dimuat sebelum halaman digambar supaya tema tidak berkedip. File terpisah karena CSP melarang script inline.
 ;(() => {
   const KEY = "mailto-theme"
-  const PALETTES = ["sakura", "spring", "winter", "summer", "fall", "java"]
+  const COLORS = ["sakura", "spring", "winter", "summer", "fall", "java"]
   const media = matchMedia("(prefers-color-scheme: dark)")
   const root = document.documentElement
 
@@ -12,18 +12,16 @@
     } catch {
       // Pengaturan rusak atau penyimpanan diblokir: pakai bawaan.
     }
-    const palette = (value) => (PALETTES.includes(value) ? value : "winter")
-    return {
-      mode: ["light", "dark"].includes(saved?.mode) ? saved.mode : "system",
-      light: palette(saved?.light),
-      dark: palette(saved?.dark),
-    }
+    const mode = ["light", "dark"].includes(saved?.mode) ? saved.mode : "system"
+    // Dulu warna terang dan gelap dipilih terpisah; yang dipakai mode itu menjadi warnanya.
+    const color = saved?.color ?? (mode === "dark" ? saved?.dark : saved?.light)
+    return { mode, color: COLORS.includes(color) ? color : "winter" }
   }
 
   function apply(theme = read()) {
     const dark = theme.mode === "dark" || (theme.mode === "system" && media.matches)
     root.classList.toggle("dark", dark)
-    root.dataset.palette = dark ? theme.dark : theme.light
+    root.dataset.palette = theme.color
     const color = getComputedStyle(root).getPropertyValue("--sidebar").trim()
     if (color) document.querySelector('meta[name="theme-color"]')?.setAttribute("content", color)
     favicon()

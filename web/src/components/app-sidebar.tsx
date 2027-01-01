@@ -13,6 +13,7 @@ import {
 } from "lucide-react"
 import { useState, type ReactNode } from "react"
 
+import { AccountMenu } from "@/components/account-menu"
 import { Collapse, StatusIcon } from "@/components/settings-parts"
 import { Button } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
@@ -37,7 +38,7 @@ import type { Route } from "@/hooks/use-route"
 import { useWorkspace } from "@/hooks/use-workspace"
 import type { Domain, Filter } from "@/lib/api"
 import { domainState, sourceState } from "@/lib/health"
-import { sectionsFor } from "@/lib/sections"
+import { sectionInfo, sectionsFor } from "@/lib/sections"
 import { cn } from "@/lib/utils"
 import { tr } from "@/lib/i18n"
 
@@ -164,7 +165,11 @@ function MailNav({ filter, domains, onMail, onSearch }: Props) {
               </SidebarMenuButton>
             </SidebarMenuItem>
             <SidebarMenuItem>
-              <SidebarMenuButton isActive={!filter.spam && filter.domain === null} tooltip={tr("Semua email")} onClick={() => pick({ domain: null, spam: false })}>
+              <SidebarMenuButton
+                isActive={!filter.spam && filter.domain === null}
+                tooltip={tr("Semua email")}
+                onClick={() => pick({ domain: null, spam: false })}
+              >
                 <InboxIcon />
                 <span>{tr("Semua email")}</span>
               </SidebarMenuButton>
@@ -218,32 +223,87 @@ function MailNav({ filter, domains, onMail, onSearch }: Props) {
           </SidebarGroup>
         )}
       </SidebarContent>
-      <SidebarFooter>
-        <SidebarMenu>
-          <SidebarMenuItem>
-            <SidebarMenuButton
-              tooltip={tr("Pengaturan")}
-              onClick={() => {
-                go(sectionsFor(user)[0].id)
-                setOpenMobile(false)
-              }}
-            >
-              <SettingsIcon />
-              <span>{manager ? tr("Kelola & pengaturan") : tr("Pengaturan")}</span>
-            </SidebarMenuButton>
-            {issues.length > 0 && (
-              <>
-                <SidebarMenuBadge>
-                  {issues.length}
-                  <span className="sr-only">{tr(" perlu perhatian")}</span>
-                </SidebarMenuBadge>
-                <span className="pointer-events-none absolute top-1 right-1 hidden size-2 rounded-full bg-destructive ring-2 ring-sidebar group-data-[collapsible=icon]:block" />
-              </>
-            )}
-          </SidebarMenuItem>
-        </SidebarMenu>
-      </SidebarFooter>
+      {manager && (
+        <SidebarFooter>
+          <SidebarMenu>
+            <SidebarMenuItem>
+              <SidebarMenuButton
+                tooltip={tr("Kelola workspace")}
+                onClick={() => {
+                  go(sectionsFor(user, "workspace")[0].id)
+                  setOpenMobile(false)
+                }}
+              >
+                <SettingsIcon />
+                <span>{tr("Kelola workspace")}</span>
+              </SidebarMenuButton>
+              {issues.length > 0 && (
+                <>
+                  <SidebarMenuBadge>
+                    {issues.length}
+                    <span className="sr-only">{tr(" perlu perhatian")}</span>
+                  </SidebarMenuBadge>
+                  <span className="pointer-events-none absolute top-1 right-1 hidden size-2 rounded-full bg-destructive ring-2 ring-sidebar group-data-[collapsible=icon]:block" />
+                </>
+              )}
+            </SidebarMenuItem>
+          </SidebarMenu>
+        </SidebarFooter>
+      )}
     </>
+  )
+}
+
+function BackToMail({ onMail }: Pick<Props, "onMail">) {
+  const { setOpenMobile } = useSidebar()
+  return (
+    <SidebarMenuItem>
+      <SidebarMenuButton
+        tooltip={tr("Kembali ke email")}
+        onClick={() => {
+          onMail({})
+          setOpenMobile(false)
+        }}
+      >
+        <ArrowLeftIcon />
+        <span>{tr("Kembali ke email")}</span>
+      </SidebarMenuButton>
+    </SidebarMenuItem>
+  )
+}
+
+/** Pengaturan diri sendiri, terpisah dari pengaturan workspace. */
+function AccountNav({ route, onMail }: Props) {
+  const { user, go } = useWorkspace()
+  const { setOpenMobile } = useSidebar()
+  return (
+    <SidebarContent>
+      <SidebarGroup className="pt-0">
+        <SidebarMenu>
+          <BackToMail onMail={onMail} />
+        </SidebarMenu>
+      </SidebarGroup>
+      <SidebarGroup>
+        <SidebarGroupLabel>{tr("Akun saya")}</SidebarGroupLabel>
+        <SidebarMenu>
+          {sectionsFor(user, "personal").map(({ icon: Icon, ...s }) => (
+            <SidebarMenuItem key={s.id}>
+              <SidebarMenuButton
+                isActive={route?.section === s.id}
+                tooltip={s.label}
+                onClick={() => {
+                  go(s.id)
+                  setOpenMobile(false)
+                }}
+              >
+                <Icon />
+                <span>{s.label}</span>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+          ))}
+        </SidebarMenu>
+      </SidebarGroup>
+    </SidebarContent>
   )
 }
 
@@ -280,19 +340,8 @@ function ManageNav({ route, onMail }: Props) {
     <SidebarContent>
       <SidebarGroup className="pt-0">
         <SidebarMenu>
-          <SidebarMenuItem>
-            <SidebarMenuButton
-              tooltip={tr("Kembali ke email")}
-              onClick={() => {
-                onMail({})
-                setOpenMobile(false)
-              }}
-            >
-              <ArrowLeftIcon />
-              <span>{tr("Kembali ke email")}</span>
-            </SidebarMenuButton>
-          </SidebarMenuItem>
-          {sectionsFor(user).map(({ icon: Icon, ...s }) => (
+          <BackToMail onMail={onMail} />
+          {sectionsFor(user, "workspace").map(({ icon: Icon, ...s }) => (
             <SidebarMenuItem key={s.id}>
               <SidebarMenuButton
                 isActive={route?.section === s.id ? !route.arg : s.id === "workspace" && route?.section === "connect"}
@@ -353,6 +402,8 @@ function ManageNav({ route, onMail }: Props) {
 
 /** Dua menu dalam satu tempat: kotak masuk, atau kelola workspace. */
 export function AppSidebar(props: Props) {
+  const { user } = useWorkspace()
+  const area = props.route && sectionInfo(user, props.route.section)?.area
   return (
     <Sidebar variant="inset" collapsible="icon">
       {/* Di HP Sidebar tidak meneruskan className, jadi warnanya dipasang di sini. */}
@@ -368,7 +419,8 @@ export function AppSidebar(props: Props) {
           </div>
           <NewButton />
         </SidebarHeader>
-        {props.route ? <ManageNav {...props} /> : <MailNav {...props} />}
+        {!props.route ? <MailNav {...props} /> : area === "personal" ? <AccountNav {...props} /> : <ManageNav {...props} />}
+        <AccountMenu />
       </div>
     </Sidebar>
   )

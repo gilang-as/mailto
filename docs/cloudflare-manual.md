@@ -133,7 +133,7 @@ Perbarui server dulu, baru Worker. Ulangi B4 langkah 4 dengan `worker.js` yang b
 
 Panduan yang sama ada di Mailto: **Buka dari internet**.
 
-1. Nyalakan verifikasi dua langkah di **Akun saya**.
+1. Nyalakan verifikasi dua langkah di **Akun saya > Keamanan**.
 2. Di **Buka dari internet**, isi alamat inbox, misalnya `inbox.domainku.com`. Harus berbeda dari alamat jalur email.
 3. Di Cloudflare, buka tunnel yang dipakai Mailto, tab **Routes > Add route > Published application**:
    - Subdomain `inbox`, domain `domainku.com`.

@@ -23,7 +23,7 @@ It **cannot send or reply**. Use it for the addresses you only need to read: `sa
 - **Two-step verification,** and an optional HTTPS address to read mail from anywhere.
 - **Spam scoring and block rules.** Remote images stay blocked until you allow them.
 - **Guided setup.** Step-by-step Cloudflare instructions inside the app, with animated illustrations and ready-to-paste values.
-- English and Indonesian, keyboard shortcuts, 12 themes, phone layout, installable as an app.
+- English and Indonesian, keyboard shortcuts, light and dark mode in 6 colors, phone layout, installable as an app.
 
 ## Screenshots
 
@@ -128,7 +128,7 @@ For another Cloudflare account, use a second config file and pass `-c wrangler.a
 
 ### 3. Read mail from anywhere (optional)
 
-By default the inbox opens only on the server itself. To give it an HTTPS address, turn on two-step verification in **My account**, then follow
+By default the inbox opens only on the server itself. To give it an HTTPS address, turn on two-step verification in **My account > Security**, then follow
 **Open from the internet**. It uses the same tunnel with a second hostname, `inbox.example.com` to `http://127.0.0.1:8788`.
 Admins must use two-step verification there, and you can require it for everyone.
 
