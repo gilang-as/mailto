@@ -20,6 +20,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: docker build --build-arg "VERSION=${GITHUB_REF_NAME#v}" --target packages --output packages .
+      # The release is only published when the packages really install and start on both architectures
+      - name: Install the packages on this machine
+        run: |
+          sudo env MAILTO_LANG=en bash install.sh --yes --from packages
+          curl -fsS --retry 15 --retry-delay 2 --retry-all-errors -o /dev/null http://127.0.0.1:8788/
+          systemctl is-active mailto mailto-rustfs mailto-update.path
+          sudo journalctl -u mailto -o cat | grep -F "Mailto ${GITHUB_REF_NAME#v}"
+          sudo systemctl stop mailto mailto-rustfs
       - uses: actions/upload-artifact@v4
         with: { name: "packages-${{ matrix.arch }}", path: packages, retention-days: 1 }
       - name: Image
@@ -29,6 +37,9 @@ jobs:
         run: |
           echo "$TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
           docker build --build-arg "VERSION=${GITHUB_REF_NAME#v}" --label "org.opencontainers.image.source=https://github.com/${{ github.repository }}" -t "$IMAGE" .
+          cp -R deploy/docker "$RUNNER_TEMP/compose" && cd "$RUNNER_TEMP/compose" && sh init.sh
+          MAILTO_IMAGE=$IMAGE docker compose up -d
+          curl -fsS --retry 15 --retry-delay 2 --retry-all-errors -o /dev/null http://127.0.0.1:8788/
           docker push "$IMAGE"
   publish:
     needs: build
