@@ -25,6 +25,8 @@ pub struct Content {
     pub html: Option<String>,
     pub text: String,
     pub attachments: Vec<AttachmentInfo>,
+    /// Header asli dari yang paling atas, untuk halaman detail.
+    pub headers: Vec<(String, String)>,
 }
 
 #[derive(Serialize)]
@@ -34,6 +36,8 @@ pub struct AttachmentInfo {
     pub mime: String,
     pub size: usize,
     pub dangerous: bool,
+    /// Gambar yang sudah tampil di dalam isi email.
+    pub inline: bool,
 }
 
 pub fn summarize(raw: &[u8]) -> Summary {
@@ -64,6 +68,7 @@ pub fn content(raw: &[u8]) -> Content {
             html: None,
             text: String::from_utf8_lossy(raw).into_owned(),
             attachments: vec![],
+            headers: vec![],
         };
     };
     let addresses = |list: Option<mail_parser::AddressList<'_>>| -> Vec<String> {
@@ -77,13 +82,14 @@ pub fn content(raw: &[u8]) -> Content {
         })
         .unwrap_or_default()
     };
+    let html = m.html_bodies().collect::<Vec<_>>().join("\n");
     let has_html = m.html_body().any(|p| p.is_content_type("text", "html"));
     Content {
         from: addresses(m.from()),
         to: addresses(m.to()),
         cc: addresses(m.cc()),
         date: m.date().filter(|d| d.is_valid()).map(|d| d.to_rfc3339()),
-        html: has_html.then(|| inline_images(&m, m.html_bodies().collect::<Vec<_>>().join("\n"))),
+        html: has_html.then(|| inline_images(&m, html.clone())),
         text: plain_text(&m),
         attachments: m
             .attachments()
@@ -91,9 +97,12 @@ pub fn content(raw: &[u8]) -> Content {
             .map(|(index, p)| {
                 let name = name(&p, index);
                 let dangerous = crate::spam::is_dangerous(&name);
-                AttachmentInfo { index, name, mime: mime(&p), size: p.decoded_len(), dangerous }
+                let mime = mime(&p);
+                let inline = is_image(&mime) && needle(&p).is_some_and(|cid| html.contains(&cid));
+                AttachmentInfo { index, name, mime, size: p.decoded_len(), dangerous, inline }
             })
             .collect(),
+        headers: crate::spam::headers(raw),
     }
 }
 
@@ -119,13 +128,21 @@ fn mime(part: &MessagePart<'_>) -> String {
         .unwrap_or_else(|| "application/octet-stream".into())
 }
 
+fn is_image(mime: &str) -> bool {
+    ["image/png", "image/jpeg", "image/jpg", "image/gif", "image/webp"].iter().any(|i| mime.eq_ignore_ascii_case(i))
+}
+
+/// Cara bagian ini dirujuk dari HTML.
+fn needle(part: &MessagePart<'_>) -> Option<String> {
+    let cid = part.content_id()?.trim_matches(['<', '>']);
+    (!cid.is_empty()).then(|| format!("cid:{cid}"))
+}
+
 /// Gambar `cid:` ada di dalam email itu sendiri, jadi disisipkan sebagai data URI.
 fn inline_images(m: &Message<'_>, mut html: String) -> String {
     for part in m.parts() {
-        let Some(cid) = part.content_id() else { continue };
-        let needle = format!("cid:{}", cid.trim_matches(['<', '>']));
         let mime = mime(&part).to_ascii_lowercase();
-        if needle.len() > 4 && matches!(mime.as_str(), "image/png" | "image/jpeg" | "image/jpg" | "image/gif" | "image/webp") && html.contains(&needle) {
+        if let Some(needle) = needle(&part).filter(|n| is_image(&mime) && html.contains(n)) {
             html = html.replace(&needle, &format!("data:{mime};base64,{}", BASE64_STANDARD.encode(part.decoded())));
         }
     }
@@ -150,7 +167,16 @@ mod tests {
         assert!(c.html.unwrap().contains("data:image/png;base64,AAEC"));
         let pdf = c.attachments.iter().find(|a| a.name == "faktur.pdf").unwrap();
         assert_eq!(pdf.mime, "application/pdf");
+        assert_eq!(c.attachments.iter().map(|a| a.inline).collect::<Vec<_>>(), [true, false]);
         assert_eq!(attachment(SAMPLE.as_bytes(), pdf.index).unwrap().1, b"%PDF");
+    }
+
+    #[test]
+    fn lists_invites_and_headers() {
+        let raw = "Received: from a by b;\r\n Tue, 29 Dec 2026 10:00:00 +0700\r\nFrom: a@luar.com\r\nContent-Type: multipart/alternative; boundary=x\r\n\r\n--x\r\nContent-Type: text/plain\r\n\r\nUndangan\r\n--x\r\nContent-Type: text/html\r\n\r\n<p>Undangan</p>\r\n--x\r\nContent-Type: text/calendar; method=REQUEST\r\n\r\nBEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n--x--\r\n";
+        let c = content(raw.as_bytes());
+        assert_eq!(c.headers[0], ("Received".into(), "from a by b; Tue, 29 Dec 2026 10:00:00 +0700".into()));
+        assert_eq!(c.attachments.iter().map(|a| a.mime.as_str()).collect::<Vec<_>>(), ["text/calendar"]);
     }
 
     #[test]

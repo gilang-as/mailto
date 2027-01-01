@@ -1,3 +1,4 @@
+import { feel, type Face } from "@/lib/face"
 import { fromServer, tr } from "@/lib/i18n"
 import type { TagColor } from "@/lib/tags"
 
@@ -48,8 +49,12 @@ export type Content = {
   date: string | null
   html: string | null
   text: string
-  attachments: { index: number; name: string; mime: string; size: number; dangerous: boolean }[]
+  attachments: Attachment[]
+  /** Dari yang paling atas, yaitu yang ditambahkan terakhir. */
+  headers: [name: string, value: string][]
 }
+/** inline: gambar yang sudah tampil di dalam isi email. */
+export type Attachment = { index: number; name: string; mime: string; size: number; dangerous: boolean; inline: boolean }
 
 /** super: semuanya. admin: user dan alamat di domain yang dikelolanya. */
 export type Role = "super" | "admin" | "user"
@@ -68,6 +73,8 @@ export type User = {
   must_change: boolean
   /** Verifikasi dua langkah menyala. */
   totp: boolean
+  /** `null`: wajah bawaan, dibuat dari email utamanya. */
+  face: Face | null
 }
 
 /** `must_totp`: dibuka dari internet dan harus menyalakan dua langkah dulu. */
@@ -174,8 +181,10 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   if (!res.ok) {
     if (res.status === 401 && path !== "/api/login") dispatchEvent(new Event(SIGNED_OUT))
     const body = await res.json().catch(() => null)
+    if (init?.method) feel("error")
     throw new Error(body?.error ? fromServer(body.error) : tr("Server menjawab HTTP {0}", res.status))
   }
+  if (init?.method && !path.endsWith("/read")) feel("saved")
   return res.status === 204 ? (undefined as T) : res.json()
 }
 
@@ -216,6 +225,7 @@ export const api = {
   linkInfo: (token: string) => post<{ login: string }>("/api/link", { token }),
   acceptLink: (token: string, password: string) => post("/api/link/accept", { token, password }),
   changePassword: (current: string, password: string) => post("/api/password", { current, password }),
+  setFace: (face: Face | null) => post("/api/face", face, "PUT"),
   addresses: () => request<string[]>("/api/addresses"),
   createAddress: (address: string) => post("/api/addresses", { address }),
   keys: () => request<ApiKey[]>("/api/keys"),

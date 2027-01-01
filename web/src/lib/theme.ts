@@ -3,7 +3,7 @@ import { useSyncExternalStore } from "react"
 import { tr } from "@/lib/i18n"
 
 export type Mode = "light" | "dark" | "system"
-export type Color = "sakura" | "spring" | "winter" | "summer" | "fall" | "java"
+export type Color = "default" | "sakura" | "spring" | "winter" | "summer" | "fall" | "java"
 export type Theme = { mode: Mode; color: Color }
 
 declare global {
@@ -20,6 +20,7 @@ export const MODES: { id: Mode; name: string }[] = [
 ]
 
 export const COLORS: { id: Color; name: string }[] = [
+  { id: "default", name: tr("Tanpa warna") },
   { id: "sakura", name: "Sakura" },
   { id: "spring", name: "Spring" },
   { id: "winter", name: "Winter" },

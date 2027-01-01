@@ -69,6 +69,23 @@ test("password sementara hanya bisa dipakai untuk menggantinya", async () => {
   expect((await new Client(server.ui).login("sari@satu.com", temp)).status).toBe(401)
 })
 
+test("wajah: tiap orang mengubah miliknya sendiri, dengan isi yang dibatasi", async () => {
+  const dewi = await join_(user("dewi@satu.com"))
+  const face = { letter: false, shape: "cat", skin: 301, color: "#18181b", eyes: "#4ade80", depth: true, follow: true, react: true, reactions: { click: "wink" } }
+  const mine = async () => (await dewi.get("/api/session")).body.user.face
+  expect(await mine()).toBeNull()
+  expect((await dewi.put("/api/face", face)).status).toBe(204)
+  expect(await mine()).toEqual(face)
+  expect((await boss.get("/api/session")).body.user.face).toBeNull()
+  for (const bad of [{ shape: "Cat<" }, { color: "red" }, { eyes: "#12345é" }, { skin: 10_000 }, { reactions: { click: "url(x)" } }]) {
+    expect((await dewi.put("/api/face", { ...face, ...bad })).status).toBe(400)
+  }
+  expect((await dewi.put("/api/face", { ...face, lain: 1 })).status).toBe(422)
+  expect((await dewi.put("/api/face", null)).status).toBe(204)
+  expect(await mine()).toBeNull()
+  expect((await new Client(server.ui).put("/api/face", face)).status).toBe(401)
+})
+
 test("tiap peran hanya bisa memakai route miliknya", async () => {
   const biasa = await join_(user("biasa@dua.com"))
   const admin = await join_(user("dina@satu.com", { role: "admin", manage_domains: ["satu.com"] }))

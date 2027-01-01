@@ -1,6 +1,6 @@
 import { ChevronsUpDownIcon, LogOutIcon } from "lucide-react"
 
-import { Avatar } from "@/components/settings-parts"
+import { FaceAvatar } from "@/components/face"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -31,7 +31,7 @@ export function AccountMenu() {
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <SidebarMenuButton size="lg" aria-label={`${tr("Akun")}: ${user.name}`} title={user.login}>
-                <Avatar name={user.name} className="size-8" />
+                <FaceAvatar user={user} size={36} live className="pointer-events-none" />
                 <span className="grid min-w-0 flex-1 leading-tight group-data-[collapsible=icon]:hidden">
                   <span className="truncate font-medium">{user.name}</span>
                   <span className="truncate text-xs text-muted-foreground">{user.login}</span>

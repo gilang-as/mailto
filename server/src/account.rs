@@ -17,7 +17,7 @@ use crate::{
     auth,
     totp,
     ui::{App, Error, Origin, Result, SessionId, Ui},
-    users::{Access, Checked, SESSION_SECS, User, UserInput, valid_email},
+    users::{Face, Access, Checked, SESSION_SECS, User, UserInput, valid_email},
 };
 
 const COOKIE: &str = "mailto_session";
@@ -41,6 +41,7 @@ pub fn public() -> Router<Arc<Ui>> {
 pub fn member() -> Router<Arc<Ui>> {
     Router::new()
         .route("/api/password", post(change_password))
+        .route("/api/face", put(set_face))
         .route("/api/addresses", get(my_addresses).post(create_address))
 }
 
@@ -248,6 +249,14 @@ async fn change_password(State(ui): App, Extension(user): Extension<User>, Exten
     let hash = auth::hash(b.password).await?;
     ui.db.change_password(user.id, hash, auth::digest(&token)).await?.map_err(bad)?;
     Ok(cookie(origin, &token, SESSION_SECS))
+}
+
+/// `null` kembali ke wajah bawaan. Setiap orang hanya mengubah wajahnya sendiri.
+async fn set_face(State(ui): App, Extension(user): Extension<User>, Json(face): Json<Option<Face>>) -> Result<StatusCode> {
+    if face.as_ref().is_some_and(|f| !f.valid()) {
+        return Err(bad("Wajah ini tidak dikenal"));
+    }
+    done(ui.db.set_face(user.id, face).await?)
 }
 
 async fn my_addresses(State(ui): App, Extension(user): Extension<User>) -> Result<Response> {

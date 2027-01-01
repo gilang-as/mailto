@@ -4,7 +4,7 @@ The same diagrams as images and as Mermaid, so they can be edited as text. The S
 
 ## Architecture
 
-![Email flows from senders through Cloudflare Email Routing, a Worker and a Tunnel to your server, which stores it in RustFS and SQLite](images/architecture.png)
+![Email flows from senders through Cloudflare Email Routing, a Worker and a Tunnel to your server, which stores it in RustFS and SQLite by default](images/architecture.png)
 
 ```mermaid
 flowchart LR
@@ -21,7 +21,7 @@ flowchart LR
   subgraph home["Your server (Docker Compose)"]
     cloudflared["cloudflared"] --> ingest["Mailto server<br/>port 8787: ingest"]
     ingest --> rustfs[("RustFS<br/>.eml files")]
-    ingest --> sqlite[("SQLite<br/>index, users, permissions")]
+    ingest --> sqlite[("SQLite or PostgreSQL<br/>index, users, permissions")]
     ui["Mailto server<br/>port 8788: inbox"] --> rustfs
     ui --> sqlite
   end
@@ -41,7 +41,7 @@ sequenceDiagram
   participant W as Worker
   participant Q as R2 and D1
   participant M as Mailto server
-  participant D as RustFS and SQLite
+  participant D as Storage and database
 
   S->>W: Email
   W->>M: POST /check

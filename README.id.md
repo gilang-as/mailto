@@ -13,9 +13,16 @@ Hanya menerima, tidak bisa mengirim atau membalas email.
 - Alamat yang tidak terdaftar ditolak sebelum email disimpan
 - Email menunggu di Cloudflare selama server mati, lalu dihapus dari sana setelah terkirim
 - Tag dan filter otomatis milik tiap orang: email yang cocok dengan pengirim, alamat, atau kata langsung diberi tag
-- Verifikasi dua langkah, dan inbox yang bisa dibuka dari internet lewat HTTPS
+- Tag bisa bertingkat, dan grup seperti `tech@` atau `cs@` bisa dibuat, diubah, dan dihapus
+- Pemantauan tiap domain: email masuk, spam, ditolak, waktu sampai, jam ramai, penyimpanan, dan keadaan jalurnya
+- Akses AI lewat MCP: tiap orang membuat kuncinya sendiri, hanya untuk membaca email miliknya
+- SQLite atau PostgreSQL, RustFS atau S3 lain, dipasang dengan Docker atau langsung di VM
+- Verifikasi dua langkah, wajib untuk admin yang masuk lewat internet
 - Bahasa Indonesia dan Inggris: mengikuti bahasa browser, bisa diganti di **Akun saya > Tampilan**
-- Anti spam, batas pemakaian harian, mode terang dan gelap dengan 6 warna, dan bisa dipasang sebagai PWA
+- Isi email dibersihkan, diisolasi, dan selalu di tengah. Undangan acara, kontak, dan link YouTube atau Vimeo tampil sebagai kartu; lampiran gambar, PDF, video, audio, dan teks bisa dilihat dulu. Bisa mengunduh email asli, semua lampiran (.zip), atau mencetaknya ke PDF
+- **Detail** di tiap email: hasil SPF, DKIM, dan DMARC, perjalanan dengan jedanya, semua header, dan kode aslinya
+- Wajah bergerak sebagai avatar ([BoopFace](https://github.com/CX-ArtLab/BoopFace)): dibuatkan atau diatur sendiri di **Akun saya > Profil > Ubah wajah**, mengikuti kursor, dan bereaksi pada yang kamu lakukan. Tiap reaksinya bisa diganti atau dimatikan
+- Anti spam, batas pemakaian harian, mode terang dan gelap tanpa warna atau dengan 6 warna, dan bisa dipasang sebagai PWA
 
 ```
 Email → Email Routing (catch-all tiap domain) → Worker → R2 (.eml) + D1 (antrean)
@@ -24,13 +31,13 @@ Email → Email Routing (catch-all tiap domain) → Worker → R2 (.eml) + D1 (a
                                                   ▼
                               Tunnel 1, Tunnel 2, ... (dicoba berurutan)
                                                   ▼
-              Server lokal (Rust) → RustFS (S3, .eml) + SQLite (indeks) → ACK → R2 dan D1 dihapus
+              Server lokal (Rust) → RustFS atau S3 (.eml) + SQLite atau PostgreSQL (indeks) → ACK → R2 dan D1 dihapus
                                                   ▼
                                Web inbox (React + shadcn/ui), http://127.0.0.1:8788
 ```
 
-R2 dan D1 hanya dibersihkan setelah server lokal menyimpan email ke RustFS **dan** SQLite. Kalau tunnel, server,
-atau RustFS mati, email menunggu di Cloudflare. Email yang terkirim dua kali dengan ID sama tidak disimpan ganda.
+R2 dan D1 hanya dibersihkan setelah server lokal menyimpan email ke penyimpanan **dan** database. Kalau tunnel, server,
+atau penyimpanan mati, email menunggu di Cloudflare. Email yang terkirim dua kali dengan ID sama tidak disimpan ganda.
 
 Selama server mati, alamat tujuan tidak bisa ditanyakan, jadi semua email ditampung dulu. Setelah server hidup, email ke
 alamat yang tidak terdaftar dibuang tanpa pemberitahuan ke pengirimnya.
@@ -40,6 +47,7 @@ alamat yang tidak terdaftar dibuang tanpa pemberitahuan ke pengirimnya.
 | `worker/` | Cloudflare Worker (TypeScript) |
 | `server/` | Server lokal (Rust): penerima email, akun dan hak akses, inbox API, pengelola tunnel |
 | `web/` | UI (React + shadcn/ui), ikut tertanam di binary server |
+| `deploy/docker/`, `install.sh` | Dua cara memasang rilis |
 | `scripts/` | `init.sh` (kunci acak), `setup-domains.ts` (banyak domain) |
 | `docs/` | Panduan memasang di server, status proyek |
 | `assets/` | File asli logo dan favicon. Yang dipakai aplikasi ada di `web/public/` |
@@ -54,7 +62,13 @@ Melanjutkan pengembangan, termasuk dengan AI agent: mulai dari [AGENTS.md](AGENT
 
 ## 1. Server lokal
 
-Cukup Docker. RustFS, server Rust, web inbox, dan `cloudflared` jalan dalam satu Compose:
+| Cara | Mulai dengan |
+|---|---|
+| Docker | `deploy/docker/`: semua pengaturan di `.env`. SQLite bawaan, PostgreSQL dan S3 lain tinggal diisi |
+| VM Ubuntu/Debian tanpa Docker | `install.sh`: pilih database dan penyimpanan, lalu lanjut sampai selesai |
+| Docker dari kode | Perintah di bawah |
+
+Dua cara pertama butuh rilis yang sudah diterbitkan. Langkahnya ada di [docs/pasang-di-server.md](docs/pasang-di-server.md).
 
 ```sh
 ./scripts/init.sh                  # membuat .env dan config.toml dengan kunci acak
@@ -68,7 +82,9 @@ Setelah itu klik **Hubungkan domain pertamamu**. Mailto memandu dari Cloudflare 
 langkah, karena yang sudah beres dilewati. Selebihnya ada di **Kelola workspace**, di kiri bawah:
 
 - **Ringkasan:** apakah email masuk dengan lancar, apa yang belum lengkap, dan bagian mana yang putus.
-- **Workspace:** akun Cloudflare, domain di dalamnya, alamat, dan pembacanya dalam satu halaman. Tampilan **Peta** menunjukkan siapa membaca apa.
+- **Workspace:** satu kartu per domain. Klik untuk pemantauan lengkapnya: email masuk, spam, penyimpanan, jalur, dan alamatnya. Tampilan **Peta** menunjukkan siapa membaca apa.
+- **Jalur masuk:** tunnel dan akun Cloudflare. Tambah, ubah, sambungkan ulang, hentikan, lihat catatan, atau hapus.
+- **Grup:** satu alamat yang dibaca beberapa orang, misalnya `tech@`.
 - **Orang:** tulis namanya, emailnya dibuat otomatis. Alamat tambahan juga bisa langsung dibuat di situ.
 
 Tombol **Baru** membuat orang, alamat, atau domain dari mana saja. ⌘K (Ctrl K) mencari email, orang, domain, dan perintah.
@@ -94,8 +110,9 @@ Aturannya:
 - **Verifikasi dua langkah:** dinyalakan tiap orang di **Akun saya > Keamanan**, dengan 8 kode cadangan. Kalau HP dan kodenya hilang, admin mematikannya dari
   **Orang**. Super admin satu-satunya bisa memakai perintah di server:
   `docker compose run --rm mailto mailto-server /etc/mailto/config.toml reset-2fa EMAIL`
-- **Buka dari internet:** menu dengan empat langkah untuk memberi inbox alamat HTTPS sendiri, misalnya `inbox.domainku.com`. Dari sana admin wajib
-  memakai dua langkah; untuk semua orang bisa diwajibkan juga.
+- **Dari internet:** tambahkan hostname kedua di tunnel, misalnya `inbox.domainku.com` ke `http://127.0.0.1:8788`. Tidak ada yang perlu diisi di Mailto. Dari sana admin
+  wajib memakai dua langkah.
+- **Akses AI:** buat kunci di **Akun saya > Akses AI**. Halaman itu menampilkan alamat MCP dan perintah siap salin untuk Claude Code. Hanya bisa membaca.
 - **Blokir:** dari super admin berlaku untuk semua dan ditolak di Cloudflare; dari yang lain hanya masuk ke Spam miliknya.
 
 - **Akun Cloudflare:** satu akun berisi banyak domain. Mailto mencatat domain ada di akun mana dari email yang datang. Tunnel dan akun ditambah, diganti, dites, atau dihapus tanpa
@@ -105,7 +122,7 @@ Aturannya:
 
 Di dashboard Cloudflare (Networking > Tunnels), buat tunnel dan tambahkan published application, misalnya
 `mail-in.domainku.com` → `http://127.0.0.1:8787`. **Jangan** arahkan alamat ini ke port 8788; inbox
-punya alamat sendiri di **Buka dari internet**.
+punya hostname sendiri.
 
 Salin perintah pemasangan yang ditampilkan Cloudflare, lalu tempel di panduan **Hubungkan domain**. Mailto mengambil tokennya dan
 menjalankan `cloudflared` sendiri. Isi juga alamat jalurnya, lalu klik **Tes jalur**.
@@ -124,13 +141,12 @@ cp wrangler.example.jsonc wrangler.jsonc
 bunx wrangler login
 bunx wrangler r2 bucket create mailto-pending
 bunx wrangler d1 create mailto-queue                # salin database_id ke wrangler.jsonc
-bunx wrangler d1 migrations apply mailto-queue --remote
 bunx wrangler deploy
 bunx wrangler secret put TARGETS
 ```
 
-`TARGETS` berupa JSON. Tunnel dicoba dari atas; isinya disusunkan Mailto di panduan **Hubungkan domain**, atau lewat
-**Workspace > menu akun > Buat secret baru**. Untuk tunnel cadangan atau Access, lengkapi sendiri seperti ini:
+`TARGETS` berupa JSON. Tunnel dicoba dari atas; alamat dan secret-nya ada di kode yang disiapkan Mailto
+(**Jalur masuk > Kode Worker**), di baris `BUILT_IN`. Untuk tunnel cadangan atau Access, lengkapi sendiri seperti ini:
 
 ```json
 [
@@ -168,8 +184,8 @@ aturan alamat khusus yang sudah ada di Email Routing tetap didahulukan.
 ## Pemeliharaan
 
 - **Update dari versi dengan `[[tunnels]]` dan `[[sources]]`:** isinya diimpor otomatis sekali saat pertama kali jalan. Setelah itu yang
-  dipakai adalah **Workspace**, dan perubahan di `config.toml` diabaikan. Blok lamanya boleh dihapus setelah semuanya jalan.
-- **Ganti secret akun:** buat yang baru dari menu akunnya di **Workspace**. Yang lama tetap berlaku sampai yang baru dipakai, jadi tidak ada email yang tertahan.
+  dipakai adalah **Jalur masuk**, dan perubahan di `config.toml` diabaikan. Blok lamanya boleh dihapus setelah semuanya jalan.
+- **Ganti secret akun:** **Jalur masuk > Kode Worker**, lalu tempel kodenya di Cloudflare. Yang lama tetap berlaku sampai yang baru dipakai, jadi tidak ada email yang tertahan.
 - **Update dari versi dengan username:** backup `data/` dulu, karena versi lama tidak bisa membuka database yang sudah diperbarui. Admin lama
   menjadi super admin dan tetap masuk dengan username-nya, sampai email utamanya diisi di **Orang**.
 - **Update dari versi satu password:** backup `data/`, update server lebih dulu, baru Worker. Password `[ui]` di `config.toml`
@@ -191,7 +207,7 @@ aturan alamat khusus yang sudah ada di Email Routing tetap didahulukan.
   perubahannya terkirim bersama ACK email berikutnya.
 - **Tanpa Wrangler:** ikuti [docs/cloudflare-manual.md](docs/cloudflare-manual.md). Buat ulang `worker/manual/worker.js` dengan
   `cd worker && bun run manual` setelah mengubah kode.
-- **Backup:** `data/mail.db` dan volume Docker `rustfs_data`. `docker compose down -v` menghapus semua email.
+- **Backup:** database dan isi email, lihat [docs/pasang-di-server.md](docs/pasang-di-server.md). `docker compose down -v` menghapus semua email.
 - **Tes:** `cd worker && bun test`, `cd server && cargo test && cargo build`, lalu `bun test tests` dari folder utama
 - **Mengembangkan UI:** jalankan Compose, lalu `cd web && bun run dev`
 

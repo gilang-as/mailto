@@ -31,26 +31,34 @@ Inggrisnya di [README.md](README.md). Kalau cara pakai berubah, ubah keduanya.
 | File | Isi |
 |---|---|
 | `worker/src/index.ts` | Pintu masuk: handler email dan cron |
-| `worker/src/relay.ts` | Seluruh logika Worker: batas, blokir, cek alamat, antrean, kirim, hapus setelah ACK |
-| `worker/migrations/` | Skema D1 (`queue`, `usage`, `counters`, `blocks`) |
-| `worker/manual/` | Hasil build untuk ditempel di dashboard. `worker.js` jangan diedit tangan |
+| `worker/src/relay.ts` | Seluruh logika Worker: batas, blokir, cek alamat, antrean, kirim, hapus setelah ACK, dan tabel D1 (`SCHEMA`) |
+| `worker/manual/worker.js` | Hasil build, jangan diedit tangan. Mailto mengisi `BUILT_IN` dengan alamat dan secret saat disalin (`web/src/lib/cloudflare.ts`) |
 | `server/src/main.rs` | Urutan start: database, port, S3, tunnel, kode setup |
 | `server/src/ingest.rs` | Port 8787, tujuan tunnel: `/ingest`, `/check`, `/health` |
 | `server/src/ui.rs` | Port 8788: API inbox, file web, pemeriksaan Host, login, dan admin |
 | `server/src/account.rs` | Route wizard, login, undangan, password, alamat, `/api/admin/*` (`admin()` untuk kedua peran admin, `owner()` hanya super admin) |
 | `server/src/users.rs` | Skema versi 2 dan 3, peran, dan semua query user, sesi, domain, alamat, aktivitas |
-| `server/src/db.rs` | Koneksi SQLite, migrasi, email, pencarian, aturan blokir |
-| `server/src/totp.rs` | Skema versi 6, verifikasi dua langkah, kode cadangan, alamat inbox di internet, dan perintah `reset-2fa` |
+| `server/src/sql.rs` | Satu lapisan untuk SQLite dan PostgreSQL: parameter, baris, transaksi, sambung ulang |
+| `server/src/postgres.sql`, `import.rs` | Skema lengkap PostgreSQL, dan `import-sqlite` untuk pindah ke sana |
+| `server/src/stats.rs` | Skema versi 8, angka pemantauan per domain, grup, email yang ditolak |
+| `server/src/mcp.rs` | `/mcp` untuk AI (hanya baca) dan kuncinya di `/api/keys` |
+| `server/src/db.rs` | Migrasi SQLite, email, pencarian, aturan blokir |
+| `server/src/totp.rs` | Skema versi 6, verifikasi dua langkah, kode cadangan, dan perintah `reset-2fa` |
 | `server/src/tags.rs` | Skema versi 7 dan 8, tag bertingkat dan filter otomatis milik tiap orang |
 | `server/src/auth.rs` | argon2, token, pembatas percobaan login |
 | `server/src/connections.rs` | Skema versi 4 dan 5, tunnel dan akun Cloudflare dari UI, enkripsi token, impor dari `config.toml`, angka Ringkasan |
 | `server/src/tunnel.rs` | Satu proses `cloudflared` per tunnel; bisa ditambah, diganti, dan dihentikan selagi jalan |
-| `server/src/{mail,spam,store,config}.rs` | Parse email, skor spam, S3, `config.toml` |
+| `server/src/{mail,spam,store,config}.rs` | Parse email, skor spam, S3, `config.toml` dan variabel `MAILTO_*` |
+| `install.sh` | Pemasangan di VM dengan systemd. Paketnya dari target `paket` di `Dockerfile` |
+| `deploy/docker/` | Compose untuk pemakai, semua lewat `.env`. `compose.yml` di folder utama untuk build dari kode |
+| `.github/workflows/release.yml` | Paket dan image, hanya saat tag `v*` di-push |
 | `web/src/root.tsx` | Memilih wizard, login, halaman undangan, atau inbox |
 | `web/src/App.tsx` | Inbox |
 | `web/src/components/settings.tsx`, `settings-*.tsx` | Kelola workspace (Ringkasan, Orang, Aturan blokir, dan lainnya) dan Akun saya (Profil, Keamanan, Tampilan). Daftar bagian dan perannya ada di `web/src/lib/sections.ts` |
-| `web/src/components/two-step.tsx`, `settings-internet.tsx` | Dua langkah di Akun saya > Keamanan dan halaman masuk; Buka dari internet |
-| `web/src/components/workspace.tsx`, `workspace-map.tsx` | Akun > domain > alamat > orang: tampilan Susunan dan Peta |
+| `web/src/components/two-step.tsx` | Dua langkah di Akun saya > Keamanan dan halaman masuk |
+| `web/src/components/workspace.tsx`, `workspace-map.tsx`, `workspace-detail.tsx` | Kartu per domain, Peta, dan pemantauan satu domain |
+| `web/src/components/charts.tsx` | Grafik batang, dengan keterangan saat disentuh, papan ketik, dan tabel |
+| `web/src/components/settings-tunnels.tsx`, `settings-groups.tsx`, `settings-ai.tsx` | Jalur masuk dan akun Cloudflare, Grup, Akses AI |
 | `web/src/components/workspace-dialogs.tsx`, `person-form.tsx`, `address-form.tsx`, `connection-forms.tsx` | Semua dialog. Dibuka dari mana saja lewat `useWorkspace().open()` |
 | `web/src/components/connect-domain.tsx` | Alur Hubungkan domain; melewati langkah yang sudah beres |
 | `web/src/components/app-sidebar.tsx`, `command-palette.tsx` | Menu (kotak masuk dan kelola) dan pencarian ⌘K |
@@ -61,6 +69,10 @@ Inggrisnya di [README.md](README.md). Kalau cara pakai berubah, ubah keduanya.
 | `web/src/components/cloudflare-guide.tsx`, `guide-scene.tsx` | Langkah Cloudflare di dalam Hubungkan domain dan ilustrasi bergeraknya |
 | `docs/diagrams.md`, `docs/images/` | Diagram (Mermaid dan gambar) dan screenshot untuk README. Data di dalamnya contoh |
 | `tests/` | Tes akun, peran, dua langkah, dan koneksi lewat HTTP, dengan server sungguhan dan `cloudflared` tiruan |
+| `web/src/components/message-view.tsx`, `message-details.tsx`, `message-cards.tsx`, `attachments.tsx` | Halaman satu email: kartu undangan, kontak, dan video, pratinjau lampiran, dan jendela Detail |
+| `web/src/components/email-frame.tsx`, `web/src/lib/email-html.ts` | Isi email HTML: dibersihkan, CSP sendiri, iframe tanpa script, diketengahkan, dan diperkecil kalau lebar |
+| `web/src/lib/{invite,headers,zip,attachments}.ts` | Membaca undangan dan kontak, header, membuat ZIP, jenis lampiran yang boleh ditampilkan. Tesnya di `tests/reader.test.ts` |
+| `web/src/lib/face.ts`, `web/src/components/face.tsx`, `face-editor.tsx`, `web/src/hooks/use-reactions.ts` | Wajah (paket `boopface`): pilihan, tampilan, editor, dan kejadian yang membuatnya bereaksi lewat `feel()` |
 | `web/src/lib/i18n.ts`, `en.ts` | Dua bahasa: `tr()`, `fromServer()`, dan kamus Inggris |
 | `web/src/lib/api.ts` | Semua panggilan API dan tipenya |
 | `web/src/components/ui/` | Komponen shadcn/ui |
@@ -72,8 +84,8 @@ Inggrisnya di [README.md](README.md). Kalau cara pakai berubah, ubah keduanya.
 2. **Ragu berarti terima.** Worker menolak dengan `Address not found` hanya kalau server jelas menjawab `known: false`. Server mati,
    timeout, atau jawaban aneh: email masuk antrean. Sebelum admin dibuat, semua alamat diterima.
 3. **Kirim ulang aman.** Pasangan `(source, id)` unik; ID yang sama dengan ukuran berbeda dijawab 409.
-4. **Alamat jalur email tidak pernah menampilkan inbox.** Port ingest dan port UI terpisah, dengan alamat berbeda. Inbox hanya menjawab alamat internet
-   yang diisi super admin di **Buka dari internet**, dan dari sana admin wajib memakai dua langkah (`guard` dan `require_user` di `ui.rs`).
+4. **Alamat jalur email tidak pernah menampilkan inbox.** Port ingest dan port UI terpisah, dengan alamat berbeda. Inbox menjawab
+   alamat apa pun, tetapi yang datang lewat Cloudflare (`cf-connecting-ip`) wajib HTTPS dan adminnya wajib memakai dua langkah (`guard` dan `require_user` di `ui.rs`).
 5. **Hak akses diperiksa di server.** User hanya melihat email yang alamatnya ada di `address_users`, termasuk untuk
    pencarian, file `.eml`, dan lampiran. Menyembunyikan tombol di UI bukan pengamanan.
 6. **Wizard super admin hanya sekali.** Tidak ada pendaftaran; akun hanya dibuat admin.
@@ -81,6 +93,8 @@ Inggrisnya di [README.md](README.md). Kalau cara pakai berubah, ubah keduanya.
    transaksi yang sama. Ia tidak boleh mereset user yang juga punya akses di domain lain.
 8. **Database hanya menyimpan hash** dari token sesi, undangan, dan secret akun. Token tunnel dan rahasia dua langkah dienkripsi (`Vault`). Rahasia dua
    langkah hanya dijawab sekali saat dipasang, token tunnel tidak pernah.
+9. **Kunci AI hanya membaca** dan tunduk pada hak akses pemiliknya. Kunci mati saat password direset admin atau akunnya dimatikan.
+10. **Dua database, satu perilaku.** Semua query lewat `sql.rs` dan lolos tes di SQLite dan PostgreSQL.
 
 ### Kontrak Worker dan server
 
@@ -111,8 +125,10 @@ Pemilik proyek minta UI yang dipahami orang awam:
 | Web | `cd web && bun install && bun run build && bun run lint` |
 | Server | `cd server && cargo test` |
 | Akun, peran, koneksi | `cd server && cargo build && cd .. && bun test tests` |
+| Akun, peran, koneksi di PostgreSQL | sama, dengan `MAILTO_TEST_POSTGRES=postgres://...` ke database uji (juga untuk `cargo test`) |
 | Terjemahan | `bun test tests/i18n.test.ts` |
 | Semua | `docker compose build` (hanya membuat image, tidak memasangnya) |
+| Paket VM | `docker build --target paket --output paket .`, lalu coba `install.sh --from paket` di container dengan systemd |
 
 - Build web dulu sebelum server. `web/dist` ditanam ke binary, jadi tanpa folder itu server tidak bisa di-compile.
 - Untuk web pakai `build`, bukan `typecheck`: skrip `typecheck` tidak memeriksa project reference.
@@ -125,7 +141,8 @@ Pemilik proyek minta UI yang dipahami orang awam:
 
 - SQLite: tambahkan blok `if version < 9` di `db.rs` dengan `PRAGMA user_version = 9`. Jangan mengubah migrasi yang sudah ada,
   karena sudah berjalan di instalasi nyata. Backup `data/` sebelum memasang.
-- D1: tambahkan file bernomor baru di `worker/migrations/`, dan samakan `worker/manual/d1.sql`.
+- PostgreSQL: samakan `postgres.sql` untuk pemasangan baru, tambahkan migrasi untuk yang sudah ada, dan daftar tabel di `import.rs`.
+- D1: `SCHEMA` di `worker/src/relay.ts` hanya membuat tabel yang belum ada. Kolom baru di tabel lama butuh `ALTER TABLE` yang aman dijalankan berulang.
 
 ## Bekerja bersama agent lain
 

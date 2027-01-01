@@ -1,8 +1,10 @@
-import { PencilIcon } from "lucide-react"
+import { PencilIcon, SmileIcon } from "lucide-react"
 import { useEffect, useState } from "react"
 
 import { Field, FormError, PASSWORD } from "@/components/field"
-import { Avatar, Panel, StatusIcon } from "@/components/settings-parts"
+import { FaceAvatar } from "@/components/face"
+import { FaceEditor } from "@/components/face-editor"
+import { Panel, StatusIcon } from "@/components/settings-parts"
 import { TwoStep } from "@/components/two-step"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -169,18 +171,24 @@ export function SettingsSecurity({ user, onChange }: { user: User; onChange: () 
 export function SettingsProfile({ user, onChange }: { user: User; onChange: () => Promise<void> }) {
   const { owner, data, open, go } = useWorkspace()
   const member = data?.users.find((u) => u.id === user.id)
+  const [editing, setEditing] = useState(false)
   return (
     <div className="flex flex-col gap-4">
       <section className="overflow-hidden rounded-xl border">
         <div className="h-20 bg-linear-to-r from-primary/25 via-accent to-primary/10" aria-hidden />
         <div className="flex flex-col gap-4 p-4 pt-0 sm:p-5 sm:pt-0">
-          <div className="-mt-8 flex items-end justify-between gap-4">
-            <Avatar name={user.name} className="size-16 bg-primary text-2xl text-primary-foreground ring-4 ring-background" />
-            {owner && member && (
-              <Button variant="outline" onClick={() => open({ kind: "person", member })}>
-                <PencilIcon /> {tr("Ubah")}
+          <div className="-mt-11 flex items-end justify-between gap-4">
+            <FaceAvatar user={user} size={88} live className="rounded-3xl bg-background p-1 text-3xl" />
+            <div className="flex flex-wrap justify-end gap-2">
+              <Button variant="outline" onClick={() => setEditing(true)}>
+                <SmileIcon /> {tr("Ubah wajah")}
               </Button>
-            )}
+              {owner && member && (
+                <Button variant="outline" onClick={() => open({ kind: "person", member })}>
+                  <PencilIcon /> {tr("Ubah")}
+                </Button>
+              )}
+            </div>
           </div>
           <div className="min-w-0">
             <h2 className="text-xl font-semibold wrap-anywhere">{user.name}</h2>
@@ -211,6 +219,7 @@ export function SettingsProfile({ user, onChange }: { user: User; onChange: () =
           {!owner && <p className="text-xs text-muted-foreground">{tr("Nama dan email utamamu diatur admin.")}</p>}
         </div>
       </section>
+      {editing && <FaceEditor user={user} onSaved={onChange} onClose={() => setEditing(false)} />}
       <Panel boxed title={tr("Alamat saya")} description={tr("Email ke alamat ini masuk ke inbox-mu.")}>
         <Addresses user={user} onChange={onChange} />
       </Panel>

@@ -1,5 +1,7 @@
 //! User, sesi, undangan, domain, dan alamat email.
 
+use std::collections::BTreeMap;
+
 use anyhow::Result;
 use crate::sql::{self, Connection, OptionalExtension, Transaction, params};
 use serde::{Deserialize, Serialize};
@@ -61,6 +63,38 @@ pub struct User {
     pub must_change: bool,
     /// Verifikasi dua langkah menyala.
     pub totp: bool,
+    /// Wajah pilihannya. `None`: dibuatkan di web dari email utama.
+    pub face: Option<Face>,
+}
+
+/// Wajah untuk avatar. Isinya dipakai browser sebagai pengaturan gambar, jadi bentuknya dibatasi di `valid`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Face {
+    /// Pakai huruf depan nama, bukan wajah.
+    pub letter: bool,
+    pub shape: String,
+    pub skin: Option<u32>,
+    pub color: String,
+    pub eyes: String,
+    pub depth: bool,
+    pub follow: bool,
+    pub react: bool,
+    /// Kejadian dan ekspresinya, hanya yang berbeda dari bawaan.
+    pub reactions: BTreeMap<String, String>,
+}
+
+impl Face {
+    pub fn valid(&self) -> bool {
+        let word = |s: &str| (1..=20).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_lowercase() || b == b'-');
+        let color = |s: &str| s.len() == 7 && s.starts_with('#') && s[1..].bytes().all(|b| b.is_ascii_hexdigit());
+        word(&self.shape)
+            && self.skin.is_none_or(|n| n < 10_000)
+            && color(&self.color)
+            && color(&self.eyes)
+            && self.reactions.len() <= 30
+            && self.reactions.iter().all(|(k, v)| word(k) && word(v))
+    }
 }
 
 #[derive(Debug, PartialEq)]
@@ -261,7 +295,7 @@ fn column(c: &Connection, sql: &str, id: i64) -> sql::Result<Vec<String>> {
 
 pub fn load_user(c: &Connection, id: i64) -> sql::Result<User> {
     let mut user = c.query_row(
-        "SELECT id, login, name, role, max_addresses, (SELECT count(*) FROM addresses WHERE created_by = users.id), temp_until IS NOT NULL, totp IS NOT NULL
+        "SELECT id, login, name, role, max_addresses, (SELECT count(*) FROM addresses WHERE created_by = users.id), temp_until IS NOT NULL, totp IS NOT NULL, face
          FROM users WHERE id = ?",
         [id],
         |r| {
@@ -274,6 +308,7 @@ pub fn load_user(c: &Connection, id: i64) -> sql::Result<User> {
                 created_addresses: r.get(5)?,
                 must_change: r.get(6)?,
                 totp: r.get(7)?,
+                face: serde_json::from_str(&r.get::<String>(8)?).ok(),
                 manage_domains: vec![],
                 create_domains: vec![],
             })
@@ -651,6 +686,12 @@ impl Db {
             Ok(Ok(()))
         })
         .await
+    }
+
+    /// `None` mengembalikan wajah bawaannya.
+    pub async fn set_face(&self, id: i64, face: Option<Face>) -> Result<Checked<()>> {
+        let face = face.map(|f| serde_json::to_string(&f)).transpose()?.unwrap_or_default();
+        self.write(move |tx| tx.execute("UPDATE users SET face = ? WHERE id = ?", params![face, id]).map(|_| Ok(()))).await
     }
 
     /// Id dan email utama pemilik link yang masih berlaku.

@@ -1,6 +1,7 @@
 import { InboxIcon, MailIcon, MailOpenIcon, OctagonAlertIcon, PaperclipIcon } from "lucide-react"
 import { Fragment } from "react"
 
+import { Avatar } from "@/components/settings-parts"
 import { TagChip } from "@/components/tag"
 import { Button } from "@/components/ui/button"
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
@@ -25,11 +26,14 @@ export function MessageList(props: {
 }) {
   if (props.messages === null) {
     return (
-      <div className="flex flex-col gap-4 px-6 py-3" aria-label={tr("Memuat email")}>
+      <div className="flex flex-col gap-5 px-5 py-4" aria-label={tr("Memuat email")}>
         {Array.from({ length: 8 }, (_, i) => (
-          <div key={i} className="flex flex-col gap-1.5">
-            <Skeleton className="h-3.5 w-1/2" />
-            <Skeleton className="h-3 w-4/5" />
+          <div key={i} className="flex gap-3">
+            <Skeleton className="size-9 rounded-full" />
+            <div className="flex flex-1 flex-col gap-1.5">
+              <Skeleton className="h-3.5 w-1/2" />
+              <Skeleton className="h-3 w-4/5" />
+            </div>
           </div>
         ))}
       </div>
@@ -53,11 +57,11 @@ export function MessageList(props: {
   }
   return (
     <>
-      <ul className="divide-y">
+      <ul className="flex flex-col gap-0.5 px-2 pb-2">
         {props.messages.map((m, i) => (
           <Fragment key={m.seq}>
             {(i === 0 || dayGroup(props.messages![i - 1].received_at) !== dayGroup(m.received_at)) && (
-              <li className="sticky top-0 z-10 bg-background/95 px-6 py-1 text-xs font-medium text-muted-foreground backdrop-blur-sm">
+              <li className="sticky top-0 z-10 -mx-2 bg-background/95 px-5 pt-3 pb-1 text-xs font-medium text-muted-foreground backdrop-blur-sm">
                 {dayGroup(m.received_at)}
               </li>
             )}
@@ -68,31 +72,33 @@ export function MessageList(props: {
                 id={`email-${m.seq}`}
                 aria-current={props.selected === m.seq}
                 className={cn(
-                  "relative flex w-full flex-col px-6 py-2 text-left text-sm outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
+                  "flex w-full items-start gap-3 rounded-xl px-3 py-2.5 text-left text-sm transition-colors outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
                   props.selected === m.seq && "bg-accent hover:bg-accent"
                 )}
               >
-                {!m.is_read && (
-                  <span className="absolute top-3.5 left-2 size-2 rounded-full bg-highlight">
-                    <span className="sr-only">{tr("Belum dibaca")}</span>
-                  </span>
-                )}
-                <span className="flex w-full items-center gap-2">
-                  <span className={cn("min-w-0 flex-1 truncate", !m.is_read && "font-semibold")}>
-                    {m.from_name || m.from_addr || m.mail_from || tr("(pengirim kosong)")}
-                  </span>
-                  {m.attachments > 0 && <PaperclipIcon className="size-3.5 shrink-0 text-muted-foreground" aria-label={tr("Ada lampiran")} />}
-                  <time dateTime={m.received_at} className="shrink-0 text-xs text-muted-foreground tabular-nums">
-                    {shortDate(m.received_at)}
-                  </time>
+                <span className="relative shrink-0">
+                  <Avatar name={m.from_name || m.from_addr || m.mail_from} className={props.selected === m.seq ? "bg-background" : undefined} />
+                  {!m.is_read && (
+                    <span className="absolute -top-0.5 -right-0.5 size-3 rounded-full border-2 border-background bg-highlight">
+                      <span className="sr-only">{tr("Belum dibaca")}</span>
+                    </span>
+                  )}
                 </span>
-                <span className="flex w-full items-baseline gap-3 text-xs leading-4">
-                  <span className={cn("min-w-0 flex-1 truncate", !m.is_read && "font-medium")}>{m.subject || tr("(tanpa subjek)")}</span>
-                  <span className="max-w-[45%] shrink-0 truncate text-muted-foreground" title={m.rcpt_to}>
-                    <span className="sr-only">{tr("Ke ")}</span>
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span className="flex items-center gap-2">
+                    <span className={cn("min-w-0 flex-1 truncate", !m.is_read && "font-semibold")}>
+                      {m.from_name || m.from_addr || m.mail_from || tr("(pengirim kosong)")}
+                    </span>
+                    {m.attachments > 0 && <PaperclipIcon className="size-3.5 shrink-0 text-muted-foreground" aria-label={tr("Ada lampiran")} />}
+                    <time dateTime={m.received_at} className="shrink-0 text-xs text-muted-foreground tabular-nums">
+                      {shortDate(m.received_at)}
+                    </time>
+                  </span>
+                  <span className={cn("truncate", !m.is_read && "font-medium")}>{m.subject || tr("(tanpa subjek)")}</span>
+                  <span className="truncate text-xs text-muted-foreground" title={m.rcpt_to}>
+                    {tr("ke ")}
                     {m.rcpt_to}
                   </span>
-                </span>
                 {m.tags.length > 0 && (
                   <span className="mt-1 flex w-full flex-wrap gap-1">
                     {props.tags.filter((t) => m.tags.includes(t.id)).map((t) => (
@@ -100,9 +106,10 @@ export function MessageList(props: {
                     ))}
                   </span>
                 )}
+                </span>
               </button>
               {/* Tindakan cepat, hanya untuk mouse. Di HP ada di dalam emailnya. */}
-              <span className="absolute top-1/2 right-4 hidden -translate-y-1/2 gap-1 rounded-lg border bg-background p-0.5 shadow-sm pointer-fine:group-focus-within/row:flex pointer-fine:group-hover/row:flex">
+              <span className="absolute right-2 bottom-2 hidden gap-1 rounded-lg border bg-background p-0.5 pointer-fine:group-focus-within/row:flex pointer-fine:group-hover/row:flex">
                 <Button
                   variant="ghost"
                   size="icon-sm"
@@ -127,7 +134,7 @@ export function MessageList(props: {
         ))}
       </ul>
       {props.hasMore && (
-        <div className="px-6 py-3">
+        <div className="px-4 py-3">
           <Button variant="outline" className="w-full" onClick={props.onMore} disabled={props.loadingMore}>
             {props.loadingMore ? tr("Memuat...") : tr("Muat email lama")}
           </Button>

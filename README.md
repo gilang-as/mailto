@@ -20,21 +20,30 @@ It **cannot send or reply**. Use it for the addresses you only need to read: `sa
 - **Three roles.** Super admin, domain admin and user. Everyone reads only the addresses assigned to them.
 - **No lost mail.** Cloudflare's copy is deleted only after your server has stored the message in two places.
 - **Unknown addresses are rejected** before anything is stored, and there are daily limits to keep usage in check.
-- **Two-step verification,** and an optional HTTPS address to read mail from anywhere.
-- **Tags and automatic filters.** Each person groups their own mail by sender, address or words. New mail is tagged as it arrives.
+- **Groups.** One address such as `tech@` or `cs@`, read by several people. Rename it or change its members at any time.
+- **Monitoring for each domain:** received, spam, rejected, delivery time, busy hours, storage, and the state of every part of the mail route.
+- **AI access through MCP.** Each person can create keys that let an assistant search and read their own mail, and nothing else.
+- **Two-step verification,** required for admins who sign in over the internet.
+- **SQLite or PostgreSQL, RustFS or any S3.** Install with Docker or directly on a VM.
+- **Tags and automatic filters.** Each person groups their own mail by sender, address or words. Tags can be nested, and new mail is tagged as it arrives.
 - **Spam scoring and block rules.** Remote images stay blocked until you allow them.
-- **Guided setup.** Step-by-step Cloudflare instructions inside the app, with animated illustrations and ready-to-paste values.
-- English and Indonesian, keyboard shortcuts, light and dark mode in 6 colors, phone layout, installable as an app.
+- **Guided setup.** Step-by-step Cloudflare instructions inside the app, with animated illustrations and Worker code that is ready to paste.
+- Email bodies are cleaned, sandboxed and centred. Event invitations, contacts and YouTube or Vimeo links become cards; images, PDF, video, audio and text attachments open in a preview. Download the original, all attachments as a zip, or print to PDF.
+- **Details** on every email: SPF, DKIM and DMARC results, the route with delays, all headers with search, and the source.
+- An animated face as your avatar ([BoopFace](https://github.com/CX-ArtLab/BoopFace)): generated or made by you, follows the cursor and reacts to what you do. Each reaction can be changed or turned off.
+- English and Indonesian, keyboard shortcuts, light and dark mode without color or in 6 colors, phone layout, installable as an app.
 
 ## Screenshots
 
 | Overview | Workspace |
 |---|---|
-| ![Overview: mail flow status and a 14-day chart](docs/images/screenshots/overview.png) | ![Workspace: accounts, domains, addresses and their readers](docs/images/screenshots/workspace.png) |
+| ![Overview: mail flow status and a 14-day chart](docs/images/screenshots/overview.png) | ![Workspace: one card per domain with a chart, spam and storage](docs/images/screenshots/workspace.png) |
+| **Monitoring for one domain** | **Groups** |
+| ![Charts for received mail, busy hours, security and storage](docs/images/screenshots/detail.png) | ![Shared addresses and their members](docs/images/screenshots/groups.png) |
 | **Map of who reads what** | **People** |
 | ![Map linking accounts, domains, addresses and people](docs/images/screenshots/map.png) | ![People with their roles and addresses](docs/images/screenshots/people.png) |
-| **Connect a domain** | **Open from the internet** |
-| ![Guided steps for connecting a domain](docs/images/screenshots/connect.png) | ![Four steps to give the inbox a public HTTPS address](docs/images/screenshots/internet.png) |
+| **Connect a domain** | **Tunnels** |
+| ![Guided steps for connecting a domain](docs/images/screenshots/connect.png) | ![Tunnels and Cloudflare accounts with reconnect, edit, stop, log and delete](docs/images/screenshots/tunnels.png) |
 | **Two-step verification** | **Dark theme** |
 | ![Setting up two-step verification with a QR code](docs/images/screenshots/two-step.png) | ![Inbox in the dark theme](docs/images/screenshots/dark.png) |
 
@@ -48,7 +57,7 @@ All names, domains and emails shown are made up.
 
 ## How it works
 
-![Email flows from senders through Cloudflare Email Routing, a Worker and a Tunnel to your server, which stores it in RustFS and SQLite](docs/images/architecture.png)
+![Email flows from senders through Cloudflare Email Routing, a Worker and a Tunnel to your server, which stores it in RustFS and SQLite by default](docs/images/architecture.png)
 
 ```mermaid
 flowchart LR
@@ -57,7 +66,7 @@ flowchart LR
   B -- "yes, or server offline" --> C["Copy in R2 and D1"]
   C --> D{"Server<br/>reachable?"}
   D -- "no, retry every minute" --> C
-  D -- "yes" --> E["Store in RustFS and SQLite"]
+  D -- "yes" --> E["Store the message and its index"]
   E --> F["Confirm, then delete the copy"]
 ```
 
@@ -70,21 +79,63 @@ the sender, once the server is back. More diagrams, as images and Mermaid: [docs
 | `server/` | Rust server: ingest, accounts and permissions, inbox API, tunnel manager |
 | `web/` | React and shadcn/ui interface, embedded in the server binary |
 | `tests/` | HTTP tests against the real server |
+| `deploy/docker/`, `install.sh` | The two ways to install a release |
 | `scripts/` | `init.sh` creates random keys, `setup-domains.ts` configures many domains |
 
 ## Getting started
 
-You need Docker with Compose, and a Cloudflare account with at least one domain. Cloudflare asks for a payment method to enable R2; limits in the Worker help keep you
+You need a server and a Cloudflare account with at least one domain. Cloudflare asks for a payment method to enable R2; limits in the Worker help keep you
 within the free allowances, but check your own usage.
 
 ### 1. Run the server
+
+Pick one. Both options start with SQLite and RustFS, which suits most people.
+
+> The first two options download a published release. Until there is one, build from source.
+
+<details open>
+<summary><b>Docker</b></summary>
+
+```sh
+mkdir mailto && cd mailto
+curl -fsSL https://github.com/gilang-as/mailto/releases/latest/download/mailto-docker.tar.gz | tar xz
+sh init.sh                         # creates .env with random keys
+docker compose up -d
+docker compose exec mailto cat /data/setup-code.txt   # one-time code for the first admin
+```
+
+Everything is configured in `.env`:
+
+| You want | Change |
+|---|---|
+| Bundled PostgreSQL | `COMPOSE_PROFILES=rustfs,postgres`, and uncomment the first `MAILTO_DATABASE_URL` |
+| Your own PostgreSQL | `MAILTO_DATABASE_URL=postgres://user:password@host:5432/name?sslmode=require` |
+| Your own S3 | Remove `rustfs` from `COMPOSE_PROFILES`, then set `MAILTO_S3_ENDPOINT`, `_REGION`, `_BUCKET`, `_ACCESS_KEY` and `_SECRET_KEY` |
+
+</details>
+
+<details>
+<summary><b>Ubuntu or Debian VM, without Docker</b></summary>
+
+```sh
+curl -fsSL https://github.com/gilang-as/mailto/releases/latest/download/install.sh | sudo bash
+```
+
+Choose a database (SQLite, PostgreSQL on this server, or your own) and a storage (RustFS or your own S3), then confirm. Run the same command again to update.
+
+</details>
+
+<details>
+<summary><b>Docker, built from source</b></summary>
 
 ```sh
 git clone https://github.com/gilang-as/mailto.git && cd mailto
 ./scripts/init.sh                  # creates .env and config.toml with random keys
 docker compose up -d --build       # the first build takes a few minutes
-cat data/setup-code.txt            # one-time code for the first admin
+cat data/setup-code.txt
 ```
+
+</details>
 
 Open <http://localhost:8788> and create the super admin. This page works only once. On a remote server, forward the port first:
 `ssh -N -L 8788:127.0.0.1:8788 user@server`.
@@ -96,7 +147,7 @@ Click **Connect your first domain**. The app walks you through each step and pre
 | Step | In Cloudflare | How often |
 |---|---|---|
 | Tunnel | Create a tunnel. Paste its install command into Mailto **instead of running it**. Publish `mail-in.example.com` to `http://127.0.0.1:8787` | Once |
-| Account | Create the R2 bucket, D1 database and Worker, and set the `TARGETS` secret | Once per Cloudflare account |
+| Account | Create an empty R2 bucket, an empty D1 database and a Worker, then paste the code Mailto prepared | Once per Cloudflare account |
 | Domain | Enable Email Routing and send the catch-all to the Worker | Once per domain |
 
 Register your addresses in Mailto before you switch on the catch-all, because mail to unregistered addresses is rejected.
@@ -111,12 +162,11 @@ cp wrangler.example.jsonc wrangler.jsonc
 bunx wrangler login
 bunx wrangler r2 bucket create mailto-pending
 bunx wrangler d1 create mailto-queue                # copy database_id into wrangler.jsonc
-bunx wrangler d1 migrations apply mailto-queue --remote
 bunx wrangler deploy
 bunx wrangler secret put TARGETS
 ```
 
-`TARGETS` is a JSON list, tried from top to bottom. Mailto shows the exact value in the guide:
+`TARGETS` is a JSON list, tried from top to bottom. The address and secret are in the code Mailto prepares, on the `BUILT_IN` line:
 
 ```json
 [{ "url": "https://mail-in.example.com/ingest", "secret": "..." }]
@@ -129,14 +179,18 @@ For another Cloudflare account, use a second config file and pass `-c wrangler.a
 
 ### 3. Read mail from anywhere (optional)
 
-By default the inbox opens only on the server itself. To give it an HTTPS address, turn on two-step verification in **My account > Security**, then follow
-**Open from the internet**. It uses the same tunnel with a second hostname, `inbox.example.com` to `http://127.0.0.1:8788`.
-Admins must use two-step verification there, and you can require it for everyone.
+Turn on two-step verification in **My account > Security**. Then add a second hostname to the same tunnel in Cloudflare: `inbox.example.com` to
+`http://127.0.0.1:8788`. That is all. To close it again, remove the hostname.
+
+### 4. Let an AI assistant read your mail (optional)
+
+Create a key in **My account > AI access**. The page shows the address and a ready-made command for Claude Code. Other clients need support for HTTP MCP servers with an
+`Authorization` header. Access is read-only, limited to the mail you can read, and can be revoked at any time. Mail the assistant reads is sent to the AI service you use.
 
 ## Security
 
 - Passwords are hashed with Argon2. Sessions, invites and account secrets are stored only as hashes.
-- Tunnel tokens and two-step secrets are encrypted with a key derived from `config.toml`, so a copy of the database alone does not reveal them.
+- Tunnel tokens and two-step secrets are encrypted with a key derived from your S3 secret key, so a copy of the database alone does not reveal them.
 - Permissions are checked on the server for lists, search, raw messages and attachments.
 - HTML email is shown in a sandboxed frame without scripts. Attachments are always downloaded, never opened in the page.
 - The ingest port never serves the inbox, and sign-in attempts are limited.
@@ -145,17 +199,18 @@ Admins must use two-step verification there, and you can require it for everyone
 Lost your phone and your recovery codes as the only super admin? Run this on the server:
 
 ```sh
-docker compose run --rm mailto mailto-server /etc/mailto/config.toml reset-2fa you@example.com
+docker compose run --rm mailto mailto-server /etc/mailto/config.toml reset-2fa you@example.com   # Docker
+sudo mailto reset-2fa you@example.com                                                          # install.sh
 ```
 
 Found a vulnerability? See [SECURITY.md](SECURITY.md).
 
 ## Maintenance
 
-- **Update:** back up first, then `git pull && docker compose up -d --build`. Update the server before the Worker.
-- **Back up:** `data/`, the Docker volume `rustfs_data`, `.env` and `config.toml`. Keep the last two private.
+- **Update:** back up first. Then run `docker compose pull && docker compose up -d`, or run `install.sh` again. Update the server before the Worker.
+- **Back up:** the database, the stored messages and your `.env`. The exact paths and commands are in the [install guide](docs/pasang-di-server.md).
 - **Never run `docker compose down -v`.** It deletes every stored email.
-- **Limits:** set in `vars` in `worker/wrangler.jsonc`. Defaults are 25 MB per email and 3000 emails per day.
+- **Limits:** add variables such as `MAX_EMAILS_PER_DAY` to the Worker. Defaults are 25 MB per email and 3000 emails per day.
 
 ## Development
 

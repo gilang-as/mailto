@@ -16,6 +16,8 @@ pub const SCHEMA_8: &str = "
     BEGIN;
     ALTER TABLE tunnels ADD COLUMN enabled INTEGER NOT NULL DEFAULT 1;
     ALTER TABLE addresses ADD COLUMN name TEXT NOT NULL DEFAULT '';
+    -- Wajah untuk avatar, sebagai JSON. Kosong: dibuatkan dari email utamanya
+    ALTER TABLE users ADD COLUMN face TEXT NOT NULL DEFAULT '';
     -- Detik dari diterima Cloudflare sampai tersimpan di sini
     ALTER TABLE messages ADD COLUMN delay INTEGER;
     -- Email yang ditolak karena alamatnya tidak terdaftar. hour: jam sejak 1970

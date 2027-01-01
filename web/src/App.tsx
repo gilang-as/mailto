@@ -12,9 +12,11 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { WorkspaceDialogs } from "@/components/workspace-dialogs"
+import { useReactions } from "@/hooks/use-reactions"
 import { goTo, useRoute } from "@/hooks/use-route"
 import { WorkspaceContext, type DialogState, type Workspace } from "@/hooks/use-workspace"
 import { api, PAGE, type Domain, type Filter, type Message, type Overview, type Status, type Summary, type Tag, type User } from "@/lib/api"
+import { feel } from "@/lib/face"
 import { findIssues } from "@/lib/health"
 import { sectionInfo } from "@/lib/sections"
 import { hideSplash } from "@/lib/splash"
@@ -51,6 +53,8 @@ export default function App({ user, onAccount }: { user: User; onAccount: () => 
   const [error, setError] = useState<string | null>(null)
   // Jawaban untuk filter lama diabaikan.
   const current = useRef(filter)
+  const newest = useRef<{ filter: Filter; seq: number } | null>(null)
+  useReactions()
 
   const changeFilter = useCallback((change: Partial<Filter>) => {
     current.current = { ...current.current, ...change }
@@ -68,6 +72,9 @@ export default function App({ user, onAccount }: { user: User; onAccount: () => 
         api.tags(),
       ])
       if (current.current !== f) return
+      const top = Math.max(0, ...page.map((m) => m.seq))
+      if (newest.current?.filter === f && top > newest.current.seq) feel("mail")
+      newest.current = { filter: f, seq: top }
       setDomains(d)
       setStatus(s)
       setTags(t)
@@ -197,7 +204,10 @@ export default function App({ user, onAccount }: { user: User; onAccount: () => 
     }
   }
 
+  const markSpam = (m: Message, spam: boolean) => void moveAway(m, api.setSpam(m.seq, spam)).then(() => spam && feel("spam"))
+
   const open = (message: Message) => {
+    if (message.folder === "spam") feel("suspicious")
     setSelected(message)
     if (!message.is_read) void markRead(message, true)
   }
@@ -294,7 +304,7 @@ export default function App({ user, onAccount }: { user: User; onAccount: () => 
                       loadingMore={loadingMore}
                       onSelect={open}
                       onRead={(m, read) => void markRead(m, read)}
-                      onSpam={(m, spam) => void moveAway(m, api.setSpam(m.seq, spam))}
+                      onSpam={markSpam}
                       onMore={loadMore}
                     />
                   </MailPanel>
@@ -313,7 +323,7 @@ export default function App({ user, onAccount }: { user: User; onAccount: () => 
                         setSelected(null)
                         void markRead(m, false)
                       }}
-                      onSpam={(m, spam) => void moveAway(m, api.setSpam(m.seq, spam))}
+                      onSpam={markSpam}
                       onBlock={(m, scope) => void moveAway(m, api.block(m.seq, scope))}
                     />
                   ) : (

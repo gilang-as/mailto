@@ -7,6 +7,7 @@
       "dependencies": {
         "@fontsource-variable/geist": "^6.0.1",
         "@tailwindcss/vite": "^4",
+        "boopface": "0.10.3",
         "class-variance-authority": "^0.7.1",
         "cn": "^0.5.2",
         "lucide-react": "^1.96.0",
@@ -405,6 +406,8 @@
     "balanced-match": ["balanced-match@4.0.4", "", {}, "sha512-BLrgEcRTwX2o6gGxGOCNyMvGSp35YofuYzw9h1IMTRmKqttAZZVU67bdb9Pr2vUHA8+j3i2tJfjO6C6+4myGTA=="],
 
     "baseline-browser-mapping": ["baseline-browser-mapping@2.11.46", "", { "bin": { "baseline-browser-mapping": "dist/cli.cjs" } }, "sha512-Jk24mGVzPSBapc3c6BQYCfVl0utM/TSF2m45rv7N751py9N6Xyfu+gDyAXEUxxREstjLmpCgHq4ucYuQaP9BQQ=="],
+
+    "boopface": ["boopface@0.10.3", "", { "peerDependencies": { "react": ">=18" }, "optionalPeers": ["react"] }, "sha512-007BKSrSu2gM3e/MS5a4qI7TMfPquvntVGZK7zvW5ncYjg7D+AC/I6//kn4P6T4r61bLr+KI8RA9n0IT4hNO6w=="],
 
     "brace-expansion": ["brace-expansion@5.1.6", "", { "dependencies": { "balanced-match": "^4.0.2" } }, "sha512-5lEFQ+l0ycwynRkc7f9Cny32Pe2tmBvE2G7qtlXR+bFo270j9N0v5pUDuJQDzbzFPwVjEEijs70FMeAnv4bsSw=="],
 

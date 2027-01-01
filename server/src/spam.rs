@@ -33,10 +33,9 @@ pub struct Report {
     pub cf_score: Option<String>,
 }
 
-/// Header pertama dengan nama itu. Cloudflare menaruh header-nya paling atas, sehingga header palsu
-/// buatan pengirim selalu ada di bawahnya.
-fn first_header(raw: &[u8], name: &str) -> Option<String> {
-    let mut found: Option<String> = None;
+/// Semua header sesuai urutannya, dengan baris lanjutan digabung.
+pub fn headers(raw: &[u8]) -> Vec<(String, String)> {
+    let mut found: Vec<(String, String)> = vec![];
     for line in raw.split(|b| *b == b'\n') {
         let line = String::from_utf8_lossy(line);
         let line = line.trim_end_matches('\r');
@@ -44,22 +43,21 @@ fn first_header(raw: &[u8], name: &str) -> Option<String> {
             break;
         }
         if line.starts_with([' ', '\t']) {
-            if let Some(value) = &mut found {
+            if let Some((_, value)) = found.last_mut() {
                 value.push(' ');
                 value.push_str(line.trim());
             }
-            continue;
-        }
-        if found.is_some() {
-            break;
-        }
-        if let Some((key, value)) = line.split_once(':')
-            && key.trim().eq_ignore_ascii_case(name)
-        {
-            found = Some(value.trim().to_owned());
+        } else if let Some((key, value)) = line.split_once(':') {
+            found.push((key.trim().to_owned(), value.trim().to_owned()));
         }
     }
     found
+}
+
+/// Header pertama dengan nama itu. Cloudflare menaruh header-nya paling atas, sehingga header palsu
+/// buatan pengirim selalu ada di bawahnya.
+fn first_header(raw: &[u8], name: &str) -> Option<String> {
+    headers(raw).into_iter().find(|(key, _)| key.eq_ignore_ascii_case(name)).map(|(_, value)| value)
 }
 
 /// Komentar dalam kurung bisa memuat teks dari pengirim, jadi dibuang.

@@ -1,20 +1,27 @@
 import {
   ArrowLeftIcon,
   BanIcon,
+  BracesIcon,
   ChevronDownIcon,
   ChevronUpIcon,
+  CopyIcon,
   DownloadIcon,
   EllipsisVerticalIcon,
+  FileArchiveIcon,
   ImageIcon,
   InboxIcon,
   MailIcon,
   OctagonAlertIcon,
-  PaperclipIcon,
+  PrinterIcon,
   TagIcon,
   TriangleAlertIcon,
 } from "lucide-react"
-import { useEffect, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 
+import { Attachments, downloadAll } from "@/components/attachments"
+import { EmailFrame, PlainText, printEmail } from "@/components/email-frame"
+import { ContactCards, InviteCards, VideoCard } from "@/components/message-cards"
+import { MessageDetails } from "@/components/message-details"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import {
   AlertDialog,
@@ -34,17 +41,11 @@ import { TagChip, TagDot } from "@/components/tag"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useWorkspace } from "@/hooks/use-workspace"
 import { api, type BlockScope, type Content, type Message } from "@/lib/api"
-import { ago, fileSize, fullDate } from "@/lib/format"
+import { kindOf } from "@/lib/attachments"
+import { findVideos, hasRemoteMedia } from "@/lib/email-html"
+import { ago, fullDate } from "@/lib/format"
 import { fromServer, tr } from "@/lib/i18n"
 import { flatTags, tagPath, tagTree } from "@/lib/tags"
-
-/** Email dirender di iframe tanpa script. Gambar dari internet diblokir sampai diizinkan. */
-function emailDocument(html: string, images: boolean) {
-  const img = images ? "data: https:" : "data:"
-  return `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${img}; style-src 'unsafe-inline'"><meta name="referrer" content="no-referrer"><base target="_blank"><style>body{margin:20px 24px;font:14px/1.5 system-ui,sans-serif;color:#111;background:#fff;overflow-wrap:anywhere}img{max-width:100%}</style>${html}`
-}
-
-const hasRemoteImages = (html: string) => /(src|background)\s*=\s*["']?\s*https?:|url\(\s*["']?\s*https?:/i.test(html)
 
 /** Di layar sempit tombolnya cukup ikon; namanya tetap dibaca pembaca layar. */
 const LABEL = "sr-only @md:not-sr-only"
@@ -65,7 +66,8 @@ export function MessageView(props: {
   const { tags, go } = useWorkspace()
   const [content, setContent] = useState<Content | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [images, setImages] = useState(false)
+  const [media, setMedia] = useState(false)
+  const [details, setDetails] = useState(false)
   const [blocking, setBlocking] = useState<BlockScope | null>(null)
 
   useEffect(() => {
@@ -87,11 +89,25 @@ export function MessageView(props: {
     recipient: m.rcpt_to,
   }
   const reasons = m.spam_reasons.split("\n").filter(Boolean).map(fromServer)
-  const from = content?.from.join(", ") || m.from_addr || m.mail_from
+  const files = content?.attachments ?? []
+  const videos = useMemo(() => findVideos(`${content?.html ?? ""}\n${content?.text ?? ""}`), [content])
+  const print = () =>
+    content &&
+    printEmail({
+      title: m.subject || tr("(tanpa subjek)"),
+      rows: [
+        [tr("Dari"), content.from.join(", ") || sender],
+        [tr("Masuk ke"), m.rcpt_to],
+        [tr("Diterima"), fullDate(m.received_at)],
+      ],
+      html: content.html,
+      text: content.text,
+      media,
+    })
 
   return (
     <article className="flex h-full min-h-0 flex-col">
-      <div className="flex h-12 shrink-0 items-center gap-1 border-b px-3.5" role="toolbar" aria-label={tr("Tindakan email")}>
+      <div className="flex h-[3.3125rem] shrink-0 items-center gap-1 border-b px-3.5" role="toolbar" aria-label={tr("Tindakan email")}>
         <Button variant="ghost" size="icon" className="@4xl:hidden" onClick={props.onBack} aria-label={tr("Kembali ke daftar")}>
           <ArrowLeftIcon />
         </Button>
@@ -138,15 +154,38 @@ export function MessageView(props: {
         </Button>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="icon" aria-label={tr("Tindakan lain")}>
-              <EllipsisVerticalIcon />
+            <Button variant="ghost" size="icon" aria-label={tr("Unduh dan cetak")} title={tr("Unduh dan cetak")}>
+              <DownloadIcon />
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-auto max-w-80">
             <DropdownMenuItem asChild>
               <a href={`/api/messages/${seq}/raw`}>
-                <DownloadIcon />{tr(" Unduh email asli (.eml)")}
+                <DownloadIcon /> {tr("Unduh email asli (.eml)")}
               </a>
+            </DropdownMenuItem>
+            {files.length > 0 && (
+              <DropdownMenuItem onSelect={() => void downloadAll(seq, files).catch((e: Error) => setError(e.message))}>
+                <FileArchiveIcon /> {tr("Unduh semua lampiran (.zip)")}
+              </DropdownMenuItem>
+            )}
+            <DropdownMenuItem disabled={!content} onSelect={print}>
+              <PrinterIcon /> {tr("Cetak atau simpan PDF")}
+            </DropdownMenuItem>
+            <DropdownMenuItem disabled={!content} onSelect={() => void navigator.clipboard?.writeText(content?.text ?? "").catch(() => undefined)}>
+              <CopyIcon /> {tr("Salin teks email")}
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="ghost" size="icon" aria-label={tr("Tindakan lain")}>
+              <EllipsisVerticalIcon />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-auto max-w-80">
+            <DropdownMenuItem disabled={!content} onSelect={() => setDetails(true)}>
+              <BracesIcon /> {tr("Detail email")}
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             {(Object.keys(targets) as BlockScope[])
@@ -162,107 +201,95 @@ export function MessageView(props: {
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
-      <header className="flex max-h-[60%] shrink-0 flex-col gap-3 overflow-y-auto border-b px-6 py-5">
-        <h2 className="text-xl font-semibold tracking-tight text-balance wrap-anywhere">{m.subject || tr("(tanpa subjek)")}</h2>
-        {m.tags.length > 0 && (
-          <ul className="flex flex-wrap gap-1.5" aria-label={tr("Tag email ini")}>
-            {tags.filter((t) => m.tags.includes(t.id)).map((t) => (
-              <li key={t.id} className="flex">
-                <TagChip tag={t} />
-              </li>
-            ))}
-          </ul>
-        )}
-        <div className="flex items-start gap-3 text-sm">
-          <Avatar name={m.from_name || sender} className="size-10 text-base" />
-          <div className="min-w-0 flex-1">
-            <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
-              <span className="font-medium wrap-anywhere">{m.from_name || sender || tr("(pengirim kosong)")}</span>
-              {m.verified === "pass" && <Badge variant="secondary">{tr("Terverifikasi")}</Badge>}
-              {m.verified === "fail" && <Badge variant="destructive">{tr("Mungkin palsu")}</Badge>}
-            </p>
-            <details className="text-muted-foreground">
-              <summary className="w-fit max-w-full cursor-pointer wrap-anywhere hover:text-foreground">{tr("ke ")}{m.rcpt_to}</summary>
-              <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 rounded-lg border p-3 text-foreground [&_dd]:min-w-0 [&_dd]:wrap-anywhere [&_dt]:text-muted-foreground">
-                <dt>{tr("Dari")}</dt>
-                <dd>{from}</dd>
-                <dt>{tr("Masuk ke")}</dt>
-                <dd>{m.rcpt_to}</dd>
-                {content && content.cc.length > 0 && (
-                  <>
-                    <dt>Cc</dt>
-                    <dd>{content.cc.join(", ")}</dd>
-                  </>
-                )}
-                <dt>{tr("Diterima")}</dt>
-                <dd>{fullDate(m.received_at)}</dd>
-              </dl>
-            </details>
-          </div>
-          <time dateTime={m.received_at} title={fullDate(m.received_at)} className="shrink-0 text-muted-foreground">
-            {ago(m.received_at)}
-          </time>
-        </div>
-        {reasons.length > 0 && (
-          <Alert variant={m.folder === "spam" ? "destructive" : "default"}>
-            <TriangleAlertIcon />
-            <AlertTitle>{m.folder === "spam" ? tr("Masuk spam karena:") : tr("Perlu hati-hati:")}</AlertTitle>
-            <AlertDescription>
-              <ul className="list-disc pl-4">
-                {reasons.map((r) => (
-                  <li key={r}>{r}</li>
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="@container mx-auto flex max-w-6xl flex-col gap-4 px-4 py-5 @md:px-6">
+          <header className="mx-auto flex w-full max-w-3xl flex-col gap-4">
+            <h2 className="text-xl font-semibold tracking-tight text-balance wrap-anywhere">{m.subject || tr("(tanpa subjek)")}</h2>
+            {m.tags.length > 0 && (
+              <ul className="flex flex-wrap gap-1.5" aria-label={tr("Tag email ini")}>
+                {tags.filter((t) => m.tags.includes(t.id)).map((t) => (
+                  <li key={t.id} className="flex">
+                    <TagChip tag={t} />
+                  </li>
                 ))}
               </ul>
-            </AlertDescription>
-          </Alert>
-        )}
-        {content && content.attachments.length > 0 && (
-          <ul className="flex flex-wrap gap-2" aria-label={tr("Lampiran")}>
-            {content.attachments.map((a) => (
-              <li key={a.index} className="max-w-full">
-                <Button variant="outline" size="sm" className="max-w-full" asChild>
-                  <a href={`/api/messages/${seq}/attachments/${a.index}`}>
-                    {a.dangerous ? <TriangleAlertIcon className="text-destructive" /> : <PaperclipIcon />}
-                    <span className="truncate">{a.name}</span>
-                    {a.dangerous && <span className="text-destructive">{tr("Berisiko")}</span>}
-                    <span className="text-muted-foreground">{fileSize(a.size)}</span>
-                  </a>
+            )}
+            <div className="flex flex-wrap items-center gap-3 text-sm">
+              <Avatar name={m.from_name || sender} className="size-10 text-base" />
+              <div className="min-w-0 flex-1 basis-48">
+                <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <span className="font-medium wrap-anywhere">{m.from_name || sender || tr("(pengirim kosong)")}</span>
+                  {m.verified === "pass" && <Badge variant="secondary">{tr("Terverifikasi")}</Badge>}
+                  {m.verified === "fail" && <Badge variant="destructive">{tr("Mungkin palsu")}</Badge>}
+                </p>
+                <p className="text-muted-foreground wrap-anywhere">
+                  {m.from_name && sender ? `${sender} ` : ""}
+                  {tr("ke ")}
+                  {m.rcpt_to}
+                </p>
+              </div>
+              <div className="flex items-center gap-3">
+                <time dateTime={m.received_at} title={fullDate(m.received_at)} className="text-muted-foreground">
+                  {ago(m.received_at)}
+                </time>
+                <Button variant="outline" size="sm" disabled={!content} onClick={() => setDetails(true)}>
+                  {tr("Detail")}
                 </Button>
-              </li>
-            ))}
-          </ul>
-        )}
-        {content?.html && !images && hasRemoteImages(content.html) && (
-          <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-            <span>{tr("Gambar dari internet diblokir agar pengirim tidak tahu email ini dibuka.")}</span>
-            <Button variant="outline" size="sm" onClick={() => setImages(true)}>
-              <ImageIcon />{tr(" Tampilkan gambar")}
-            </Button>
-          </div>
-        )}
-      </header>
-      {error ? (
-        <div className="px-6 py-5">
-          <Alert variant="destructive">
-            <AlertTitle>{tr("Email tidak bisa dibuka")}</AlertTitle>
-            <AlertDescription>{error}</AlertDescription>
-          </Alert>
+              </div>
+            </div>
+            {reasons.length > 0 && (
+              <Alert variant={m.folder === "spam" ? "destructive" : "default"}>
+                <TriangleAlertIcon />
+                <AlertTitle>{m.folder === "spam" ? tr("Masuk spam karena:") : tr("Perlu hati-hati:")}</AlertTitle>
+                <AlertDescription>
+                  <ul className="list-disc pl-4">
+                    {reasons.map((r) => (
+                      <li key={r}>{r}</li>
+                    ))}
+                  </ul>
+                </AlertDescription>
+              </Alert>
+            )}
+            {files.filter((f) => kindOf(f).kind === "invite").slice(0, 3).map((f) => <InviteCards key={f.index} seq={seq} file={f} />)}
+            {files.filter((f) => kindOf(f).kind === "contact").slice(0, 3).map((f) => <ContactCards key={f.index} seq={seq} file={f} />)}
+            {content?.html && !media && hasRemoteMedia(content.html) && (
+              <div className="flex flex-wrap items-center gap-3 rounded-xl border p-3 text-sm">
+                <p className="min-w-48 flex-1 text-muted-foreground">{tr("Gambar dari internet diblokir agar pengirim tidak tahu email ini dibuka.")}</p>
+                <Button variant="outline" size="sm" onClick={() => setMedia(true)}>
+                  <ImageIcon /> {tr("Tampilkan gambar")}
+                </Button>
+              </div>
+            )}
+            {error && (
+              <Alert variant="destructive">
+                <AlertTitle>{tr("Email tidak bisa dibuka")}</AlertTitle>
+                <AlertDescription>{error}</AlertDescription>
+              </Alert>
+            )}
+          </header>
+          {content ? (
+            content.html ? (
+              <EmailFrame key={String(media)} html={content.html} media={media} />
+            ) : (
+              <PlainText text={content.text} />
+            )
+          ) : (
+            !error && (
+              <div className="mx-auto flex w-full max-w-3xl flex-col gap-3 rounded-xl border p-6" aria-label={tr("Memuat isi email")}>
+                <Skeleton className="h-4 w-4/5" />
+                <Skeleton className="h-4 w-3/5" />
+              </div>
+            )
+          )}
+          {(videos.length > 0 || files.length > 0) && (
+            <div className="mx-auto flex w-full max-w-3xl flex-col gap-4">
+              {videos.map((v) => <VideoCard key={v.embed} video={v} />)}
+              {files.length > 0 && <Attachments seq={seq} files={files} />}
+            </div>
+          )}
         </div>
-      ) : !content ? (
-        <div className="flex flex-col gap-3 px-6 py-5" aria-label={tr("Memuat isi email")}>
-          <Skeleton className="h-4 w-4/5" />
-          <Skeleton className="h-4 w-3/5" />
-        </div>
-      ) : content.html ? (
-        <iframe
-          title={tr("Isi email")}
-          className="min-h-0 w-full flex-1 bg-white"
-          sandbox="allow-popups allow-popups-to-escape-sandbox"
-          srcDoc={emailDocument(content.html, images)}
-        />
-      ) : (
-        <pre className="min-h-0 flex-1 overflow-auto px-6 py-5 font-sans text-sm break-words whitespace-pre-wrap">{content.text || tr("(email tanpa isi)")}</pre>
-      )}
+      </div>
+      {details && content && <MessageDetails message={m} content={content} onClose={() => setDetails(false)} />}
       <AlertDialog open={blocking !== null} onOpenChange={(open) => !open && setBlocking(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>

@@ -1,7 +1,8 @@
 import { PlusIcon } from "lucide-react"
 import { useState } from "react"
 
-import { Avatar, Menu, SELECT, type MenuEntry } from "@/components/settings-parts"
+import { FaceAvatar } from "@/components/face"
+import { Menu, SELECT, type MenuEntry } from "@/components/settings-parts"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -85,7 +86,7 @@ export function SettingsPeople({ data }: { data: Overview }) {
       <ul className="grid gap-3 @2xl:grid-cols-2">
         {shown.map((u) => (
           <li key={u.id} className="relative flex items-start gap-3 rounded-xl border p-4 text-sm transition-colors hover:bg-muted/50">
-            <Avatar name={u.name} className="size-10 text-base" />
+            <FaceAvatar user={u} size={40} className="pointer-events-none text-base" />
             <div className="min-w-0 flex-1">
               <h2 className="font-medium wrap-anywhere">
                 {/* Seluruh kartu bisa diklik; menu di kanan tetap di atasnya. */}

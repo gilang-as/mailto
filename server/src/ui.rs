@@ -165,10 +165,11 @@ async fn guard(mut req: Request, next: Next) -> Response {
     let h = res.headers_mut();
     h.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
     h.insert(header::REFERRER_POLICY, HeaderValue::from_static("no-referrer"));
-    // img-src longgar karena iframe email mewarisi aturan ini; iframe punya CSP sendiri yang lebih ketat.
+    // img-src dan media-src longgar karena iframe email mewarisi aturan ini; iframe punya CSP sendiri yang lebih ketat.
+    // blob: untuk pratinjau lampiran, yang jenisnya dipilih dari daftar tetap di web. frame-src: video yang diputar setelah diklik.
     h.insert(
         header::CONTENT_SECURITY_POLICY,
-        HeaderValue::from_static("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; object-src 'none'; form-action 'none'; base-uri 'self'; frame-ancestors 'none'"),
+        HeaderValue::from_static("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' blob: https:; frame-src 'self' blob: https://www.youtube-nocookie.com https://player.vimeo.com; font-src 'self' data:; object-src 'none'; form-action 'none'; base-uri 'self'; frame-ancestors 'none'"),
     );
     if public {
         h.insert(header::STRICT_TRANSPORT_SECURITY, HeaderValue::from_static("max-age=31536000"));

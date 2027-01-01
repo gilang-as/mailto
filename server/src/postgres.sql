@@ -55,7 +55,8 @@ CREATE TABLE users (
   temp_until BIGINT,
   totp BYTEA,
   totp_new BYTEA,
-  totp_step BIGINT NOT NULL DEFAULT 0
+  totp_step BIGINT NOT NULL DEFAULT 0,
+  face TEXT NOT NULL DEFAULT ''
 );
 CREATE TABLE sessions (
   token TEXT PRIMARY KEY,

@@ -1,7 +1,7 @@
 // Dimuat sebelum halaman digambar supaya tema tidak berkedip. File terpisah karena CSP melarang script inline.
 ;(() => {
   const KEY = "mailto-theme"
-  const COLORS = ["sakura", "spring", "winter", "summer", "fall", "java"]
+  const COLORS = ["default", "sakura", "spring", "winter", "summer", "fall", "java"]
   const media = matchMedia("(prefers-color-scheme: dark)")
   const root = document.documentElement
 
@@ -15,7 +15,7 @@
     const mode = ["light", "dark"].includes(saved?.mode) ? saved.mode : "system"
     // Dulu warna terang dan gelap dipilih terpisah; yang dipakai mode itu menjadi warnanya.
     const color = saved?.color ?? (mode === "dark" ? saved?.dark : saved?.light)
-    return { mode, color: COLORS.includes(color) ? color : "winter" }
+    return { mode, color: COLORS.includes(color) ? color : "default" }
   }
 
   function apply(theme = read()) {
