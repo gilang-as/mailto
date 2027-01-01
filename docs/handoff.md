@@ -3,7 +3,7 @@
 Untuk siapa pun yang melanjutkan pekerjaan ini. Aturan kerja ada di [AGENTS.md](../AGENTS.md). Jangan tulis domain, alamat, atau ID
 akun yang asli di sini; tempatnya di `HANDOFF.local.md`.
 
-Terakhir diperbarui: 1 Januari 2027, di atas commit `6a31ca0`.
+Terakhir diperbarui: 1 Januari 2027, di atas commit `e015d91`.
 
 ## Tahapan
 
@@ -11,9 +11,9 @@ Terakhir diperbarui: 1 Januari 2027, di atas commit `6a31ca0`.
 |---|---|---|
 | 0 | Worker, antrean, server, inbox, anti spam, batas harian, tema, PWA | Selesai |
 | 1 | Multi-user: wizard admin, login, undangan, hak akses per alamat, tolak alamat tidak terdaftar | Selesai |
-| - | Panduan Cloudflare langkah demi langkah di Console, dengan ilustrasi bergerak | Selesai |
-| 2 | Akun seperti workspace: login dengan email utama, password sementara, tiga peran, catatan aktivitas | Selesai di branch `akun-workspace` |
-| 3 | Tunnel dan akun Cloudflare dari Console, tanpa mengedit `config.toml` | Belum dimulai |
+| - | Panduan Cloudflare langkah demi langkah di Pengaturan, dengan ilustrasi bergerak | Selesai |
+| 2 | Akun seperti workspace: login dengan email utama, password sementara, tiga peran, catatan aktivitas | Selesai |
+| 3 | Tunnel dan akun Cloudflare dari UI tanpa mengedit `config.toml`, Pengaturan baru dengan Ringkasan | Selesai di branch `koneksi-console` |
 | 4 | Verifikasi dua langkah, inbox lewat HTTPS publik | Belum dimulai |
 | 5 | `install.sh` untuk VM tanpa Docker | Belum dimulai |
 | Pilihan | Pemasangan Cloudflare otomatis | Bisa dibuat, tidak diprioritaskan |
@@ -35,6 +35,9 @@ Workspace, cukup sekali deploy, dan selebihnya lewat UI. Rincian dan urutannya m
 | User tidak bisa mengambil alamat yang sudah punya email; `admin`, `postmaster`, dan sejenisnya khusus admin | Mencegah user membaca email orang lain |
 | Blokir dari super admin berlaku global di Worker; dari yang lain hanya ke Spam miliknya | Satu orang tidak boleh memblokir untuk semua orang |
 | Cloudflare disiapkan manual lewat [cloudflare-manual.md](cloudflare-manual.md) | Permintaan pemilik proyek; Mailto tidak perlu memegang token yang bisa mengubah DNS |
+| Kunci enkripsi token tunnel diturunkan dari kunci S3 | Sudah ada di luar `data/`, jadi instalasi lama tidak perlu mengubah apa pun. Kalau kunci S3 diganti, token ditempel ulang |
+| Secret akun lama berlaku sampai yang baru dipakai | `TARGETS` diganti manual, jadi selalu ada jeda |
+| Pengaturan memakai kata sehari-hari dan dimulai dari Ringkasan | Permintaan pemilik proyek: mudah dipahami orang awam |
 | Tidak ada service worker di PWA | Email tidak disimpan di browser |
 
 ## Belum selesai atau belum dibuktikan
@@ -42,6 +45,8 @@ Workspace, cukup sekali deploy, dan selebihnya lewat UI. Rincian dan urutannya m
 - Penolakan alamat tidak terdaftar sudah dites di kode dan lewat `/check`, tetapi belum dengan email sungguhan lewat Cloudflare.
 - Tes browser dijalankan dengan skrip sementara yang tidak ada di repo. Tes akun dan peran lewat HTTP ada di `tests/`.
 - Panduan Cloudflare disusun dari dokumentasi resmi, belum dicocokkan dengan dashboard sungguhan langkah demi langkah.
+- **Tes jalur** sudah dites untuk alamat yang salah. Hasil berhasil baru bisa dibuktikan di instalasi dengan tunnel sungguhan.
+- Mengubah tunnel atau peran belum meminta password lagi.
 - Belum ada CI.
 - Satu error lint lama di `web/src/hooks/use-mobile.ts`.
 - Sebelum repo dibuat publik: pilih lisensi (MIT atau AGPL-3.0), README bahasa Inggris, dan email penulis di riwayat commit.

@@ -1,0 +1,134 @@
+import { useEffect, useState } from "react"
+
+import { Field, FormError, PASSWORD } from "@/components/field"
+import { Panel } from "@/components/settings-parts"
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { useSubmit } from "@/hooks/use-submit"
+import { api, type User } from "@/lib/api"
+
+const SELECT =
+  "h-8 min-w-0 rounded-lg border border-input bg-background px-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+
+function Addresses({ user, onChange }: { user: User; onChange: () => Promise<void> }) {
+  const [addresses, setAddresses] = useState<string[] | null>(null)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [local, setLocal] = useState("")
+  const [domain, setDomain] = useState((user.role === "user" ? user.create_domains : user.manage_domains)[0] ?? "")
+  useEffect(() => {
+    api.addresses().then(setAddresses, (e: Error) => setLoadError(e.message))
+  }, [])
+  const form = useSubmit(async () => {
+    await api.createAddress(`${local}@${domain}`)
+    setLocal("")
+    setAddresses(await api.addresses())
+    await onChange()
+  })
+  const manager = user.role !== "user"
+  const domains = manager ? user.manage_domains : user.create_domains
+  const left = user.max_addresses - user.created_addresses
+  const allowed = domains.length > 0 && (manager || user.max_addresses > 0)
+  return (
+    <>
+      {allowed && (
+        <form className="flex flex-col gap-2" onSubmit={form.submit}>
+          <div className="flex items-center gap-1.5">
+            <Input
+              value={local}
+              onChange={(e) => setLocal(e.target.value)}
+              placeholder="nama"
+              aria-label="Nama alamat"
+              autoCapitalize="none"
+              spellCheck={false}
+              required
+            />
+            <span aria-hidden>@</span>
+            <select className={`${SELECT} w-2/5 shrink-0`} aria-label="Domain" value={domain} onChange={(e) => setDomain(e.target.value)}>
+              {domains.map((d) => (
+                <option key={d}>{d}</option>
+              ))}
+            </select>
+            <Button type="submit" disabled={form.busy || (!manager && left <= 0)}>
+              Buat
+            </Button>
+          </div>
+          {!manager && (
+            <p className="text-xs text-muted-foreground">
+              {left > 0 ? `Bisa membuat ${left} alamat lagi.` : "Batas jumlah alamatmu sudah tercapai."}
+            </p>
+          )}
+        </form>
+      )}
+      <FormError>{form.error ?? loadError}</FormError>
+      {addresses?.length === 0 && (
+        <p className="text-sm text-muted-foreground">
+          Belum ada alamat.{!allowed && " Minta admin untuk memberikannya."}
+        </p>
+      )}
+      <ul className="divide-y rounded-lg border text-sm">
+        {addresses?.map((a) => (
+          <li key={a} className="px-3 py-2 break-all">
+            {a}
+            {a === user.login && <span className="text-muted-foreground"> · email utama</span>}
+          </li>
+        ))}
+      </ul>
+    </>
+  )
+}
+
+function Password({ user }: { user: User }) {
+  const [current, setCurrent] = useState("")
+  const [password, setPassword] = useState("")
+  const [done, setDone] = useState(false)
+  const form = useSubmit(async () => {
+    setDone(false)
+    await api.changePassword(current, password)
+    setCurrent("")
+    setPassword("")
+    setDone(true)
+  })
+  return (
+    <form className="flex max-w-sm flex-col gap-4" onSubmit={form.submit}>
+      <input type="text" name="username" autoComplete="username" value={user.login} readOnly hidden />
+      <Field
+        label="Password sekarang"
+        type="password"
+        required
+        value={current}
+        onChange={(e) => setCurrent(e.target.value)}
+        autoComplete="current-password"
+      />
+      <Field
+        label="Password baru"
+        hint="Minimal 10 karakter."
+        {...PASSWORD}
+        value={password}
+        onChange={(e) => setPassword(e.target.value)}
+        autoComplete="new-password"
+      />
+      <FormError>{form.error}</FormError>
+      {done && (
+        <p role="status" className="text-sm">
+          Password sudah diganti.
+        </p>
+      )}
+      <Button type="submit" className="w-fit" disabled={form.busy}>
+        Ganti password
+      </Button>
+    </form>
+  )
+}
+
+export function SettingsAccount({ user, onChange }: { user: User; onChange: () => Promise<void> }) {
+  return (
+    <>
+      <Panel title="Alamat saya" description="Email ke alamat ini masuk ke inbox-mu.">
+        <Addresses user={user} onChange={onChange} />
+      </Panel>
+      <Panel title="Ganti password" description="Perangkat lain yang masih masuk akan dikeluarkan.">
+        <Password user={user} />
+      </Panel>
+    </>
+  )
+}

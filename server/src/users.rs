@@ -240,7 +240,7 @@ fn valid_local(l: &str) -> bool {
 const RESERVED: [&str; 9] =
     ["admin", "administrator", "webmaster", "hostmaster", "postmaster", "abuse", "security", "root", "noc"];
 
-fn now() -> i64 {
+pub fn now() -> i64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64)
 }
 
@@ -288,7 +288,7 @@ fn domain_of(address: &str) -> &str {
     address.rsplit_once('@').map_or("", |(_, d)| d)
 }
 
-const DENIED: &str = "Kamu tidak punya izin untuk ini";
+pub const DENIED: &str = "Kamu tidak punya izin untuk ini";
 
 /// Admin domain hanya boleh mengurus user biasa yang seluruh aksesnya ada di domainnya. Kalau tidak, mereset
 /// password user itu akan membuka email di domain lain.
@@ -306,7 +306,7 @@ fn can_manage(actor: &User, m: &Member) -> bool {
 }
 
 /// Dibaca ulang di dalam transaksi, supaya hak yang baru dicabut langsung berlaku.
-fn actor(tx: &Transaction, id: i64) -> rusqlite::Result<User> {
+pub fn actor(tx: &Transaction, id: i64) -> rusqlite::Result<User> {
     tx.query_row("SELECT 1 FROM users WHERE id = ? AND disabled = 0", [id], |_| Ok(()))?;
     load_user(tx, id)
 }
@@ -319,7 +319,7 @@ fn find_member(tx: &Transaction, actor: &User, id: i64) -> rusqlite::Result<Chec
     })
 }
 
-fn log(tx: &Transaction, actor: &str, action: &str, target: &str, detail: &str) -> rusqlite::Result<()> {
+pub fn log(tx: &Transaction, actor: &str, action: &str, target: &str, detail: &str) -> rusqlite::Result<()> {
     tx.execute("INSERT INTO audit (at, actor, action, target, detail) VALUES (?, ?, ?, ?, ?)", params![now(), actor, action, target, detail])?;
     Ok(())
 }
@@ -476,7 +476,7 @@ pub fn is_setup(c: &Connection) -> rusqlite::Result<bool> {
 }
 
 impl Db {
-    async fn write<T: Send + 'static>(
+    pub async fn write<T: Send + 'static>(
         &self,
         f: impl FnOnce(&Transaction) -> rusqlite::Result<Checked<T>> + Send + 'static,
     ) -> Result<Checked<T>> {

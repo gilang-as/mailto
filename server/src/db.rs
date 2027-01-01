@@ -4,7 +4,7 @@ use anyhow::Result;
 use rusqlite::{Connection, OptionalExtension, named_params, params};
 use serde::Serialize;
 
-use crate::{mail::Summary, spam::{self, Report, Verdict}, users};
+use crate::{connections, mail::Summary, spam::{self, Report, Verdict}, users};
 
 #[derive(Clone)]
 pub struct Db(Arc<Mutex<Connection>>);
@@ -178,6 +178,9 @@ impl Db {
         }
         if version < 3 {
             conn.execute_batch(users::SCHEMA_3)?;
+        }
+        if version < 4 {
+            conn.execute_batch(connections::SCHEMA_4)?;
         }
         Ok(Self(Arc::new(Mutex::new(conn))))
     }
@@ -692,6 +695,33 @@ mod tests {
         db.update_user(1, 1, edit("g@satu.com")).await.unwrap().unwrap();
         assert!(db.credentials("bos".into()).await.unwrap().is_none() && db.credentials("g@satu.com".into()).await.unwrap().is_some());
         assert_eq!(db.my_addresses(1).await.unwrap(), ["g@satu.com"]);
+    }
+
+    #[tokio::test]
+    async fn connections_are_imported_once_and_secrets_rotate() {
+        use crate::{auth::digest, config::{Config, Source, Tunnel}, connections::Vault};
+        let db = setup().await;
+        db.insert(message("1", "x@satu.com", "2026-01-02T00:00:00Z")).await.unwrap();
+        let mut config = Config::parse(
+            "ingest = { listen = '127.0.0.1:1' }\nui = { listen = '127.0.0.1:2' }\ns3 = { endpoint = 'x', bucket = 'b', access_key = 'a', secret_key = 's' }",
+        )
+        .unwrap();
+        config.tunnels = vec![Tunnel { name: "utama".into(), token: "rahasia".into() }];
+        config.sources = vec![Source { id: "a".into(), secret: "lama".into() }, Source { id: "b".into(), secret: "lain".into() }];
+        let vault = Vault::new("s");
+        assert!(db.import_config(&vault, &config).await.unwrap());
+        assert!(!db.import_config(&vault, &config).await.unwrap());
+        assert_eq!(db.tunnels(&vault).await.unwrap()[0].token.as_deref(), Some("rahasia"));
+        assert!(db.tunnels(&Vault::new("kunci lain")).await.unwrap()[0].token.is_none());
+        let sources = db.sources().await.unwrap();
+        assert_eq!((sources[0].last_seen, sources[1].last_seen), (Some(1_767_312_000), None));
+
+        // Secret lama berlaku sampai yang baru pertama kali dipakai.
+        db.write(|tx| tx.execute("UPDATE sources SET next_secret = ? WHERE id = 'a'", [digest("baru")]).map(Ok)).await.unwrap().unwrap();
+        for (secret, source) in [("lama", Some("a")), ("baru", Some("a")), ("lama", None), ("baru", Some("a")), ("lain", Some("b")), ("", None)] {
+            assert_eq!(db.source_by_secret(secret).await.unwrap().as_deref(), source, "{secret}");
+        }
+        assert!(db.sources().await.unwrap().iter().all(|s| s.last_seen.is_some() && !s.renewing));
     }
 
     #[tokio::test]

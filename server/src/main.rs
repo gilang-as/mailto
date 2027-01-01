@@ -1,6 +1,7 @@
 mod account;
 mod auth;
 mod config;
+mod connections;
 mod db;
 mod ingest;
 mod mail;
@@ -57,13 +58,27 @@ async fn main() -> Result<()> {
     });
 
     let (stop, stopped) = watch::channel(false);
-    let (tunnels, tasks) = tunnel::start(&config.tunnels, &config.cloudflared, stopped.clone());
+    let vault = connections::Vault::new(&config.s3.secret_key);
+    if db.import_config(&vault, &config).await? {
+        tracing::info!("tunnel dan akun dari config.toml sudah dipindah ke Pengaturan");
+    }
+    let tunnels = tunnel::Tunnels::new(config.cloudflared.clone(), stopped.clone());
+    let saved = db.tunnels(&vault).await?;
+    for name in connections::ignored(&config, &saved, &db.sources().await?) {
+        tracing::warn!("{name} di config.toml diabaikan. Atur dari Pengaturan > Koneksi");
+    }
+    for t in saved {
+        match t.token {
+            Some(token) => tunnels.start(t.id, t.name, token).await,
+            None => tracing::error!("token tunnel {} tidak bisa dibuka karena kunci S3 berubah. Tempel ulang di Pengaturan", t.name),
+        }
+    }
 
-    let sources = config.sources.iter().map(|s| s.id.clone()).collect();
-    let ingest_app = ingest::router(Arc::new(ingest::Ingest::new(db.clone(), store.clone(), config.sources)));
+    let instance = auth::token()?;
+    let ingest_app = ingest::router(Arc::new(ingest::Ingest::new(db.clone(), store.clone(), instance.clone())));
     tracing::info!("inbox: http://{}", config.ui.listen);
     tracing::info!("ingest untuk tunnel: http://{}", config.ingest.listen);
-    let ui_app = ui::router(Arc::new(ui::Ui { db, store, config: config.ui, sources, tunnels, limiter: Default::default(), setup_code }));
+    let ui_app = ui::router(Arc::new(ui::Ui { db, store, config: config.ui, tunnels: tunnels.clone(), vault, instance, limiter: Default::default(), setup_code }));
 
     tokio::spawn(async move {
         let mut term = signal(SignalKind::terminate()).expect("handler SIGTERM");
@@ -86,8 +101,6 @@ async fn main() -> Result<()> {
         tokio::time::sleep(Duration::from_secs(10)).await;
     };
     tokio::select! { r = serve => { r?; }, _ = deadline => {} }
-    for t in tasks {
-        let _ = t.await;
-    }
+    tunnels.join().await;
     Ok(())
 }

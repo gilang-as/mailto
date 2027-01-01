@@ -1,0 +1,533 @@
+//! Jalur masuk (tunnel) dan akun Cloudflare (source), diatur super admin dari Pengaturan.
+
+use std::{sync::Arc, time::Duration};
+
+use anyhow::{Result, anyhow};
+use axum::{
+    Extension, Json, Router,
+    extract::{Path, Query, State},
+    http::StatusCode,
+    response::{IntoResponse, Response},
+    routing::{get, post, put},
+};
+use base64::{Engine, prelude::BASE64_STANDARD};
+use chacha20poly1305::{
+    ChaCha20Poly1305, Nonce,
+    aead::{Aead, Generate, KeyInit},
+};
+use rusqlite::{OptionalExtension, Transaction, params};
+use serde::{Deserialize, Serialize};
+use serde_json::json;
+use sha2::{Digest, Sha256};
+
+use crate::{
+    auth,
+    config::{self, Config},
+    db::Db,
+    ui::{self, App, Error, Ui},
+    users::{Checked, DENIED, Role, User, actor, log, now, valid_domain},
+};
+
+pub const SCHEMA_4: &str = "
+    BEGIN;
+    -- token dienkripsi, lihat Vault
+    CREATE TABLE tunnels (id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE, hostname TEXT NOT NULL DEFAULT '', token BLOB NOT NULL);
+    -- secret hanya hash. next_secret menggantikan secret begitu pertama kali dipakai.
+    CREATE TABLE sources (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL UNIQUE,
+      secret TEXT NOT NULL UNIQUE,
+      next_secret TEXT UNIQUE,
+      last_seen INTEGER
+    );
+    CREATE TABLE settings (name TEXT PRIMARY KEY, value TEXT NOT NULL);
+    PRAGMA user_version = 4;
+    COMMIT;";
+
+/// Mengenkripsi token tunnel. Kuncinya diturunkan dari kunci S3 di config.toml, jadi salinan folder data/ saja
+/// tidak cukup untuk membacanya.
+#[derive(Clone)]
+pub struct Vault(ChaCha20Poly1305);
+
+impl Vault {
+    pub fn new(s3_secret: &str) -> Self {
+        let key = Sha256::new().chain_update(b"mailto token tunnel v1\0").chain_update(s3_secret).finalize();
+        Self(ChaCha20Poly1305::new_from_slice(&key).expect("kunci 32 byte"))
+    }
+
+    fn seal(&self, text: &str) -> Result<Vec<u8>> {
+        let nonce = Nonce::generate();
+        let mut out = nonce.to_vec();
+        out.extend(self.0.encrypt(&nonce, text.as_bytes()).map_err(|_| anyhow!("enkripsi gagal"))?);
+        Ok(out)
+    }
+
+    /// `None` kalau kunci S3 sudah diganti atau datanya rusak.
+    fn open(&self, data: &[u8]) -> Option<String> {
+        let (nonce, text) = data.split_at_checked(12)?;
+        String::from_utf8(self.0.decrypt(&Nonce::try_from(nonce).ok()?, text).ok()?).ok()
+    }
+}
+
+#[derive(Deserialize)]
+struct Token {
+    #[serde(rename = "a")]
+    _account: String,
+    #[serde(rename = "t")]
+    _tunnel: String,
+    #[serde(rename = "s")]
+    _secret: String,
+}
+
+/// Menerima token saja atau seluruh perintah pemasangan yang disalin dari Cloudflare.
+fn find_token(text: &str) -> Option<&str> {
+    text.split_whitespace()
+        .map(|w| w.trim_matches(['"', '\'', '`']))
+        .map(|w| w.strip_prefix("--token=").unwrap_or(w))
+        .find(|w| BASE64_STANDARD.decode(w).is_ok_and(|b| serde_json::from_slice::<Token>(&b).is_ok()))
+}
+
+pub struct Tunnel {
+    pub id: i64,
+    pub name: String,
+    pub hostname: String,
+    /// `None` kalau tidak bisa didekripsi.
+    pub token: Option<String>,
+}
+
+#[derive(Clone, Serialize)]
+pub struct Source {
+    pub id: String,
+    pub name: String,
+    /// Kapan Worker akun ini terakhir menghubungi server.
+    pub last_seen: Option<i64>,
+    /// Secret baru sudah dibuat, tetapi belum dipakai Worker.
+    pub renewing: bool,
+}
+
+#[derive(Serialize)]
+pub struct Day {
+    pub day: String,
+    pub mails: i64,
+    pub spam: i64,
+}
+
+#[derive(Serialize)]
+pub struct DomainInfo {
+    pub name: String,
+    pub last_mail: Option<String>,
+}
+
+#[derive(Serialize)]
+pub struct Overview {
+    pub mails: i64,
+    pub bytes: i64,
+    pub last_mail: Option<String>,
+    /// Hanya hari yang ada emailnya.
+    pub days: Vec<Day>,
+    pub domains: Vec<DomainInfo>,
+    pub users: i64,
+    /// User yang belum pernah masuk.
+    pub waiting: i64,
+}
+
+fn valid_name(name: &str) -> bool {
+    !name.is_empty() && name.chars().count() <= 50 && !name.chars().any(char::is_control)
+}
+
+const BAD_NAME: &str = "Nama harus 1 sampai 50 karakter";
+const BAD_HOST: &str = "Alamat jalur tidak valid. Contoh: mail-in.domainku.com";
+const BAD_TOKEN: &str = "Token tidak dikenali. Salin perintah dari halaman tunnel di Cloudflare, lalu tempel semuanya di sini.";
+
+fn valid_host(host: &str) -> bool {
+    host.is_empty() || (valid_domain(host) && !host.rsplit('.').next().is_some_and(|t| t.bytes().all(|b| b.is_ascii_digit())))
+}
+
+fn owner(tx: &Transaction, by: i64) -> rusqlite::Result<Checked<User>> {
+    let user = actor(tx, by)?;
+    Ok(if user.role == Role::Super { Ok(user) } else { Err(DENIED) })
+}
+
+fn taken(tx: &Transaction, table: &str, name: &str, id: &dyn rusqlite::ToSql) -> rusqlite::Result<bool> {
+    tx.query_row(&format!("SELECT EXISTS (SELECT 1 FROM {table} WHERE name = ?1 AND id IS NOT ?2)"), params![name, id], |r| r.get(0))
+}
+
+impl Db {
+    /// Memindahkan [[tunnels]] dan [[sources]] dari config.toml, sekali saja. Setelah itu database yang dipakai, supaya
+    /// yang dihapus dari Pengaturan tidak muncul lagi.
+    pub async fn import_config(&self, vault: &Vault, config: &Config) -> Result<bool> {
+        let tunnels = config.tunnels.iter().map(|t| Ok((t.name.clone(), vault.seal(&t.token)?))).collect::<Result<Vec<_>>>()?;
+        let sources: Vec<_> = config.sources.iter().map(|s| (s.id.clone(), auth::digest(&s.secret))).collect();
+        self.write(move |tx| {
+            if tx.execute("INSERT OR IGNORE INTO settings (name, value) VALUES ('config_imported', ?)", [now().to_string()])? == 0 {
+                return Ok(Ok(false));
+            }
+            for (name, token) in &tunnels {
+                tx.execute("INSERT INTO tunnels (name, token) VALUES (?, ?)", params![name, token])?;
+            }
+            for (id, secret) in &sources {
+                tx.execute(
+                    "INSERT INTO sources (id, name, secret, last_seen)
+                     VALUES (?1, ?1, ?2, (SELECT CAST(strftime('%s', max(received_at)) AS INTEGER) FROM messages WHERE source = ?1))",
+                    params![id, secret],
+                )?;
+            }
+            Ok(Ok(!tunnels.is_empty() || !sources.is_empty()))
+        })
+        .await?
+        .map_err(anyhow::Error::msg)
+    }
+
+    pub async fn tunnels(&self, vault: &Vault) -> Result<Vec<Tunnel>> {
+        let vault = vault.clone();
+        self.call(move |c| {
+            c.prepare("SELECT id, name, hostname, token FROM tunnels ORDER BY id")?
+                .query_map([], |r| {
+                    Ok(Tunnel { id: r.get(0)?, name: r.get(1)?, hostname: r.get(2)?, token: vault.open(&r.get::<_, Vec<u8>>(3)?) })
+                })?
+                .collect()
+        })
+        .await
+    }
+
+    /// `id` kosong berarti tunnel baru; `token` kosong berarti tidak diganti.
+    async fn save_tunnel(&self, by: i64, id: Option<i64>, name: String, hostname: String, token: Option<Vec<u8>>) -> Result<Checked<i64>> {
+        self.write(move |tx| {
+            let by = match owner(tx, by)? {
+                Ok(u) => u,
+                Err(e) => return Ok(Err(e)),
+            };
+            if !valid_name(&name) {
+                return Ok(Err(BAD_NAME));
+            }
+            if !valid_host(&hostname) {
+                return Ok(Err(BAD_HOST));
+            }
+            if taken(tx, "tunnels", &name, &id)? {
+                return Ok(Err("Nama jalur ini sudah dipakai"));
+            }
+            let Some(id) = id else {
+                let Some(token) = token else { return Ok(Err(BAD_TOKEN)) };
+                tx.execute("INSERT INTO tunnels (name, hostname, token) VALUES (?, ?, ?)", params![name, hostname, token])?;
+                let id = tx.last_insert_rowid();
+                log(tx, &by.login, "tunnel.add", &name, "")?;
+                return Ok(Ok(id));
+            };
+            if tx.execute("UPDATE tunnels SET name = ?, hostname = ?, token = ifnull(?, token) WHERE id = ?", params![name, hostname, token, id])? == 0 {
+                return Ok(Err("Jalur tidak ditemukan"));
+            }
+            log(tx, &by.login, "tunnel.edit", &name, if token.is_some() { "token diganti" } else { "" })?;
+            Ok(Ok(id))
+        })
+        .await
+    }
+
+    async fn delete_tunnel(&self, by: i64, id: i64) -> Result<Checked<()>> {
+        self.write(move |tx| {
+            let by = match owner(tx, by)? {
+                Ok(u) => u,
+                Err(e) => return Ok(Err(e)),
+            };
+            let name: Option<String> = tx.query_row("DELETE FROM tunnels WHERE id = ? RETURNING name", [id], |r| r.get(0)).optional()?;
+            if let Some(name) = name {
+                log(tx, &by.login, "tunnel.delete", &name, "")?;
+            }
+            Ok(Ok(()))
+        })
+        .await
+    }
+
+    pub async fn sources(&self) -> Result<Vec<Source>> {
+        self.call(|c| {
+            c.prepare("SELECT id, name, last_seen, next_secret IS NOT NULL FROM sources ORDER BY rowid")?
+                .query_map([], |r| Ok(Source { id: r.get(0)?, name: r.get(1)?, last_seen: r.get(2)?, renewing: r.get(3)? }))?
+                .collect()
+        })
+        .await
+    }
+
+    /// Mengenali akun dari secret-nya. Secret lama berlaku sampai yang baru dipakai, supaya email tidak tertahan
+    /// selama TARGETS di Cloudflare belum diganti.
+    pub async fn source_by_secret(&self, secret: &str) -> Result<Option<String>> {
+        let hash = auth::digest(secret);
+        self.call(move |c| {
+            let found: Option<(String, bool, Option<i64>)> = c
+                .query_row(
+                    "SELECT id, secret <> ?1, last_seen FROM sources WHERE secret = ?1 OR next_secret = ?1",
+                    [&hash],
+                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                )
+                .optional()?;
+            let Some((id, renewed, seen)) = found else { return Ok(None) };
+            if renewed {
+                c.execute("UPDATE sources SET secret = next_secret, next_secret = NULL, last_seen = ? WHERE id = ?", params![now(), id])?;
+            } else if seen.is_none_or(|t| now() - t >= 60) {
+                c.execute("UPDATE sources SET last_seen = ? WHERE id = ?", params![now(), id])?;
+            }
+            Ok(Some(id))
+        })
+        .await
+    }
+
+    async fn add_source(&self, by: i64, name: String, id: String, secret: String) -> Result<Checked<()>> {
+        self.write(move |tx| {
+            let by = match owner(tx, by)? {
+                Ok(u) => u,
+                Err(e) => return Ok(Err(e)),
+            };
+            if !valid_name(&name) {
+                return Ok(Err(BAD_NAME));
+            }
+            if taken(tx, "sources", &name, &None::<String>)? {
+                return Ok(Err("Nama akun ini sudah dipakai"));
+            }
+            tx.execute("INSERT INTO sources (id, name, secret) VALUES (?, ?, ?)", [&id, &name, &secret])?;
+            log(tx, &by.login, "source.add", &name, "")?;
+            Ok(Ok(()))
+        })
+        .await
+    }
+
+    async fn rename_source(&self, by: i64, id: String, name: String) -> Result<Checked<()>> {
+        self.write(move |tx| {
+            let by = match owner(tx, by)? {
+                Ok(u) => u,
+                Err(e) => return Ok(Err(e)),
+            };
+            if !valid_name(&name) {
+                return Ok(Err(BAD_NAME));
+            }
+            if taken(tx, "sources", &name, &id)? {
+                return Ok(Err("Nama akun ini sudah dipakai"));
+            }
+            if tx.execute("UPDATE sources SET name = ? WHERE id = ?", [&name, &id])? == 0 {
+                return Ok(Err("Akun tidak ditemukan"));
+            }
+            log(tx, &by.login, "source.edit", &name, "")?;
+            Ok(Ok(()))
+        })
+        .await
+    }
+
+    async fn renew_source(&self, by: i64, id: String, secret: String) -> Result<Checked<()>> {
+        self.write(move |tx| {
+            let by = match owner(tx, by)? {
+                Ok(u) => u,
+                Err(e) => return Ok(Err(e)),
+            };
+            let name: Option<String> =
+                tx.query_row("UPDATE sources SET next_secret = ? WHERE id = ? RETURNING name", [&secret, &id], |r| r.get(0)).optional()?;
+            let Some(name) = name else { return Ok(Err("Akun tidak ditemukan")) };
+            log(tx, &by.login, "source.renew", &name, "")?;
+            Ok(Ok(()))
+        })
+        .await
+    }
+
+    /// Email yang sudah diterima dari akun ini tetap ada.
+    async fn delete_source(&self, by: i64, id: String) -> Result<Checked<()>> {
+        self.write(move |tx| {
+            let by = match owner(tx, by)? {
+                Ok(u) => u,
+                Err(e) => return Ok(Err(e)),
+            };
+            let name: Option<String> = tx.query_row("DELETE FROM sources WHERE id = ? RETURNING name", [&id], |r| r.get(0)).optional()?;
+            if let Some(name) = name {
+                log(tx, &by.login, "source.delete", &name, "")?;
+            }
+            Ok(Ok(()))
+        })
+        .await
+    }
+
+    /// Angka untuk halaman Ringkasan, tanpa isi atau pengirim email. `offset`: selisih menit zona waktu dari UTC.
+    async fn summary(&self, offset: i32) -> Result<Overview> {
+        let shift = format!("{:+} minutes", offset.clamp(-900, 900));
+        self.call(move |c| {
+            let (mails, bytes, last_mail) =
+                c.query_row("SELECT count(*), ifnull(sum(size), 0), max(received_at) FROM messages", [], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
+            let days = c
+                .prepare(
+                    "SELECT date(received_at, ?1) AS day, count(*), sum(folder = 'spam') FROM messages
+                     WHERE received_at >= strftime('%Y-%m-%d', 'now', '-15 days') AND day IS NOT NULL GROUP BY day ORDER BY day",
+                )?
+                .query_map([&shift], |r| Ok(Day { day: r.get(0)?, mails: r.get(1)?, spam: r.get(2)? }))?
+                .collect::<rusqlite::Result<_>>()?;
+            let domains = c
+                .prepare("SELECT name, (SELECT max(received_at) FROM messages WHERE domain = name) FROM domains ORDER BY name")?
+                .query_map([], |r| Ok(DomainInfo { name: r.get(0)?, last_mail: r.get(1)? }))?
+                .collect::<rusqlite::Result<_>>()?;
+            let (users, waiting) = c.query_row(
+                "SELECT count(*), ifnull(sum(password IS NULL OR temp_until IS NOT NULL), 0) FROM users WHERE disabled = 0",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )?;
+            Ok(Overview { mails, bytes, last_mail, days, domains, users, waiting })
+        })
+        .await
+    }
+}
+
+/// Hanya super admin.
+pub fn routes() -> Router<Arc<Ui>> {
+    Router::new()
+        .route("/api/admin/overview", get(overview))
+        .route("/api/admin/tunnels", post(add_tunnel))
+        .route("/api/admin/tunnels/{id}", put(edit_tunnel).delete(remove_tunnel))
+        .route("/api/admin/tunnels/{id}/test", post(test_tunnel))
+        .route("/api/admin/sources", post(add_source))
+        .route("/api/admin/sources/{id}", put(edit_source).delete(remove_source))
+        .route("/api/admin/sources/{id}/secret", post(renew_source))
+}
+
+fn checked<T>(r: Checked<T>) -> ui::Result<T> {
+    r.map_err(|e| Error(StatusCode::BAD_REQUEST, e.into()))
+}
+
+#[derive(Deserialize)]
+struct OverviewParams {
+    #[serde(default)]
+    offset: i32,
+}
+
+async fn overview(State(ui): App, Query(p): Query<OverviewParams>) -> ui::Result<Response> {
+    Ok(Json(ui.db.summary(p.offset).await?).into_response())
+}
+
+#[derive(Deserialize)]
+struct TunnelBody {
+    name: String,
+    #[serde(default)]
+    hostname: String,
+    #[serde(default)]
+    token: String,
+}
+
+async fn save_tunnel(ui: &Ui, me: &User, id: Option<i64>, b: TunnelBody) -> ui::Result<Response> {
+    let name = b.name.trim().to_owned();
+    let hostname = b.hostname.trim().to_lowercase();
+    let hostname = hostname.trim_start_matches("https://").split('/').next().unwrap_or_default().to_owned();
+    let token = match b.token.trim() {
+        "" => None,
+        text => Some(find_token(text).ok_or_else(|| Error(StatusCode::BAD_REQUEST, BAD_TOKEN.into()))?.to_owned()),
+    };
+    let sealed = token.as_deref().map(|t| ui.vault.seal(t)).transpose()?;
+    let id = checked(ui.db.save_tunnel(me.id, id, name.clone(), hostname, sealed).await?)?;
+    if let Some(token) = token {
+        ui.tunnels.start(id, name, token).await;
+    }
+    Ok(Json(json!({ "id": id })).into_response())
+}
+
+async fn add_tunnel(State(ui): App, Extension(me): Extension<User>, Json(b): Json<TunnelBody>) -> ui::Result<Response> {
+    save_tunnel(&ui, &me, None, b).await
+}
+
+async fn edit_tunnel(State(ui): App, Extension(me): Extension<User>, Path(id): Path<i64>, Json(b): Json<TunnelBody>) -> ui::Result<Response> {
+    save_tunnel(&ui, &me, Some(id), b).await
+}
+
+async fn remove_tunnel(State(ui): App, Extension(me): Extension<User>, Path(id): Path<i64>) -> ui::Result<StatusCode> {
+    checked(ui.db.delete_tunnel(me.id, id).await?)?;
+    ui.tunnels.stop(id).await;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Memanggil server ini lewat internet, jadi DNS, Cloudflare, dan tunnel ikut teruji.
+async fn test_tunnel(State(ui): App, Path(id): Path<i64>) -> ui::Result<Response> {
+    let host = ui.db.tunnels(&ui.vault).await?.into_iter().find(|t| t.id == id).map(|t| t.hostname).unwrap_or_default();
+    if host.is_empty() {
+        return Err(Error(StatusCode::BAD_REQUEST, "Isi dulu alamat jalurnya".into()));
+    }
+    let problem = match probe(&host, &ui.instance).await {
+        Ok(()) => None,
+        Err(text) => Some(text),
+    };
+    Ok(Json(json!({ "ok": problem.is_none(), "problem": problem })).into_response())
+}
+
+pub const INSTANCE_HEADER: &str = "x-mailto-instance";
+
+async fn probe(host: &str, instance: &str) -> std::result::Result<(), &'static str> {
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(10))
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .map_err(|_| "Tes tidak bisa dijalankan di server ini.")?;
+    let res = client.get(format!("https://{host}/health")).send().await.map_err(|e| {
+        tracing::info!(host, "tes jalur gagal: {e:#}");
+        "Alamat ini tidak bisa dihubungi. Periksa ejaannya. Kalau baru dibuat, tunggu beberapa menit."
+    })?;
+    match res.headers().get(INSTANCE_HEADER) {
+        Some(v) if v.as_bytes() == instance.as_bytes() => Ok(()),
+        Some(_) => Err("Alamat ini menuju Mailto lain, bukan yang ini."),
+        None if res.status().as_u16() == 530 => Err("Alamatnya ada, tetapi jalurnya tidak tersambung."),
+        None if res.status().is_redirection() || res.status() == StatusCode::FORBIDDEN => {
+            Err("Alamat ini dijaga Cloudflare Access, jadi tidak bisa dites dari sini. Pastikan TARGETS berisi token Access-nya.")
+        }
+        None => Err("Alamat ini tidak sampai ke Mailto. Di Cloudflare, Service URL harus http://127.0.0.1:8787."),
+    }
+}
+
+#[derive(Deserialize)]
+struct SourceBody {
+    name: String,
+}
+
+/// Secret hanya dijawab sekali; database hanya menyimpan hash-nya.
+async fn add_source(State(ui): App, Extension(me): Extension<User>, Json(b): Json<SourceBody>) -> ui::Result<Response> {
+    let (id, secret) = (format!("akun-{}", &auth::token()?[..8]), auth::token()?);
+    checked(ui.db.add_source(me.id, b.name.trim().to_owned(), id.clone(), auth::digest(&secret)).await?)?;
+    Ok(Json(json!({ "id": id, "secret": secret })).into_response())
+}
+
+async fn edit_source(State(ui): App, Extension(me): Extension<User>, Path(id): Path<String>, Json(b): Json<SourceBody>) -> ui::Result<StatusCode> {
+    checked(ui.db.rename_source(me.id, id, b.name.trim().to_owned()).await?)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn remove_source(State(ui): App, Extension(me): Extension<User>, Path(id): Path<String>) -> ui::Result<StatusCode> {
+    checked(ui.db.delete_source(me.id, id).await?)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn renew_source(State(ui): App, Extension(me): Extension<User>, Path(id): Path<String>) -> ui::Result<Response> {
+    let secret = auth::token()?;
+    checked(ui.db.renew_source(me.id, id.clone(), auth::digest(&secret)).await?)?;
+    Ok(Json(json!({ "id": id, "secret": secret })).into_response())
+}
+
+/// Isi config.toml yang belum ada di database, misalnya ditambahkan setelah impor.
+pub fn ignored(config: &Config, tunnels: &[Tunnel], sources: &[Source]) -> Vec<String> {
+    let t = config.tunnels.iter().filter(|c: &&config::Tunnel| !tunnels.iter().any(|t| t.name == c.name)).map(|c| format!("tunnel {}", c.name));
+    let s = config.sources.iter().filter(|c| !sources.iter().any(|s| s.id == c.id)).map(|c| format!("source {}", c.id));
+    t.chain(s).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn seals_and_finds_tokens() {
+        let (a, b) = (Vault::new("satu"), Vault::new("dua"));
+        let sealed = a.seal("rahasia").unwrap();
+        assert_ne!(sealed, a.seal("rahasia").unwrap());
+        assert!(!sealed.windows(7).any(|w| w == b"rahasia"));
+        assert_eq!(a.open(&sealed).as_deref(), Some("rahasia"));
+        assert_eq!(b.open(&sealed), None);
+        assert_eq!(a.open(b"pendek"), None);
+
+        let token = BASE64_STANDARD.encode(r#"{"a":"akun","t":"id","s":"kunci"}"#);
+        for text in [token.clone(), format!("sudo cloudflared service install {token}"), format!("cloudflared tunnel run --token={token}\n")] {
+            assert_eq!(find_token(&text), Some(token.as_str()), "{text}");
+        }
+        assert_eq!(find_token("eyJhbal sudo"), None);
+        for ok in ["", "mail-in.domainku.com"] {
+            assert!(valid_host(ok));
+        }
+        for bad in ["localhost", "127.0.0.1", "a.com:80", "a.com/x"] {
+            assert!(!valid_host(bad), "{bad}");
+        }
+    }
+}

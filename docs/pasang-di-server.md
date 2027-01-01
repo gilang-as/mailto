@@ -49,7 +49,7 @@ Log harus memuat `penyimpanan S3 siap`. Semua layanan hidup lagi sendiri setelah
 Di dashboard Cloudflare:
 
 1. **Networking > Tunnels > Create a tunnel**, beri nama, lalu **Create Tunnel**.
-2. Muncul perintah instalasi berisi token panjang (`eyJ...`). **Salin tokennya saja, jangan jalankan perintahnya**,
+2. Muncul perintah instalasi berisi token panjang (`eyJ...`). **Salin perintahnya, tetapi jangan dijalankan**,
    karena `mailto-server` yang menjalankan `cloudflared`.
 3. Buka tunnel itu, tab **Routes > Add route > Published application**:
    - Subdomain `mail-in`, domain `domainku.com`
@@ -57,20 +57,10 @@ Di dashboard Cloudflare:
 
 > Jangan arahkan tunnel ke port **8788**. Itu inbox-mu.
 
-Tambahkan token ke `/opt/mailto/config.toml`:
+Tempel perintah tadi di Mailto: buka inbox dan buat super admin (langkah 8), lalu **Pengaturan > Koneksi > Jalur masuk > Pasang**. Isi
+alamatnya dengan `mail-in.domainku.com`, lalu klik **Tes jalur**. Tidak perlu mulai ulang.
 
-```toml
-[[tunnels]]
-name = "utama"
-token = "eyJ..."
-```
-
-Untuk tunnel cadangan, ulangi dengan subdomain lain (misalnya `mail-in-2`) dan tambahkan `[[tunnels]]` lagi. Kemudian:
-
-```sh
-docker compose restart mailto
-curl https://mail-in.domainku.com/health     # {"ok":true}
-```
+Untuk tunnel cadangan, ulangi dengan subdomain lain (misalnya `mail-in-2`) dan tambahkan sebagai jalur kedua.
 
 ## 5. Kunci tunnel dengan Access (disarankan)
 
@@ -103,7 +93,7 @@ bunx wrangler secret put TARGETS                # tempel JSON satu baris di bawa
 [{"url":"https://mail-in.domainku.com/ingest","secret":"SECRET","accessClientId":"ID","accessClientSecret":"SECRET_ACCESS"}]
 ```
 
-- `secret`: nilai `secret` pada `[[sources]]` di `config.toml` **server**.
+- Baris ini disusunkan Mailto saat kamu menambah akun di **Pengaturan > Koneksi > Akun Cloudflare**.
 - `accessClientId` dan `accessClientSecret`: hapus keduanya kalau langkah 5 dilewati.
 - Akun Cloudflare lain: lihat **Akun Cloudflare lain** di [README](../README.md).
 - Tunnel cadangan: tambahkan objek kedua ke dalam daftar. Urutannya menentukan prioritas.
@@ -121,7 +111,7 @@ bun scripts/setup-domains.ts domain-percobaan.com            # rencana saja
 bun scripts/setup-domains.ts domain-percobaan.com --apply    # MX domain ini pindah ke Cloudflare
 ```
 
-Daftarkan satu alamat di Console (langkah 8), kirim email ke sana, lalu uji penyimpanan sementaranya:
+Daftarkan satu alamat di **Pengaturan > Alamat email** (langkah 8), kirim email ke sana, lalu uji penyimpanan sementaranya:
 
 1. `docker compose stop mailto` di server, lalu kirim email lagi.
 2. Email terlihat menunggu di Cloudflare (jalankan dari folder `worker`):
@@ -133,10 +123,10 @@ Kalau berhasil, pasang ke domain lain, atau semuanya dengan `--all`.
 ## 8. Membuka inbox
 
 Lewat SSH dari komputermu, lalu buka <http://localhost:8788>. Pertama kali, buat super admin dengan kode
-dari `cat /opt/mailto/data/setup-code.txt`, lalu daftarkan domain dan alamat emailmu di menu **Console**. Lakukan ini
+dari `cat /opt/mailto/data/setup-code.txt`, lalu daftarkan domain dan alamat emailmu di **Pengaturan > Alamat email**. Lakukan ini
 sebelum email sungguhan diarahkan ke sini: setelah admin dibuat, email ke alamat yang belum terdaftar ditolak.
 
-Akun lain dibuat dari Console. Link undangannya memakai alamat yang sedang kamu buka, jadi kalau kamu membukanya lewat
+Akun lain dibuat dari **Pengaturan > Orang**. Link undangannya memakai alamat yang sedang kamu buka, jadi kalau kamu membukanya lewat
 `localhost`, link itu hanya bisa dipakai di komputer yang tersambung lewat SSH ke server.
 
 ```sh
@@ -175,9 +165,9 @@ Backup ini berisi semua email dan kunci, jadi simpan di tempat aman. **`docker c
 | Gejala | Periksa |
 |---|---|
 | `penyimpanan S3 belum siap` | `docker compose ps` dan `docker compose logs rustfs` |
-| Tunnel terputus | `docker compose logs mailto`: token salah atau port keluar 7844 diblokir |
-| `secret salah` di antrean | `secret` di `TARGETS` harus sama dengan `[[sources]]` |
+| Jalur terputus | **Pengaturan > Ringkasan**, atau `docker compose logs mailto`: token salah atau port keluar 7844 diblokir |
+| `secret salah` di antrean | Buat secret baru di **Pengaturan > Koneksi**, lalu isi ulang `TARGETS` |
 | `bukan jawaban server lokal` di antrean | Tunnel mati, Service URL salah, atau token Access ditolak/kedaluwarsa |
 | Antrean kosong, email tidak datang | Email Routing aktif? Catch-all mengarah ke `mailto-inbound`? |
-| Pengirim mendapat `Address not found` | Alamat tujuan belum terdaftar di Console |
+| Pengirim mendapat `Address not found` | Alamat tujuan belum terdaftar di **Pengaturan > Alamat email** |
 | `Host tidak diizinkan` | Tambahkan nama host ke `ui.allowed_hosts` |

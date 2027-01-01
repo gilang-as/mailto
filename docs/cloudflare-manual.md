@@ -1,7 +1,7 @@
 # Menghubungkan akun Cloudflare lewat dashboard
 
 Tanpa Wrangler dan tanpa terminal di sisi Cloudflare. Ulangi **bagian B** untuk tiap akun Cloudflare, dan **bagian C** untuk tiap domain.
-Panduan yang sama, dengan gambar bergerak dan teks siap salin, ada di Mailto: **Console > Hubungkan Cloudflare**.
+Panduan yang sama, dengan gambar bergerak dan teks siap salin, ada di Mailto: **Pengaturan > Panduan memasang**.
 Nama menu dicocokkan dengan dokumentasi Cloudflare per 1 Januari 2027.
 
 | Bagian | Dilakukan | Hasil |
@@ -18,20 +18,14 @@ langkah 3.
 Semua akun boleh memakai tunnel yang sama. Lewati bagian ini kalau tunnelnya sudah ada.
 
 1. **Networking > Tunnels > Create Tunnel**, beri nama, lalu buat.
-2. Muncul perintah pemasangan berisi token panjang (`eyJ...`). **Salin tokennya saja**, jangan jalankan perintahnya. Halaman itu boleh
-   ditinggalkan.
+2. Muncul perintah pemasangan berisi token panjang (`eyJ...`). **Salin perintahnya**, tetapi jangan dijalankan. Tempel di Mailto:
+   **Pengaturan > Koneksi > Jalur masuk > Pasang**.
 3. Buka tunnel itu, tab **Routes > Add route > Published application**:
    - Subdomain `mail-in`, domain `domainku.com`. Pakai satu tingkat saja; `a.b.domainku.com` butuh sertifikat berbayar.
    - Service URL: `http://127.0.0.1:8787`. **Jangan 8788**, karena itu inbox-mu.
-4. Di server, tambahkan ke `config.toml`, lalu jalankan `docker compose restart mailto`:
+4. Di Mailto, buka menu jalur itu > **Ubah**, isi alamatnya (`mail-in.domainku.com`), lalu klik **Tes jalur**.
 
-   ```toml
-   [[tunnels]]
-   name = "utama"
-   token = "eyJ..."
-   ```
-
-**Periksa:** buka `https://mail-in.domainku.com/health`. Harus tampil `{"ok":true}`.
+**Periksa:** hasil tesnya harus berhasil. Cara lain: buka `https://mail-in.domainku.com/health`, harus tampil `{"ok":true}`.
 
 ## B. Akun Cloudflare
 
@@ -39,14 +33,8 @@ Pastikan akun yang benar sedang terbuka di pojok kiri atas dashboard.
 
 ### B1. Secret untuk akun ini
 
-Tiap akun punya secret sendiri. Akun pertama sudah dibuatkan `init.sh`, dengan `id = "akun-utama"`. Untuk akun berikutnya, jalankan
-`openssl rand -hex 32` di server, tambahkan hasilnya ke `config.toml`, lalu `docker compose restart mailto`:
-
-```toml
-[[sources]]
-id = "akun-2"
-secret = "HASIL_OPENSSL"
-```
+Tiap akun punya secret sendiri. Di Mailto, buka **Pengaturan > Koneksi > Akun Cloudflare > Tambah** dan beri nama. Mailto menampilkan isi
+`TARGETS` yang siap ditempel di langkah B4. Teks itu hanya tampil sekali; kalau terlewat, pilih **Buat secret baru** dari menu akunnya.
 
 ### B2. R2, penampung sementara
 
@@ -73,7 +61,7 @@ Jangan aktifkan akses publik untuk bucket ini.
    | R2 bucket | `BUCKET` | `mailto-pending` |
    | D1 database | `DB` | `mailto-queue` |
 
-3. **Settings > Variables and Secrets > Add**, jenis **Secret**, nama `TARGETS`, isinya satu baris ini, lalu **Deploy**:
+3. **Settings > Variables and Secrets > Add**, jenis **Secret**, nama `TARGETS`, isinya teks dari B1, lalu **Deploy**. Bentuknya seperti ini:
 
    ```json
    [{"url":"https://mail-in.domainku.com/ingest","secret":"SECRET_DARI_B1"}]
@@ -100,7 +88,7 @@ Domain harus sudah aktif di akun yang sama dengan Worker-nya.
 > **Cek dulu:** kalau domain ini masih menerima email lewat layanan lain (Google Workspace, Zoho, cPanel), langkah ini memindahkan
 > email masuknya ke Mailto. Record untuk *mengirim*, misalnya Resend di subdomain, jangan dihapus.
 
-1. Di Mailto, buka **Console**, tambahkan domain dan semua alamat yang dipakai. **Lakukan ini lebih dulu**, karena alamat yang belum terdaftar ditolak.
+1. Di Mailto, buka **Pengaturan > Alamat email**, tambahkan domain dan semua alamat yang dipakai. **Lakukan ini lebih dulu**, karena alamat yang belum terdaftar ditolak.
 2. **Compute > Email Service > Email Routing > Onboard Domain**, pilih domainnya, periksa record DNS yang akan ditambahkan, lalu **Done**.
 3. Buka domain itu, tab **Routing Rules**. Aktifkan **Catch-all rule**, Action **Send to a Worker**, pilih `mailto-inbound`, lalu **Save**.
 4. Kalau ada aturan alamat khusus yang lama, hapus atau arahkan juga ke Worker. Aturan khusus didahulukan dari catch-all.
@@ -122,11 +110,11 @@ SELECT rcpt_to, attempts, last_error FROM queue;
 
 | Yang terlihat | Artinya |
 |---|---|
-| `secret salah` | `secret` di `TARGETS` tidak sama dengan `[[sources]]`, atau Mailto belum di-restart |
+| `secret salah` | `TARGETS` berisi secret yang salah. Buat secret baru di Koneksi, lalu isi ulang `TARGETS` |
 | `bukan jawaban server lokal` | Tunnel mati, Service URL salah, atau ditolak Access |
 | `TARGETS` disebut di error | JSON salah ketik, atau URL tidak diawali `https://` |
 | Antrean kosong, email tidak ada | Email tidak sampai ke Worker: periksa catch-all, lalu tab **Logs** di Worker |
-| Pengirim mendapat `Address not found` | Alamatnya belum didaftarkan di Console |
+| Pengirim mendapat `Address not found` | Alamatnya belum didaftarkan di **Pengaturan > Alamat email** |
 
 Email yang tertahan di antrean tidak hilang. Setelah penyebabnya dibetulkan, email masuk sendiri dalam beberapa menit.
 
@@ -139,4 +127,4 @@ Perbarui server dulu, baru Worker. Ulangi B4 langkah 4 dengan `worker.js` yang b
 
 1. Di Email Routing, matikan catch-all atau pilih **Settings > Disable Email Routing**. Arahkan MX ke layanan lain kalau emailnya masih dipakai.
 2. Tunggu sampai antrean di D1 kosong.
-3. Baru hapus Worker, bucket, database, dan `[[sources]]` akun itu.
+3. Baru hapus Worker, bucket, database, dan akun itu di **Pengaturan > Koneksi**.

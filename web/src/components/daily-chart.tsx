@@ -1,0 +1,78 @@
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
+import type { Summary } from "@/lib/api"
+
+const DAYS = 14
+const label = new Intl.DateTimeFormat("id", { weekday: "long", day: "numeric", month: "short" })
+const short = new Intl.DateTimeFormat("id", { day: "numeric", month: "short" })
+
+/** Email masuk per hari, 14 hari terakhir. */
+export function DailyChart({ days }: { days: Summary["days"] }) {
+  const today = new Date()
+  const data = Array.from({ length: DAYS }, (_, i) => {
+    const date = new Date(today.getFullYear(), today.getMonth(), today.getDate() - (DAYS - 1 - i))
+    const key = [date.getFullYear(), String(date.getMonth() + 1).padStart(2, "0"), String(date.getDate()).padStart(2, "0")].join("-")
+    const found = days.find((d) => d.day === key)
+    return { date, mails: found?.mails ?? 0, spam: found?.spam ?? 0 }
+  })
+  const max = Math.max(...data.map((d) => d.mails))
+  const text = (d: (typeof data)[number]) => `${d.mails} email${d.spam > 0 ? `, ${d.spam} di antaranya spam` : ""}`
+  return (
+    <figure className="flex flex-col gap-2">
+      <figcaption className="text-sm font-medium">Email masuk, 14 hari terakhir</figcaption>
+      <div className="relative">
+        <span className="absolute -top-0.5 right-0 text-xs text-muted-foreground tabular-nums">{max > 0 && `paling banyak ${max}`}</span>
+        {max === 0 && (
+          <p className="pointer-events-none absolute inset-x-0 top-14 text-center text-sm text-muted-foreground">Belum ada email dalam 14 hari ini.</p>
+        )}
+        <div className="flex h-32 items-stretch border-b pt-5">
+          {data.map((d) => (
+            <Tooltip key={d.date.getTime()}>
+              <TooltipTrigger asChild>
+                <button
+                  type="button"
+                  aria-label={`${label.format(d.date)}: ${text(d)}`}
+                  className="group flex min-w-0 flex-1 items-end justify-center rounded-t outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+                >
+                  {d.mails > 0 && (
+                    <span
+                      className="w-3/5 max-w-6 rounded-t bg-primary transition-opacity group-hover:opacity-75"
+                      style={{ height: `max(3px, ${(d.mails / max) * 100}%)` }}
+                    />
+                  )}
+                </button>
+              </TooltipTrigger>
+              <TooltipContent>
+                <strong className="font-semibold">{text(d)}</strong> · {label.format(d.date)}
+              </TooltipContent>
+            </Tooltip>
+          ))}
+        </div>
+        <div className="mt-1 flex justify-between text-xs text-muted-foreground">
+          <span>{short.format(data[0].date)}</span>
+          <span>Hari ini</span>
+        </div>
+      </div>
+      <details className="text-sm">
+        <summary className="w-fit cursor-pointer text-xs text-muted-foreground hover:text-foreground">Lihat angkanya</summary>
+        <table className="mt-2 w-full max-w-sm text-left text-xs tabular-nums">
+          <thead>
+            <tr className="border-b">
+              <th className="py-1 font-medium">Hari</th>
+              <th className="py-1 text-right font-medium">Email</th>
+              <th className="py-1 text-right font-medium">Spam</th>
+            </tr>
+          </thead>
+          <tbody>
+            {data.toReversed().map((d) => (
+              <tr key={d.date.getTime()} className="border-b last:border-0">
+                <td className="py-1">{label.format(d.date)}</td>
+                <td className="py-1 text-right">{d.mails}</td>
+                <td className="py-1 text-right">{d.spam}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </details>
+    </figure>
+  )
+}

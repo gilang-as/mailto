@@ -17,6 +17,13 @@ const ACTIONS: Record<string, string> = {
   "address.delete": "Menghapus alamat",
   "domain.add": "Menambah domain",
   "domain.delete": "Menghapus domain",
+  "tunnel.add": "Menambah jalur masuk",
+  "tunnel.edit": "Mengubah jalur masuk",
+  "tunnel.delete": "Menghapus jalur masuk",
+  "source.add": "Menambah akun Cloudflare",
+  "source.edit": "Mengganti nama akun Cloudflare menjadi",
+  "source.renew": "Membuat secret baru untuk",
+  "source.delete": "Menghapus akun Cloudflare",
   "rule.add": "Memblokir untuk semua",
   "rule.delete": "Membuka blokir",
 }
@@ -43,10 +50,6 @@ export function ActivityLog() {
   })
   return (
     <section className="flex flex-col gap-3">
-      <div>
-        <h2 className="font-semibold">Aktivitas</h2>
-        <p className="text-sm text-muted-foreground">Siapa mengubah user, alamat, dan domain. Hanya super admin yang bisa melihat ini.</p>
-      </div>
       <FormError>{error ?? older.error}</FormError>
       {items && (
         <ul className="divide-y rounded-lg border text-sm">

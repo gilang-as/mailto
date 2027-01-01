@@ -13,10 +13,9 @@ use axum::{
 use percent_encoding::percent_decode_str;
 use serde::Deserialize;
 use serde_json::{Value, json};
-use subtle::ConstantTimeEq;
 use tokio::{sync::Semaphore, time::timeout};
 
-use crate::{config::Source, db::{Db, NewMessage}, mail, spam, store::Store};
+use crate::{connections::INSTANCE_HEADER, db::{Db, NewMessage}, mail, spam, store::Store};
 
 /// Batas email masuk Cloudflare 25 MiB, ditambah sedikit ruang.
 const MAX_BODY: usize = 30 * 1024 * 1024;
@@ -27,13 +26,14 @@ const BODY_TIMEOUT: Duration = Duration::from_secs(45);
 pub struct Ingest {
     pub db: Db,
     pub store: Store,
-    pub sources: Vec<Source>,
+    /// Dijawab di /health, supaya tes jalur tahu ia sampai ke server yang benar.
+    pub instance: String,
     pub slots: Semaphore,
 }
 
 impl Ingest {
-    pub fn new(db: Db, store: Store, sources: Vec<Source>) -> Self {
-        Self { db, store, sources, slots: Semaphore::new(MAX_CONCURRENT) }
+    pub fn new(db: Db, store: Store, instance: String) -> Self {
+        Self { db, store, instance, slots: Semaphore::new(MAX_CONCURRENT) }
     }
 }
 
@@ -58,13 +58,25 @@ pub fn router(state: Arc<Ingest>) -> Router {
     Router::new()
         .route("/ingest", post(receive))
         .route("/check", post(check))
-        .route("/health", get(|| async { Json(json!({ "ok": true })) }))
+        .route("/health", get(health))
         .with_state(state)
 }
 
-fn authenticate<'a>(sources: &'a [Source], headers: &HeaderMap) -> Option<&'a Source> {
-    let token = headers.get("authorization")?.to_str().ok()?.strip_prefix("Bearer ")?;
-    sources.iter().find(|s| bool::from(s.secret.as_bytes().ct_eq(token.as_bytes())))
+async fn health(State(state): State<Arc<Ingest>>) -> impl axum::response::IntoResponse {
+    ([(INSTANCE_HEADER, state.instance.clone())], Json(json!({ "ok": true })))
+}
+
+/// ID akun pengirim. Kalau database gagal, jawabannya 503 supaya Worker mencoba lagi.
+async fn authenticate(db: &Db, headers: &HeaderMap) -> std::result::Result<String, Reply> {
+    let token = headers.get("authorization").and_then(|h| h.to_str().ok()).and_then(|h| h.strip_prefix("Bearer "));
+    let source = match token {
+        Some(t) => db.source_by_secret(t).await.map_err(|e| {
+            tracing::error!("gagal memeriksa secret: {e:#}");
+            fail(StatusCode::SERVICE_UNAVAILABLE, "database lokal gagal")
+        })?,
+        None => None,
+    };
+    source.ok_or_else(|| fail(StatusCode::UNAUTHORIZED, "secret salah"))
 }
 
 fn parse_meta(headers: &HeaderMap) -> Option<Meta> {
@@ -85,8 +97,8 @@ struct Check {
 
 /// Ditanya Worker sebelum menerima email, supaya alamat yang tidak terdaftar ditolak saat itu juga.
 async fn check(State(state): State<Arc<Ingest>>, headers: HeaderMap, body: Body) -> Reply {
-    if authenticate(&state.sources, &headers).is_none() {
-        return fail(StatusCode::UNAUTHORIZED, "secret salah");
+    if let Err(reply) = authenticate(&state.db, &headers).await {
+        return reply;
     }
     let Some(b) = to_bytes(body, 4096).await.ok().and_then(|b| serde_json::from_slice::<Check>(&b).ok()) else {
         return fail(StatusCode::BAD_REQUEST, "permintaan tidak valid");
@@ -102,8 +114,9 @@ async fn check(State(state): State<Arc<Ingest>>, headers: HeaderMap, body: Body)
 
 async fn receive(State(state): State<Arc<Ingest>>, headers: HeaderMap, body: Body) -> Reply {
     // Secret dan ukuran diperiksa sebelum satu byte pun isi email dibaca ke memori.
-    let Some(source) = authenticate(&state.sources, &headers) else {
-        return fail(StatusCode::UNAUTHORIZED, "secret salah");
+    let source = match authenticate(&state.db, &headers).await {
+        Ok(s) => s,
+        Err(reply) => return reply,
     };
     let Some(meta) = parse_meta(&headers) else {
         return fail(StatusCode::BAD_REQUEST, "x-mail-meta tidak valid");
@@ -121,7 +134,7 @@ async fn receive(State(state): State<Arc<Ingest>>, headers: HeaderMap, body: Bod
         return fail(StatusCode::BAD_REQUEST, "ukuran tidak cocok");
     }
     let (id, size, rules_version) = (meta.id.clone(), meta.size, meta.rules_version);
-    match save(&state, source, meta, body).await {
+    match save(&state, &source, meta, body).await {
         // ACK: mulai titik ini Worker boleh menghapus salinannya.
         Ok(true) => {
             let mut ack = json!({ "ok": true, "id": id, "size": size });
@@ -134,33 +147,33 @@ async fn receive(State(state): State<Arc<Ingest>>, headers: HeaderMap, body: Bod
         }
         Ok(false) => fail(StatusCode::CONFLICT, "id sudah dipakai email lain"),
         Err(e) => {
-            tracing::error!(source = source.id, id, "gagal menyimpan: {e:#}");
+            tracing::error!(source, id, "gagal menyimpan: {e:#}");
             fail(StatusCode::SERVICE_UNAVAILABLE, "penyimpanan lokal gagal")
         }
     }
 }
 
 /// `false` kalau id sudah ada dengan ukuran berbeda.
-async fn save(state: &Ingest, source: &Source, meta: Meta, body: Bytes) -> Result<bool> {
-    if let Some(size) = state.db.stored_size(source.id.clone(), meta.id.clone()).await? {
+async fn save(state: &Ingest, source: &str, meta: Meta, body: Bytes) -> Result<bool> {
+    if let Some(size) = state.db.stored_size(source.to_owned(), meta.id.clone()).await? {
         return Ok(size == meta.size);
     }
     // Diterima Worker selagi server mati: sudah terlambat untuk ditolak, jadi dibuang tanpa disimpan.
     if !state.db.accepts(meta.to.clone()).await? {
-        tracing::info!(source = source.id, id = meta.id, "dibuang, alamat tujuan tidak terdaftar");
+        tracing::info!(source, id = meta.id, "dibuang, alamat tujuan tidak terdaftar");
         return Ok(true);
     }
-    let key = format!("mail/{}/{}/{}/{}.eml", source.id, &meta.received_at[..4], &meta.received_at[5..7], meta.id);
+    let key = format!("mail/{}/{}/{}/{}.eml", source, &meta.received_at[..4], &meta.received_at[5..7], meta.id);
     state.store.put(&key, body.to_vec()).await?;
     // Email yang gagal diparse tetap disimpan, hanya ringkasannya kosong.
     let (summary, report) =
         tokio::task::spawn_blocking(move || (mail::summarize(&body), spam::check(&body))).await.unwrap_or_default();
-    tracing::info!(source = source.id, id = meta.id, size = meta.size, "email diterima");
+    tracing::info!(source, id = meta.id, size = meta.size, "email diterima");
     state
         .db
         .insert(NewMessage {
             id: meta.id,
-            source: source.id.clone(),
+            source: source.to_owned(),
             s3_key: key,
             mail_from: meta.from,
             rcpt_to: meta.to,

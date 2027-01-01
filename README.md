@@ -59,44 +59,36 @@ docker compose up -d --build
 Buka <http://localhost:8788>, lalu buat super admin dengan kode dari `data/setup-code.txt`. Wizard ini hanya bisa dipakai sekali.
 Emailnya boleh di luar Mailto, karena domainmu baru ditambahkan setelah itu.
 
-Setelah itu semuanya lewat menu **Console**:
+Setelah itu semuanya lewat **Pengaturan**, di kiri bawah. Halaman pertamanya, **Ringkasan**, menunjukkan apakah email masuk dengan lancar, apa
+yang belum lengkap, dan bagian mana yang putus.
 
-- **Domain dan alamat:** email ke alamat yang tidak terdaftar ditolak. `nama+apa-saja@domain` masuk ke `nama@domain`.
+- **Alamat email:** email ke alamat yang tidak terdaftar ditolak. `nama+apa-saja@domain` masuk ke `nama@domain`.
   Domain baru di sini juga harus diarahkan ke Worker di Cloudflare (langkah 4).
 - **Akun:** tidak ada pendaftaran. Admin membuat akun dengan satu email utama, yang dipakai untuk masuk dan langsung terdaftar sebagai
   alamat. Email tambahan bisa dari domain lain dan boleh dipakai bersama, misalnya `sales@`; email utama tidak bisa dibagi.
 - **Masuk pertama kali:** lewat link undangan, atau password sementara yang wajib diganti. Keduanya berlaku 7 hari. Lupa password
-  ditangani dengan cara yang sama dari daftar user.
+  ditangani dengan cara yang sama dari bagian **Orang**.
 - **Peran:**
 
   | | Super admin | Admin domain | User |
   |---|---|---|---|
   | Membuat dan mereset user, mengatur alamat | Semua | Hanya di domainnya | - |
   | Membuat alamat untuk diri sendiri | Ya | Di domainnya | Kalau diizinkan |
-  | Domain, peran, tunnel, catatan aktivitas | Ya | - | - |
+  | Domain, peran, koneksi Cloudflare, catatan aktivitas | Ya | - | - |
 
   Admin domain hanya bisa mengurus user yang semua alamatnya ada di domainnya. Admin tidak otomatis melihat email orang lain, tetapi
   ia bisa memasang alamat ke akun lain atau mereset password; semua itu tercatat di **Aktivitas**.
 - **Blokir:** dari super admin berlaku untuk semua dan ditolak di Cloudflare; dari yang lain hanya masuk ke Spam miliknya.
 
-Tunnel dan akun Cloudflare masih diatur lewat `config.toml` dan Wrangler, belum dari Console.
+- **Koneksi:** tunnel dan akun Cloudflare ditambah, diganti, dites, atau dihapus tanpa mengedit file dan tanpa mulai ulang.
 
 ## 2. Tunnel
 
 Di dashboard Cloudflare (Networking > Tunnels), buat tunnel dan tambahkan published application, misalnya
 `mail-in.domainku.com` → `http://127.0.0.1:8787`. **Jangan** arahkan ke port 8788 (inbox).
 
-Salin token tunnel ke `config.toml`; server menjalankan satu `cloudflared` untuk tiap `[[tunnels]]`:
-
-```toml
-[[tunnels]]
-name = "utama"
-token = "eyJ..."
-
-[[tunnels]]
-name = "cadangan"
-token = "eyJ..."
-```
+Salin perintah pemasangan yang ditampilkan Cloudflare, lalu tempel di **Pengaturan > Koneksi > Jalur masuk**. Mailto mengambil tokennya dan
+menjalankan `cloudflared` sendiri. Isi juga alamat jalurnya, lalu klik **Tes jalur**.
 
 Disarankan: lindungi hostname dengan Cloudflare Access, policy **Service Auth** memakai service token.
 
@@ -117,7 +109,8 @@ bunx wrangler deploy
 bunx wrangler secret put TARGETS
 ```
 
-`TARGETS` berupa JSON. Tunnel dicoba dari atas; `secret` sama dengan `[[sources]]` di `config.toml`:
+`TARGETS` berupa JSON. Tunnel dicoba dari atas; isinya disusunkan Mailto saat kamu menambah akun di
+**Pengaturan > Koneksi > Akun Cloudflare**. Untuk tunnel cadangan atau Access, lengkapi sendiri seperti ini:
 
 ```json
 [
@@ -132,8 +125,7 @@ Semua target sebaiknya menuju server lokal yang sama. Kalau berbeda, email terba
 
 Tiap akun butuh Worker, R2, dan D1 sendiri, tetapi boleh memakai tunnel yang sama.
 
-1. Di `config.toml`, tambahkan `[[sources]]` dengan `id` baru dan secret dari `openssl rand -hex 32`, lalu
-   `docker compose restart mailto`.
+1. Di **Pengaturan > Koneksi**, tambahkan akunnya. Secret hanya ditampilkan sekali.
 2. Salin `wrangler.example.jsonc` menjadi `wrangler.akun2.jsonc`, tambahkan `"account_id": "..."` (dari
    `bunx wrangler whoami` setelah login ke akun itu), dan isi `database_id`.
 3. Ulangi perintah di atas dengan `-c wrangler.akun2.jsonc` di setiap perintah. Tanpa itu, perintahnya memakai konfigurasi
@@ -155,8 +147,11 @@ aturan alamat khusus yang sudah ada di Email Routing tetap didahulukan.
 
 ## Pemeliharaan
 
+- **Update dari versi dengan `[[tunnels]]` dan `[[sources]]`:** isinya diimpor otomatis sekali saat pertama kali jalan. Setelah itu yang
+  dipakai adalah **Pengaturan > Koneksi**, dan perubahan di `config.toml` diabaikan. Blok lamanya boleh dihapus setelah semuanya jalan.
+- **Ganti secret akun:** buat yang baru dari **Koneksi**. Yang lama tetap berlaku sampai yang baru dipakai, jadi tidak ada email yang tertahan.
 - **Update dari versi dengan username:** backup `data/` dulu, karena versi lama tidak bisa membuka database yang sudah diperbarui. Admin lama
-  menjadi super admin dan tetap masuk dengan username-nya, sampai email utamanya diisi di Console.
+  menjadi super admin dan tetap masuk dengan username-nya, sampai email utamanya diisi di **Pengaturan > Orang**.
 - **Update dari versi satu password:** backup `data/`, update server lebih dulu, baru Worker. Password `[ui]` di `config.toml`
   tidak dipakai lagi. Admin pertama mewarisi semua email lama, dan alamat yang pernah menerima email otomatis terdaftar.
 

@@ -40,13 +40,15 @@ RustFS + SQLite. Gambaran lengkap dan cara memasang ada di [README.md](README.md
 | `server/src/users.rs` | Skema versi 2 dan 3, peran, dan semua query user, sesi, domain, alamat, aktivitas |
 | `server/src/db.rs` | Koneksi SQLite, migrasi, email, pencarian, aturan blokir |
 | `server/src/auth.rs` | argon2, token, pembatas percobaan login |
-| `server/src/tunnel.rs` | Satu proses `cloudflared` per `[[tunnels]]`, dihidupkan lagi kalau berhenti |
+| `server/src/connections.rs` | Skema versi 4, tunnel dan akun Cloudflare dari UI, enkripsi token, impor dari `config.toml`, angka Ringkasan |
+| `server/src/tunnel.rs` | Satu proses `cloudflared` per tunnel; bisa ditambah, diganti, dan dihentikan selagi jalan |
 | `server/src/{mail,spam,store,config}.rs` | Parse email, skor spam, S3, `config.toml` |
 | `web/src/root.tsx` | Memilih wizard, login, halaman undangan, atau inbox |
 | `web/src/App.tsx` | Inbox |
-| `web/src/components/console.tsx` | Console admin |
-| `web/src/components/cloudflare-guide.tsx`, `guide-scene.tsx` | Panduan Cloudflare di Console dan ilustrasi bergeraknya |
-| `tests/` | Tes akun dan peran lewat HTTP, dengan server sungguhan |
+| `web/src/components/settings.tsx`, `settings-*.tsx` | Pengaturan: daftar bagian (`SECTIONS`), Ringkasan, Orang, Alamat email, Koneksi, Aturan blokir, Akun saya |
+| `web/src/lib/health.ts` | Aturan "Perlu perhatianmu" dan pesan masalah dalam bahasa biasa |
+| `web/src/components/cloudflare-guide.tsx`, `guide-scene.tsx` | Panduan Cloudflare di Pengaturan dan ilustrasi bergeraknya |
+| `tests/` | Tes akun, peran, dan koneksi lewat HTTP, dengan server sungguhan dan `cloudflared` tiruan |
 | `web/src/lib/api.ts` | Semua panggilan API dan tipenya |
 | `web/src/components/ui/` | Komponen shadcn/ui |
 
@@ -63,7 +65,7 @@ RustFS + SQLite. Gambaran lengkap dan cara memasang ada di [README.md](README.md
 6. **Wizard super admin hanya sekali.** Tidak ada pendaftaran; akun hanya dibuat admin.
 7. **Admin domain tidak bisa keluar dari domainnya.** Setiap perubahan lewat `can_manage` dan `check_input` di `users.rs`, di dalam
    transaksi yang sama. Ia tidak boleh mereset user yang juga punya akses di domain lain.
-8. **Database hanya menyimpan hash** dari token sesi dan undangan.
+8. **Database hanya menyimpan hash** dari token sesi, undangan, dan secret akun. Token tunnel dienkripsi (`Vault`) dan tidak pernah dijawab API.
 
 ### Kontrak Worker dan server
 
@@ -72,7 +74,15 @@ Kedua sisi di-deploy terpisah, jadi perubahan harus tetap cocok dengan versi lam
 - `POST /check`, body `{"to"}` → `{"ok": true, "known": bool}`
 - `POST /ingest`, body isi `.eml`, header `x-mail-meta` (JSON yang di-percent-encode: `id`, `from`, `to`, `received_at`, `size`,
   `rules_version`) → `{"ok": true, "id", "size", "rules"?}`. `rules` membawa perubahan daftar blokir.
-- Keduanya memakai `Authorization: Bearer <secret>`. Secret itu menentukan `[[sources]]`, biasanya satu per akun Cloudflare.
+- Keduanya memakai `Authorization: Bearer <secret>`. Secret itu menentukan `sources` di database, biasanya satu per akun Cloudflare.
+
+### Teks dan tampilan
+
+Pemilik proyek minta UI yang dipahami orang awam:
+
+- Pakai kata sehari-hari: "jalur masuk", bukan tunnel; "orang", bukan user. Istilah Cloudflare hanya saat orang harus mencarinya di dashboard.
+- Tiap masalah menyebut akibatnya untuk email dan punya tombol ke perbaikannya. Pesan mentah masuk ke "Detail teknis".
+- Keadaan selalu ikon **dan** tulisan, tidak pernah warna saja.
 
 ## Perintah
 
@@ -81,7 +91,7 @@ Kedua sisi di-deploy terpisah, jadi perubahan harus tetap cocok dengan versi lam
 | Worker | `cd worker && bun install && bun test && bun run typecheck` |
 | Web | `cd web && bun install && bun run build && bun run lint` |
 | Server | `cd server && cargo test` |
-| Akun dan peran | `cd server && cargo build && cd .. && bun test tests` |
+| Akun, peran, koneksi | `cd server && cargo build && cd .. && bun test tests` |
 | Semua | `docker compose build` (hanya membuat image, tidak memasangnya) |
 
 - Build web dulu sebelum server. `web/dist` ditanam ke binary, jadi tanpa folder itu server tidak bisa di-compile.
@@ -93,7 +103,7 @@ Kedua sisi di-deploy terpisah, jadi perubahan harus tetap cocok dengan versi lam
 
 ## Mengubah skema
 
-- SQLite: tambahkan blok `if version < 4` di `db.rs` dengan `PRAGMA user_version = 4`. Jangan mengubah migrasi yang sudah ada,
+- SQLite: tambahkan blok `if version < 5` di `db.rs` dengan `PRAGMA user_version = 5`. Jangan mengubah migrasi yang sudah ada,
   karena sudah berjalan di instalasi nyata. Backup `data/` sebelum memasang.
 - D1: tambahkan file bernomor baru di `worker/migrations/`, dan samakan `worker/manual/d1.sql`.
 

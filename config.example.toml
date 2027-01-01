@@ -17,20 +17,5 @@ bucket = "mailto"
 access_key = "RUSTFS_ACCESS_KEY"
 secret_key = "RUSTFS_SECRET_KEY"
 
-# Satu [[sources]] per Worker (biasanya per akun Cloudflare), secret berbeda-beda.
-[[sources]]
-id = "akun-utama"
-secret = "SOURCE_SECRET"
-
-# [[sources]]
-# id = "akun-kedua"
-# secret = "..." # openssl rand -hex 32
-
-# Satu [[tunnels]] per tunnel. Service URL di Cloudflare: http://127.0.0.1:8787
-# [[tunnels]]
-# name = "utama"
-# token = "eyJ..."
-#
-# [[tunnels]]
-# name = "cadangan"
-# token = "eyJ..."
+# Tunnel dan akun Cloudflare diatur di web inbox: Pengaturan > Koneksi.
+# Jangan mengganti secret_key di atas tanpa alasan: token tunnel dienkripsi dengannya, jadi harus ditempel ulang.

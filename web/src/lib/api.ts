@@ -76,17 +76,48 @@ export type AccessMode = "link" | "password"
 export type Access = { token: string } | { password: string }
 export type Activity = { id: number; at: number; actor: string; action: string; target: string; detail: string }
 
+export type Tunnel = {
+  id: number
+  name: string
+  /** Alamat yang dihubungi Worker. Kosong kalau belum diisi. */
+  hostname: string
+  /** `false` kalau tokennya harus ditempel ulang. */
+  readable: boolean
+  status: {
+    state: "starting" | "connected" | "stopped"
+    /** Detik sejak 1970 */
+    since: number
+    restarts: number
+    last_error: string | null
+  } | null
+}
+
+/** Akun Cloudflare yang mengirim email ke server ini. */
+export type Source = {
+  id: string
+  name: string
+  last_seen: number | null
+  /** Secret baru sudah dibuat, tetapi belum dipakai. */
+  renewing: boolean
+}
+
 export type Status = {
   spam_unread: number
   /** Kolom berikut hanya dikirim ke super admin. */
   storage?: boolean
-  sources?: string[]
-  tunnels?: {
-    name: string
-    state: "starting" | "connected" | "stopped"
-    restarts: number
-    last_error: string | null
-  }[]
+  tunnels?: Tunnel[]
+  sources?: Source[]
+}
+
+/** Angka untuk Ringkasan, hanya untuk super admin. */
+export type Summary = {
+  mails: number
+  bytes: number
+  last_mail: string | null
+  days: { day: string; mails: number; spam: number }[]
+  domains: { name: string; last_mail: string | null }[]
+  users: number
+  waiting: number
 }
 
 /** `domain` bisa juga berisi satu alamat lengkap. */
@@ -142,6 +173,15 @@ export const api = {
     deleteUser: (id: number) => post(`/api/admin/users/${id}`, {}, "DELETE"),
     renewAccess: (id: number, access: AccessMode) => post<Access>(`/api/admin/users/${id}/access`, { access }),
     activity: (before?: number) => request<Activity[]>(`/api/admin/activity${before ? `?before=${before}` : ""}`),
+    summary: () => request<Summary>(`/api/admin/overview?offset=${-new Date().getTimezoneOffset()}`),
+    saveTunnel: (id: number | null, b: { name: string; hostname: string; token: string }) =>
+      id === null ? post<{ id: number }>("/api/admin/tunnels", b) : post<{ id: number }>(`/api/admin/tunnels/${id}`, b, "PUT"),
+    deleteTunnel: (id: number) => post(`/api/admin/tunnels/${id}`, {}, "DELETE"),
+    testTunnel: (id: number) => post<{ ok: boolean; problem: string | null }>(`/api/admin/tunnels/${id}/test`),
+    addSource: (name: string) => post<{ id: string; secret: string }>("/api/admin/sources", { name }),
+    renameSource: (id: string, name: string) => post(`/api/admin/sources/${encodeURIComponent(id)}`, { name }, "PUT"),
+    renewSource: (id: string) => post<{ id: string; secret: string }>(`/api/admin/sources/${encodeURIComponent(id)}/secret`),
+    deleteSource: (id: string) => post(`/api/admin/sources/${encodeURIComponent(id)}`, {}, "DELETE"),
     addDomain: (name: string) => post("/api/admin/domains", { name }),
     deleteDomain: (name: string) => post(`/api/admin/domains/${encodeURIComponent(name)}`, {}, "DELETE"),
     addAddress: (address: string) => post("/api/admin/addresses", { address }),

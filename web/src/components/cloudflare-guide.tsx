@@ -1,11 +1,14 @@
-import { CheckIcon, ExternalLinkIcon, RefreshCwIcon } from "lucide-react"
+import { CheckIcon, ExternalLinkIcon } from "lucide-react"
 import { useRef, useState, type ReactNode } from "react"
 
 import { CopyButton } from "@/components/copy-button"
-import { Field } from "@/components/field"
+import { Field, FormError } from "@/components/field"
 import { GuideScene, type Frame } from "@/components/guide-scene"
+import { cleanHost, targetsText, TestTunnel, TunnelForm } from "@/components/settings-connections"
+import { SELECT } from "@/components/settings-parts"
 import { Button } from "@/components/ui/button"
-import type { Status } from "@/lib/api"
+import { useSubmit } from "@/hooks/use-submit"
+import { api, type Source, type Status, type Tunnel } from "@/lib/api"
 import { cn } from "@/lib/utils"
 // File yang sama dengan tutorial di docs/, jadi yang disalin selalu sesuai versi server ini.
 import schema from "../../../worker/manual/d1.sql?raw"
@@ -31,8 +34,6 @@ type Step = {
   extra?: ReactNode
   check?: ReactNode
 }
-
-const randomHex = () => [...crypto.getRandomValues(new Uint8Array(32))].map((b) => b.toString(16).padStart(2, "0")).join("")
 
 const readDone = (): string[] => {
   try {
@@ -64,12 +65,85 @@ function Snippet({ label, text, hidden }: { label: string; text: string; hidden?
   )
 }
 
-export function CloudflareGuide({ status, onAddresses }: { status: Status | null; onAddresses: () => void }) {
+/** Menyimpan alamat ke jalur pertama, lalu bisa langsung dites. */
+function HostForm({ tunnel, host, onHost, onChanged }: { tunnel: Tunnel | undefined; host: string; onHost: (v: string) => void; onChanged: () => Promise<void> }) {
+  const form = useSubmit(async () => {
+    if (!tunnel) return
+    await api.admin.saveTunnel(tunnel.id, { name: tunnel.name, hostname: cleanHost(host), token: "" })
+    await onChanged()
+  })
+  const saved = tunnel !== undefined && tunnel.hostname !== "" && tunnel.hostname === cleanHost(host)
+  return (
+    <form className="flex flex-col gap-3" onSubmit={form.submit}>
+      <div className="flex items-end gap-2">
+        <div className="min-w-0 flex-1">
+          <Field
+            label="Alamat jalur"
+            placeholder="mail-in.domainku.com"
+            value={host}
+            onChange={(e) => onHost(e.target.value)}
+            autoCapitalize="none"
+            autoComplete="off"
+            spellCheck={false}
+            required
+          />
+        </div>
+        <Button type="submit" disabled={form.busy || !tunnel || saved}>
+          {saved ? "Tersimpan" : "Simpan"}
+        </Button>
+      </div>
+      {!tunnel && <p className="text-sm text-destructive">Pasang dulu token jalurnya di langkah sebelumnya.</p>}
+      <FormError>{form.error}</FormError>
+      {saved && <TestTunnel tunnel={tunnel} />}
+    </form>
+  )
+}
+
+const NEW = "baru"
+
+function SecretForm({ sources, onSecret, onChanged }: { sources: Source[]; onSecret: (v: string) => void; onChanged: () => Promise<void> }) {
+  const [id, setId] = useState(NEW)
+  const [name, setName] = useState("")
+  const picked = sources.find((s) => s.id === id)
+  const form = useSubmit(async () => {
+    const made = picked ? await api.admin.renewSource(picked.id) : await api.admin.addSource(name.trim())
+    onSecret(made.secret)
+    setId(made.id)
+    await onChanged()
+  })
+  return (
+    <form className="flex flex-col gap-3" onSubmit={form.submit}>
+      <label className="flex flex-col gap-1.5 text-sm font-medium">
+        Akun
+        <select className={SELECT} value={id} onChange={(e) => setId(e.target.value)}>
+          <option value={NEW}>Akun baru</option>
+          {sources.map((s) => (
+            <option key={s.id} value={s.id}>
+              {s.name}
+              {s.last_seen === null ? " (belum terhubung)" : ""}
+            </option>
+          ))}
+        </select>
+      </label>
+      {!picked && (
+        <Field label="Nama akun" hint="Bebas, misalnya: Toko, Kantor." value={name} onChange={(e) => setName(e.target.value)} maxLength={50} autoComplete="off" required />
+      )}
+      {picked && picked.last_seen !== null && (
+        <p className="text-sm text-muted-foreground">Akun ini sudah terhubung. Secret lamanya tetap berlaku sampai yang baru dipakai.</p>
+      )}
+      <FormError>{form.error}</FormError>
+      <Button type="submit" className="w-fit" disabled={form.busy}>
+        Buat secret
+      </Button>
+    </form>
+  )
+}
+
+export function CloudflareGuide(props: { status: Status | null; onAddresses: () => void; onChanged: () => Promise<void> }) {
+  const { status, onAddresses, onChanged } = props
   const [done, setDone] = useState(readDone)
   const [current, setCurrent] = useState<string | null>(null)
-  const [host, setHost] = useState("")
-  const [token, setToken] = useState("")
-  const [source, setSource] = useState("")
+  const [typed, setHost] = useState<string | null>(null)
   const [secret, setSecret] = useState("")
   const heading = useRef<HTMLHeadingElement>(null)
 
@@ -82,26 +156,14 @@ export function CloudflareGuide({ status, onAddresses }: { status: Status | null
     }
   }
 
-  const hostname = host.trim().toLowerCase().replace(/^https?:\/\//, "").replace(/\/.*$/, "")
+  const tunnels = status?.tunnels ?? []
+  const tunnel = tunnels.find((t) => t.hostname) ?? tunnels[0]
+  const host = typed ?? tunnel?.hostname ?? ""
+  const hostname = cleanHost(host)
   const targetHost = hostname || "mail-in.domainku.com"
   const domain = targetHost.split(".").slice(1).join(".") || "domainku.com"
-  const sourceId = source.trim() || "akun-2"
-  const targets = JSON.stringify([{ url: `https://${targetHost}/ingest`, secret: secret.trim() || "SECRET" }])
-  const connected = status?.tunnels?.filter((t) => t.state === "connected").map((t) => t.name) ?? []
-
-  const hostField = (
-    <Field
-      label="Hostname tunnel"
-      hint="Dipakai untuk mengisi contoh di langkah lain. Tidak dikirim ke mana pun."
-      placeholder="mail-in.domainku.com"
-      value={host}
-      onChange={(e) => setHost(e.target.value)}
-      autoCapitalize="none"
-      autoComplete="off"
-      spellCheck={false}
-    />
-  )
-  const restart = <Snippet label="Jalankan di server" text="docker compose restart mailto" />
+  const connected = tunnels.filter((t) => t.status?.state === "connected").map((t) => t.name)
+  const hostForm = <HostForm tunnel={tunnel} host={host} onHost={setHost} onChanged={onChanged} />
 
   const steps: Step[] = [
     {
@@ -113,39 +175,25 @@ export function CloudflareGuide({ status, onAddresses }: { status: Status | null
       todo: [
         <>Buka <B>Networking › Tunnels</B>, klik <B>Create Tunnel</B>.</>,
         <>Beri nama, misalnya <Code>mailto</Code>, lalu <B>Create Tunnel</B>.</>,
-        <>Muncul perintah pemasangan. <B>Salin tokennya saja</B> (bagian yang diawali <Code>eyJ</Code>). Perintahnya jangan dijalankan.</>,
+        <>Muncul perintah pemasangan. <B>Salin perintah itu</B>, tapi jangan dijalankan. Nanti ditempel di Mailto.</>,
       ],
       frames: [
         { menu: ["Networking", "Tunnels"], parts: [{ as: "text", text: "Belum ada tunnel" }, { as: "button", text: "Create Tunnel", hit: true }], caption: "Klik Create Tunnel." },
         { menu: ["Networking", "Tunnels"], parts: [{ as: "input", text: "Tunnel name", value: "mailto", hit: true }, { as: "button", text: "Create Tunnel" }], caption: "Isi nama, lalu buat." },
-        { menu: ["Networking", "Tunnels"], parts: [{ as: "text", text: "Install and Run" }, { as: "code", text: "sudo cloudflared service install" }, { as: "code", text: "eyJhIjoiNWFiNGU5Zi4uLg...", hit: true }], caption: "Salin bagian eyJ... saja." },
+        { menu: ["Networking", "Tunnels"], parts: [{ as: "text", text: "Install and Run" }, { as: "code", text: "sudo cloudflared service install" }, { as: "code", text: "eyJhIjoiNWFiNGU5Zi4uLg...", hit: true }], caption: "Salin perintahnya, jangan dijalankan." },
       ],
     },
     {
       id: "token",
       group: "Tunnel",
-      title: "Pasang token di server",
-      why: "Mailto menjalankan tunnelnya sendiri dengan token ini.",
+      title: "Tempel di Mailto",
+      why: "Mailto menjalankan tunnelnya sendiri, jadi tidak ada yang perlu dipasang di server.",
       todo: [
-        <>Tambahkan blok di bawah ke <Code>config.toml</Code> di server.</>,
-        <>Mulai ulang Mailto.</>,
+        <>Tempel perintah yang tadi disalin ke kolom di bawah.</>,
+        <>Klik <B>Sambungkan</B>, lalu tunggu sampai tertulis tersambung.</>,
       ],
-      extra: (
-        <>
-          <Field
-            label="Token tunnel"
-            hint="Hanya untuk menyusun teks di bawah. Tidak disimpan dan tidak dikirim."
-            type="password"
-            autoComplete="off"
-            value={token}
-            onChange={(e) => setToken(e.target.value)}
-            placeholder="eyJ..."
-          />
-          <Snippet label="Tambahkan ke config.toml" text={`[[tunnels]]\nname = "utama"\ntoken = ${JSON.stringify(token.trim() || "eyJ...")}`} hidden={token !== ""} />
-          {restart}
-        </>
-      ),
-      check: connected.length > 0 ? <>Tersambung sekarang: <B>{connected.join(", ")}</B>.</> : <>Belum ada tunnel yang tersambung. Status ini berubah sendiri setelah tokennya benar.</>,
+      extra: tunnels.length === 0 && <TunnelForm tunnel={null} count={0} onSaved={onChanged} />,
+      check: connected.length > 0 ? <>Tersambung sekarang: <B>{connected.join(", ")}</B>.</> : <>Belum ada yang tersambung. Status ini berubah sendiri setelah tokennya benar.</>,
     },
     {
       id: "route",
@@ -166,23 +214,11 @@ export function CloudflareGuide({ status, onAddresses }: { status: Status | null
       ],
       extra: (
         <>
-          {hostField}
           <Snippet label="Service URL" text="http://127.0.0.1:8787" />
+          {hostForm}
         </>
       ),
-      check: (
-        <>
-          Buka{" "}
-          {hostname ? (
-            <a className="underline underline-offset-4" href={`https://${hostname}/health`} target="_blank" rel="noreferrer">
-              https://{hostname}/health
-            </a>
-          ) : (
-            <Code>https://{targetHost}/health</Code>
-          )}
-          . Harus tampil <Code>{'{"ok":true}'}</Code>.
-        </>
-      ),
+      check: <>Simpan alamatnya, lalu klik <B>Tes jalur</B>. Hasilnya harus berhasil.</>,
     },
     {
       id: "secret",
@@ -190,33 +226,20 @@ export function CloudflareGuide({ status, onAddresses }: { status: Status | null
       title: "Buat secret untuk akun ini",
       why: "Secret membuktikan ke Mailto bahwa email memang datang dari Worker milikmu. Tiap akun punya secret sendiri.",
       todo: [
-        <>Kalau akun ini sudah ada di <Code>config.toml</Code>, tempel secret-nya di bawah dan lewati dua langkah berikutnya.</>,
-        <>Kalau belum, klik <B>Buat acak</B>, lalu tambahkan bloknya ke <Code>config.toml</Code>.</>,
-        <>Mulai ulang Mailto.</>,
+        <>Pilih akunnya, atau <B>Akun baru</B> kalau belum ada di daftar.</>,
+        <>Klik <B>Buat secret</B>. Mailto langsung mengenalinya.</>,
+        <>Tidak perlu dicatat. Secret ini dipasang sendiri di langkah <B>Isi TARGETS</B>.</>,
       ],
       extra: (
         <>
-          <Field label="Nama akun" hint="Huruf, angka, - dan _. Harus berbeda untuk tiap akun." placeholder="akun-2" pattern="[A-Za-z0-9_\-]+" value={source} onChange={(e) => setSource(e.target.value)} autoComplete="off" />
-          <div className="flex items-end gap-2">
-            <div className="min-w-0 flex-1">
-              <Field label="Secret" value={secret} onChange={(e) => setSecret(e.target.value)} autoComplete="off" spellCheck={false} />
-            </div>
-            <Button type="button" variant="outline" onClick={() => setSecret(randomHex())}>
-              <RefreshCwIcon /> Buat acak
-            </Button>
-          </div>
-          <p className="text-xs text-muted-foreground">
-            Secret hanya ada di halaman ini dan hilang kalau kamu keluar dari Console. Selesaikan sampai langkah Isi TARGETS dulu.
-          </p>
-          {secret.trim() !== "" && (
-            <>
-              <Snippet label="Tambahkan ke config.toml" text={`[[sources]]\nid = ${JSON.stringify(sourceId)}\nsecret = ${JSON.stringify(secret.trim())}`} />
-              {restart}
-            </>
+          <SecretForm sources={status?.sources ?? []} onSecret={setSecret} onChanged={onChanged} />
+          {secret && (
+            <p role="status" className="text-sm">
+              Secret sudah dibuat. Ia hanya ada di halaman ini, jadi selesaikan sampai langkah Isi TARGETS sebelum keluar dari Pengaturan.
+            </p>
           )}
         </>
       ),
-      check: status?.sources && <>Akun yang sudah dikenal server: <B>{status.sources.join(", ")}</B>.</>,
     },
     {
       id: "r2",
@@ -312,14 +335,11 @@ export function CloudflareGuide({ status, onAddresses }: { status: Status | null
       ],
       extra: (
         <>
-          {hostField}
-          {hostname && secret.trim() ? (
-            <Snippet label="Isi TARGETS" text={targets} />
+          {!hostname && hostForm}
+          {hostname && secret ? (
+            <Snippet label="Isi TARGETS" text={targetsText(hostname, secret)} />
           ) : (
-            <p className="text-sm text-destructive">
-              {!hostname && "Isi hostname tunnel di atas. "}
-              {!secret.trim() && "Secret masih kosong, isi dulu di langkah Buat secret untuk akun ini."}
-            </p>
+            !secret && <p className="text-sm text-destructive">Secret belum dibuat. Buat dulu di langkah Buat secret untuk akun ini.</p>
           )}
         </>
       ),
@@ -369,13 +389,13 @@ export function CloudflareGuide({ status, onAddresses }: { status: Status | null
       title: "Daftarkan domain dan alamat di Mailto",
       why: "Email ke alamat yang belum terdaftar ditolak, jadi langkah ini harus lebih dulu.",
       todo: [
-        <>Buka bagian <B>Domain dan alamat</B>, tambahkan domainnya.</>,
+        <>Buka bagian <B>Alamat email</B>, tambahkan domainnya.</>,
         <>Tambahkan semua alamat yang dipakai di domain itu.</>,
         <>Pasang alamatnya ke user yang boleh membacanya.</>,
       ],
       extra: (
         <Button type="button" variant="outline" className="w-fit" onClick={onAddresses}>
-          Buka Domain dan alamat
+          Buka Alamat email
         </Button>
       ),
     },
@@ -431,7 +451,7 @@ export function CloudflareGuide({ status, onAddresses }: { status: Status | null
           <Snippet label="Lihat antrean" text="SELECT rcpt_to, attempts, last_error FROM queue;" />
           <dl className="grid gap-x-4 gap-y-1 text-sm sm:grid-cols-[auto_1fr]">
             <dt className="font-medium">secret salah</dt>
-            <dd className="text-muted-foreground">Secret di TARGETS berbeda dengan config.toml, atau Mailto belum dimulai ulang.</dd>
+            <dd className="text-muted-foreground">TARGETS berisi secret yang lama atau salah. Buat secret baru, lalu isi ulang TARGETS.</dd>
             <dt className="font-medium">bukan jawaban server lokal</dt>
             <dd className="text-muted-foreground">Tunnel mati, Service URL salah, atau ditolak Access.</dd>
             <dt className="font-medium">Antrean kosong</dt>
@@ -463,7 +483,6 @@ export function CloudflareGuide({ status, onAddresses }: { status: Status | null
     const again = steps.filter((s) => s.group === "Domain" || s.group === from)
     save(done.filter((id) => !again.some((s) => s.id === id)))
     if (from === "Akun") {
-      setSource("")
       setSecret("")
     }
     go(again.find((s) => s.group === from)?.id ?? step.id)

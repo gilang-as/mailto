@@ -1,6 +1,6 @@
 # Rancangan: Mailto sebagai email workspace
 
-Status: **bagian 1 (akun dan peran) selesai; bagian 2 masih usulan.** Ditulis 1 Januari 2027 dari kode di commit `9d7aa1b` dan dokumentasi resmi Cloudflare. Belum
+Status: **akun, peran, serta tunnel dan secret dari Pengaturan selesai; pemasangan Cloudflare otomatis masih usulan.** Ditulis 1 Januari 2027 dari kode di commit `9d7aa1b` dan dokumentasi resmi Cloudflare. Belum
 ada satu pun panggilan API di bawah yang dicoba ke akun sungguhan; daftarnya ada di [Yang harus dicoba dulu](#yang-harus-dicoba-dulu).
 
 ## Tujuan
@@ -160,13 +160,13 @@ Catatan:
 
 | Bagian | Sekarang | Nanti |
 |---|---|---|
-| `tunnel.rs` | Daftar tetap, status menurut indeks | Daftar menurut ID; satu tunnel bisa ditambah, dihentikan, atau diganti token-nya selagi jalan |
-| `ingest.rs` | `Vec<Source>` tetap | Daftar bersama yang dimuat ulang saat akun berubah |
+| `tunnel.rs` | Daftar menurut ID; satu tunnel bisa ditambah, dihentikan, atau diganti token-nya selagi jalan | (selesai) |
+| `ingest.rs` | Akun dicari di database dari hash secret | (selesai) |
 | `ui.allowed_hosts` | Dari `config.toml` | Ditambah hostname yang dibuat dari UI |
-| `config.toml` | Tunnel, source, S3, port | Hanya S3, port, dan kunci enkripsi |
+| `config.toml` | Hanya S3 dan port; kunci enkripsi diturunkan dari kunci S3 | (selesai) |
 | Modul baru | - | `cloudflare.rs`, butuh HTTP client |
 
-Tabel baru (skema versi 4): `cf_accounts`, `tunnels`, `sources`, dan `setup_steps`. `[[tunnels]]` dan `[[sources]]` yang lama diimpor otomatis.
+Skema versi 4 sudah punya `tunnels` dan `sources`. Jalur otomatis butuh tabel tambahan `cf_accounts` dan `setup_steps`.
 
 Satu tunnel cukup untuk semua akun Cloudflare, karena Worker mengirim lewat HTTPS biasa. Tunnel tambahan hanya untuk cadangan.
 
@@ -184,9 +184,9 @@ Satu tunnel cukup untuk semua akun Cloudflare, karena Worker mengirim lewat HTTP
 
 Setelah ini, akun super admin bisa mengubah DNS dan email semua domain. Karena itu:
 
-- Token API, token tunnel, dan secret source dienkripsi di SQLite. Kuncinya dibuat `init.sh` dan disimpan di luar `data/`, supaya
+- Token API dan token tunnel dienkripsi di SQLite; secret akun hanya disimpan sebagai hash. Kuncinya diturunkan dari kunci S3 di `config.toml`, supaya
   salinan backup database saja tidak cukup untuk membukanya. Kalau server-nya sendiri diambil alih, enkripsi ini tidak menolong.
-- Password diminta lagi sebelum mengubah Cloudflare, tunnel, atau peran.
+- (Belum dibuat) Password diminta lagi sebelum mengubah Cloudflare, tunnel, atau peran.
 - Verifikasi dua langkah (TOTP) untuk super admin sebelum inbox dibuka ke internet.
 - Port ingest dan port inbox tetap terpisah, dengan hostname berbeda.
 

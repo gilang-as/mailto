@@ -1,0 +1,83 @@
+// Server sungguhan dengan folder data sementara, dipakai semua tes di folder ini.
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { createServer } from "node:net"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+
+const binary = process.env.MAILTO_BIN ?? join(import.meta.dir, "../server/target/debug/mailto-server")
+
+const freePort = () =>
+  new Promise<number>((done) => {
+    const s = createServer().listen(0, "127.0.0.1", () => {
+      const { port } = s.address() as { port: number }
+      s.close(() => done(port))
+    })
+  })
+
+export class Server {
+  readonly dir = mkdtempSync(join(tmpdir(), "mailto-"))
+  ui = ""
+  ingest = ""
+  private process?: Bun.Subprocess
+
+  /** `extra`: baris tambahan di config.toml. */
+  async start(extra = "") {
+    const [a, b] = [await freePort(), await freePort()]
+    this.ui = `http://127.0.0.1:${a}`
+    this.ingest = `http://127.0.0.1:${b}`
+    writeFileSync(
+      join(this.dir, "config.toml"),
+      `data_dir = ${JSON.stringify(join(this.dir, "data"))}
+ingest = { listen = "127.0.0.1:${b}" }
+ui = { listen = "127.0.0.1:${a}" }
+s3 = { endpoint = "http://127.0.0.1:1", bucket = "tes", access_key = "a", secret_key = "b" }
+${extra}`
+    )
+    this.process = Bun.spawn([binary, join(this.dir, "config.toml")], { stdout: "ignore", stderr: "ignore" })
+    for (let i = 0; i < 100; i++) {
+      if (await fetch(this.ui + "/api/session").then((r) => r.ok, () => false)) return
+      await Bun.sleep(50)
+    }
+    throw new Error("server tidak menyala")
+  }
+
+  async stop() {
+    this.process?.kill()
+    await this.process?.exited
+  }
+
+  async remove() {
+    await this.stop()
+    rmSync(this.dir, { recursive: true, force: true })
+  }
+
+  setupCode = () => readFileSync(join(this.dir, "data/setup-code.txt"), "utf8").trim()
+
+  /** Bertanya seperti Worker. */
+  check = async (secret: string, to: string) => {
+    const res = await fetch(this.ingest + "/check", { method: "POST", headers: { authorization: `Bearer ${secret}` }, body: JSON.stringify({ to }) })
+    return { status: res.status, body: await res.json() }
+  }
+}
+
+/** Satu browser: menyimpan cookie-nya sendiri. */
+export class Client {
+  constructor(readonly base: string) {}
+  cookie = ""
+  async call(method: string, path: string, body?: unknown, headers: Record<string, string> = {}) {
+    const res = await fetch(this.base + path, {
+      method,
+      headers: { "content-type": "application/json", cookie: this.cookie, ...headers },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    })
+    const set = res.headers.get("set-cookie")
+    if (set) this.cookie = set.split(";")[0]
+    const text = await res.text()
+    return { status: res.status, body: res.headers.get("content-type")?.includes("json") ? JSON.parse(text) : text }
+  }
+  get = (path: string) => this.call("GET", path)
+  post = (path: string, body: unknown = {}) => this.call("POST", path, body)
+  put = (path: string, body: unknown) => this.call("PUT", path, body)
+  del = (path: string) => this.call("DELETE", path, {})
+  login = (login: string, password: string) => this.post("/api/login", { login, password })
+}

@@ -3,7 +3,6 @@ import { useEffect, useState, type FormEvent } from "react"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { api, type Rule } from "@/lib/api"
 
@@ -15,7 +14,7 @@ function describe(value: string) {
   return address.startsWith("@") ? `Semua dari ${address}` : `Dari ${address}`
 }
 
-function Rules() {
+export function SettingsRules({ owner }: { owner: boolean }) {
   const [rules, setRules] = useState<Rule[] | null>(null)
   const [address, setAddress] = useState("")
   const [error, setError] = useState<string | null>(null)
@@ -43,6 +42,11 @@ function Rules() {
 
   return (
     <>
+      <p className="text-sm text-muted-foreground">
+        {owner
+          ? "Blokir darimu berlaku untuk semua orang. Cloudflare ikut menolaknya setelah email masuk berikutnya; sebelum itu, emailnya masuk folder Spam."
+          : "Email dari pengirim yang kamu blokir masuk ke folder Spam milikmu. Orang lain tidak terpengaruh."}
+      </p>
       <form className="flex gap-2" onSubmit={add}>
         <Input
           value={address}
@@ -58,10 +62,12 @@ function Rules() {
           {error}
         </p>
       )}
-      {rules?.length === 0 && <p className="text-sm text-muted-foreground">Belum ada aturan.</p>}
-      <ul className="-mx-1 max-h-80 divide-y overflow-y-auto px-1">
+      {rules?.length === 0 && (
+        <p className="text-sm text-muted-foreground">Belum ada yang diblokir. Kamu juga bisa memblokir langsung dari email yang sedang dibuka.</p>
+      )}
+      <ul className={rules?.length ? "divide-y rounded-lg border" : undefined}>
         {rules?.map((r) => (
-          <li key={`${r.global} ${r.value}`} className="flex items-center gap-2 py-2 text-sm">
+          <li key={`${r.global} ${r.value}`} className="flex items-center gap-2 px-3 py-2 text-sm">
             <span className="min-w-0 flex-1 truncate" title={describe(r.value)}>
               {describe(r.value)}
             </span>
@@ -78,23 +84,5 @@ function Rules() {
         ))}
       </ul>
     </>
-  )
-}
-
-export function RulesDialog(props: { admin: boolean; open: boolean; onOpenChange: (open: boolean) => void }) {
-  return (
-    <Dialog open={props.open} onOpenChange={props.onOpenChange}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Aturan blokir</DialogTitle>
-          <DialogDescription>
-            {props.admin
-              ? "Blokir darimu berlaku untuk semua user dan sampai ke Cloudflare bersama email masuk berikutnya. Sebelum itu, emailnya masuk folder Spam."
-              : "Email dari pengirim ini masuk folder Spam milikmu."}
-          </DialogDescription>
-        </DialogHeader>
-        <Rules />
-      </DialogContent>
-    </Dialog>
   )
 }

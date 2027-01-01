@@ -15,7 +15,7 @@ use rust_embed::RustEmbed;
 use serde::Deserialize;
 use serde_json::json;
 
-use crate::{account, auth::Limiter, config, db::{self, Db, Filter, Row}, mail, store::Store, tunnel::Statuses, users::{Role, User}};
+use crate::{account, auth::Limiter, config, connections::{self, Vault}, db::{self, Db, Filter, Row}, mail, store::Store, tunnel::Tunnels, users::{Role, User}};
 
 #[derive(RustEmbed)]
 #[folder = "../web/dist"]
@@ -25,8 +25,9 @@ pub struct Ui {
     pub db: Db,
     pub store: Store,
     pub config: config::Ui,
-    pub sources: Vec<String>,
-    pub tunnels: Statuses,
+    pub tunnels: Tunnels,
+    pub vault: Vault,
+    pub instance: String,
     pub limiter: Limiter,
     /// File berisi kode untuk wizard, dihapus setelah admin pertama dibuat.
     pub setup_code: PathBuf,
@@ -50,7 +51,7 @@ pub type App = State<Arc<Ui>>;
 
 pub fn router(state: Arc<Ui>) -> Router {
     let admin = account::admin().layer(middleware::from_fn(require_admin));
-    let owner = account::owner().layer(middleware::from_fn(require_super));
+    let owner = account::owner().merge(connections::routes()).layer(middleware::from_fn(require_super));
     let private = Router::new()
         .route("/api/domains", get(domains))
         .route("/api/status", get(status))
@@ -145,9 +146,12 @@ async fn status(State(ui): App, Extension(user): Extension<User>) -> Result<Resp
     if user.role != Role::Super {
         return Ok(Json(json!({ "spam_unread": spam_unread })).into_response());
     }
-    let storage = ui.store.healthy().await;
-    let tunnels = ui.tunnels.lock().unwrap().clone();
-    Ok(Json(json!({ "spam_unread": spam_unread, "storage": storage, "tunnels": tunnels, "sources": ui.sources })).into_response())
+    let (storage, tunnels, sources) = tokio::join!(ui.store.healthy(), ui.db.tunnels(&ui.vault), ui.db.sources());
+    let tunnels: Vec<_> = tunnels?
+        .into_iter()
+        .map(|t| json!({ "id": t.id, "name": t.name, "hostname": t.hostname, "readable": t.token.is_some(), "status": ui.tunnels.status(t.id) }))
+        .collect();
+    Ok(Json(json!({ "spam_unread": spam_unread, "storage": storage, "tunnels": tunnels, "sources": sources? })).into_response())
 }
 
 #[derive(Deserialize)]

@@ -8,11 +8,10 @@ import {
 
 import { AccountMenu } from "@/components/account-menu"
 import { AppSidebar } from "@/components/app-sidebar"
-import { Console } from "@/components/console"
 import { MailPanel } from "@/components/mail-panel"
 import { MessageList } from "@/components/message-list"
 import { MessageView } from "@/components/message-view"
-import { RulesDialog } from "@/components/rules-dialog"
+import { firstSection, Settings, SettingsNav } from "@/components/settings"
 import { SiteHeader } from "@/components/site-header"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import {
@@ -33,12 +32,14 @@ import {
   type Status,
   type User,
 } from "@/lib/api"
+import { findIssues, type Section } from "@/lib/health"
 import { hideSplash } from "@/lib/splash"
 
 const REFRESH_MS = 10_000
 
 export default function App({ user, onAccount }: { user: User; onAccount: () => Promise<void> }) {
-  const [admin, setAdmin] = useState(false)
+  /** "menu": Pengaturan terbuka tetapi bagiannya belum dipilih. */
+  const [settings, setSettings] = useState<Section | "menu" | null>(null)
   const [filter, setFilter] = useState<Filter>({
     domain: null,
     q: "",
@@ -53,7 +54,6 @@ export default function App({ user, onAccount }: { user: User; onAccount: () => 
   const [loadingMore, setLoadingMore] = useState(false)
   const [selected, setSelected] = useState<Message | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [rulesOpen, setRulesOpen] = useState(false)
   const isMobile = useIsMobile()
   // Jawaban untuk filter lama diabaikan.
   const current = useRef(filter)
@@ -112,6 +112,14 @@ export default function App({ user, onAccount }: { user: User; onAccount: () => 
     return () => clearTimeout(timer)
   }, [search, filter.q, changeFilter])
 
+  const refreshStatus = useCallback(async () => {
+    try {
+      setStatus(await api.status())
+    } catch (e) {
+      setError((e as Error).message)
+    }
+  }, [])
+
   const loadMore = async () => {
     const last = messages?.at(-1)
     if (!last) return
@@ -160,7 +168,7 @@ export default function App({ user, onAccount }: { user: User; onAccount: () => 
   }
 
   const open = (message: Message) => {
-    setAdmin(false)
+    setSettings(null)
     setSelected(message)
     if (!message.is_read) void markRead(message, true)
   }
@@ -168,8 +176,12 @@ export default function App({ user, onAccount }: { user: User; onAccount: () => 
   const go = (change: Partial<Filter>) => {
     changeFilter(change)
     setSelected(null)
-    setAdmin(false)
+    setSettings(null)
   }
+
+  const issues = findIssues(user, status)
+  const section = settings === "menu" ? (isMobile ? null : firstSection(user)) : settings
+  const nav = <SettingsNav user={user} section={section} issues={issues} onOpen={setSettings} />
 
   // Di layar lebar daftar ada di sidebar, di HP daftar jadi halaman utama.
   const panel = (
@@ -208,19 +220,19 @@ export default function App({ user, onAccount }: { user: User; onAccount: () => 
           status={status}
           unread={domains.reduce((n, d) => n + d.unread, 0)}
           spam={filter.spam}
-          console={admin}
-          onConsole={user.role !== "user" ? () => setAdmin(true) : undefined}
+          settings={settings !== null}
+          issues={issues}
+          onSettings={() => setSettings("menu")}
           onInbox={() => go({ domain: null, spam: false })}
           onSpam={() => go({ domain: null, spam: true })}
-          onRules={() => setRulesOpen(true)}
         >
-          {panel}
+          {settings ? nav : panel}
         </AppSidebar>
         {/* Varian inset punya margin 0.5rem atas dan bawah mulai layar md. */}
         <SidebarInset className="h-svh min-w-0 overflow-hidden md:h-[calc(100svh-1rem)]">
           <SiteHeader
-            folder={admin ? "Console" : filter.spam ? "Spam" : filter.domain}
-            account={<AccountMenu user={user} onChange={onAccount} />}
+            folder={settings ? "Pengaturan" : filter.spam ? "Spam" : filter.domain}
+            account={<AccountMenu user={user} onAccount={() => setSettings("account")} />}
             onHome={() => go({ domain: null, spam: false })}
           />
           {error && (
@@ -229,8 +241,19 @@ export default function App({ user, onAccount }: { user: User; onAccount: () => 
               <AlertDescription>{error}</AlertDescription>
             </Alert>
           )}
-          {admin ? (
-            <Console self={user} status={status} onChange={onAccount} />
+          {settings && !section ? (
+            nav
+          ) : section ? (
+            <Settings
+              user={user}
+              section={section}
+              status={status}
+              issues={issues}
+              onOpen={setSettings}
+              onBack={isMobile ? () => setSettings("menu") : undefined}
+              onStatus={refreshStatus}
+              onAccount={onAccount}
+            />
           ) : isMobile && !selected ? (
             panel
           ) : (
@@ -270,7 +293,6 @@ export default function App({ user, onAccount }: { user: User; onAccount: () => 
             </div>
           )}
         </SidebarInset>
-        <RulesDialog admin={user.role === "super"} open={rulesOpen} onOpenChange={setRulesOpen} />
       </SidebarProvider>
     </TooltipProvider>
   )

@@ -11,6 +11,8 @@ pub struct Config {
     pub ingest: Ingest,
     pub ui: Ui,
     pub s3: S3,
+    /// Cara lama. Sekali diimpor ke database, setelah itu diatur dari Pengaturan.
+    #[serde(default)]
     pub sources: Vec<Source>,
     #[serde(default)]
     pub tunnels: Vec<Tunnel>,
@@ -79,9 +81,8 @@ impl Config {
         Self::parse(&text).with_context(|| format!("konfigurasi {path} tidak valid"))
     }
 
-    fn parse(text: &str) -> Result<Self> {
+    pub fn parse(text: &str) -> Result<Self> {
         let config: Self = toml::from_str(text)?;
-        ensure!(!config.sources.is_empty(), "minimal satu [[sources]]");
         ensure!(config.ui.listen != config.ingest.listen, "port ui dan ingest harus berbeda");
         let (mut ids, mut secrets, mut names) = (HashSet::new(), HashSet::new(), HashSet::new());
         for s in &config.sources {

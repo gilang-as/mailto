@@ -1,18 +1,11 @@
 import {
   InboxIcon,
   OctagonAlertIcon,
-  ServerIcon,
   SettingsIcon,
-  ShieldIcon,
   type LucideIcon,
 } from "lucide-react"
 import type { ReactNode } from "react"
 
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
 import {
   Sidebar,
   SidebarContent,
@@ -27,104 +20,19 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar"
 import type { Status } from "@/lib/api"
+import type { Issue } from "@/lib/health"
 import { cn } from "@/lib/utils"
-
-const STATE = {
-  connected: { label: "Tersambung", dot: "bg-emerald-500" },
-  starting: { label: "Menyambung", dot: "bg-amber-500" },
-  stopped: { label: "Terputus", dot: "bg-destructive" },
-}
-
-function StatusLine({
-  name,
-  label,
-  dot,
-  title,
-}: {
-  name: string
-  label: string
-  dot: string
-  title?: string
-}) {
-  return (
-    <li className="flex items-center gap-2" title={title}>
-      <span className={cn("size-2 shrink-0 rounded-full", dot)} aria-hidden />
-      <span className="truncate">{name}</span>
-      <span className="ml-auto shrink-0 pl-4 text-muted-foreground">
-        {label}
-      </span>
-    </li>
-  )
-}
-
-function StatusMenu({
-  storage,
-  tunnels,
-}: {
-  storage: boolean
-  tunnels: NonNullable<Status["tunnels"]>
-}) {
-  const { isMobile } = useSidebar()
-  const states = tunnels.map((t) => t.state)
-  const worst =
-    !storage || states.includes("stopped")
-      ? "stopped"
-      : states.includes("starting")
-        ? "starting"
-        : "connected"
-  return (
-    <DropdownMenu>
-      <SidebarMenuItem>
-        <DropdownMenuTrigger asChild>
-          <SidebarMenuButton title="Status server">
-            <ServerIcon />
-            <span>Status server</span>
-          </SidebarMenuButton>
-        </DropdownMenuTrigger>
-        <span
-          className={cn(
-            "pointer-events-none absolute top-1 left-5 size-2 rounded-full ring-2 ring-sidebar",
-            STATE[worst].dot
-          )}
-          aria-hidden
-        />
-      </SidebarMenuItem>
-      <DropdownMenuContent
-        side={isMobile ? "top" : "right"}
-        align="end"
-        className="w-64 p-3 text-xs"
-      >
-        <ul className="flex flex-col gap-2">
-          <StatusLine
-            name="Penyimpanan S3"
-            label={storage ? "Siap" : "Tidak siap"}
-            dot={storage ? "bg-emerald-500" : "bg-destructive"}
-          />
-          {tunnels.map((t) => (
-            <StatusLine
-              key={t.name}
-              name={`Tunnel ${t.name}`}
-              title={t.last_error ?? undefined}
-              {...STATE[t.state]}
-            />
-          ))}
-        </ul>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  )
-}
 
 /** Rel ikon di kiri dan daftar email di sebelahnya. Di HP hanya menu, dengan tulisan. */
 export function AppSidebar(props: {
   status: Status | null
   unread: number
   spam: boolean
-  console: boolean
-  /** Hanya untuk admin */
-  onConsole?: () => void
+  settings: boolean
+  issues: Issue[]
+  onSettings: () => void
   onInbox: () => void
   onSpam: () => void
-  onRules: () => void
   children: ReactNode
 }) {
   const { isMobile, open, setOpen, setOpenMobile } = useSidebar()
@@ -134,7 +42,9 @@ export function AppSidebar(props: {
     label: string,
     onClick: () => void,
     active = false,
-    unread = 0
+    count = 0,
+    countLabel = "belum dibaca",
+    dot = "bg-highlight"
   ) => (
     <SidebarMenuItem>
       <SidebarMenuButton
@@ -148,12 +58,14 @@ export function AppSidebar(props: {
         <Icon />
         <span>{label}</span>
       </SidebarMenuButton>
-      {unread > 0 &&
+      {count > 0 &&
         (isMobile ? (
-          <SidebarMenuBadge>{unread}</SidebarMenuBadge>
+          <SidebarMenuBadge>{count}</SidebarMenuBadge>
         ) : (
-          <span className="pointer-events-none absolute top-1 right-1 size-2 rounded-full bg-highlight ring-2 ring-sidebar">
-            <span className="sr-only">{unread} belum dibaca</span>
+          <span className={cn("pointer-events-none absolute top-1 right-1 size-2 rounded-full ring-2 ring-sidebar", dot)}>
+            <span className="sr-only">
+              {count} {countLabel}
+            </span>
           </span>
         ))}
     </SidebarMenuItem>
@@ -191,7 +103,7 @@ export function AppSidebar(props: {
                     props.onInbox()
                     setOpen(true)
                   },
-                  !props.spam && !props.console,
+                  !props.spam && !props.settings,
                   props.unread
                 )}
                 {item(
@@ -201,34 +113,29 @@ export function AppSidebar(props: {
                     props.onSpam()
                     setOpen(true)
                   },
-                  props.spam && !props.console,
+                  props.spam && !props.settings,
                   props.status?.spam_unread
                 )}
-                {item(ShieldIcon, "Aturan blokir", props.onRules)}
-                {props.onConsole &&
-                  item(
-                    SettingsIcon,
-                    "Console",
-                    () => {
-                      props.onConsole?.()
-                      setOpen(false)
-                    },
-                    props.console
-                  )}
               </SidebarMenu>
             </SidebarGroupContent>
           </SidebarGroup>
         </SidebarContent>
-        {props.status?.tunnels && (
-          <SidebarFooter>
-            <SidebarMenu>
-              <StatusMenu
-                storage={props.status.storage ?? false}
-                tunnels={props.status.tunnels}
-              />
-            </SidebarMenu>
-          </SidebarFooter>
-        )}
+        <SidebarFooter>
+          <SidebarMenu>
+            {item(
+              SettingsIcon,
+              "Pengaturan",
+              () => {
+                props.onSettings()
+                setOpen(true)
+              },
+              props.settings,
+              props.issues.length,
+              "perlu perhatian",
+              props.issues.some((i) => i.level === "error") ? "bg-destructive" : "bg-amber-500"
+            )}
+          </SidebarMenu>
+        </SidebarFooter>
       </Sidebar>
       {!isMobile && (
         // Lebarnya tetap supaya isi daftar tidak bergeser saat sidebar ditutup.
