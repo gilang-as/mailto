@@ -54,7 +54,7 @@ Workspace, cukup sekali deploy, dan selebihnya lewat UI. Rincian dan urutannya m
 | Binary dibuat statis (musl) dan dipakai bersama oleh image dan `install.sh` | Satu hasil build yang diuji, jalan di semua versi Ubuntu dan Debian |
 | Dua langkah wajib untuk admin dari internet, pilihan untuk yang lain | Akun admin bisa mengubah semuanya; dari jaringan sendiri tidak dipaksa supaya tidak ada yang terkunci |
 | Link undangan dan password sementara tidak mematikan dua langkah | Mematikannya tindakan terpisah yang tercatat di Aktivitas |
-| README utama bahasa Inggris, versi Indonesia di `README.id.md` | Permintaan pemilik proyek, untuk open source. Panduan di `docs/` tetap bahasa Indonesia |
+| README utama bahasa Inggris, versi Indonesia di `README.id.md` | Permintaan pemilik proyek, untuk open source. Susunan keduanya sama; rincian lain di `docs/panduan-lanjutan.md`. Panduan di `docs/` tetap bahasa Indonesia |
 | `AGENTS.md` dan pesan commit berbahasa Inggris, tanpa baris penulis AI | Permintaan pemilik proyek. Riwayat lama ditulis ulang pada 1 Januari 2027, jadi hash sebelum itu tidak berlaku lagi |
 | UI dua bahasa, ikut bahasa browser dan bisa diganti | Permintaan pemilik proyek. Diterjemahkan di web saja, jadi server dan Worker tidak berubah |
 | Akun saya terpisah dari Kelola workspace | Permintaan pemilik proyek. Akun saya untuk semua orang, dibuka dari profil di kiri bawah; daftar blokir pribadi ada di sana, blokir untuk semua ada di Kelola workspace |

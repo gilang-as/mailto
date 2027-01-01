@@ -192,7 +192,7 @@ Create a key in **My account > AI access**. The page shows the address and a rea
 - Passwords are hashed with Argon2. Sessions, invites and account secrets are stored only as hashes.
 - Tunnel tokens and two-step secrets are encrypted with a key derived from your S3 secret key, so a copy of the database alone does not reveal them.
 - Permissions are checked on the server for lists, search, raw messages and attachments.
-- HTML email is shown in a sandboxed frame without scripts. Attachments are always downloaded, never opened in the page.
+- HTML email is shown in a sandboxed frame without scripts. Only images, PDF, video, audio and text can be previewed; other attachments can only be downloaded.
 - The ingest port never serves the inbox, and sign-in attempts are limited.
 - Email is stored **unencrypted** on your server. Use disk encryption if you need it, and remember that an admin can reassign addresses. Those changes appear in the activity log.
 
@@ -223,7 +223,7 @@ You need [Bun](https://bun.sh) and Rust. Build the web app first, because it is 
 ```
 
 See [CONTRIBUTING.md](CONTRIBUTING.md). Detailed guides, in Indonesian: [install on a server](docs/pasang-di-server.md),
-[Cloudflare dashboard](docs/cloudflare-manual.md), [project status](docs/handoff.md).
+[Cloudflare dashboard](docs/cloudflare-manual.md), [advanced guide](docs/panduan-lanjutan.md), [project status](docs/handoff.md).
 
 ## License
 
