@@ -7,9 +7,10 @@ RustFS + SQLite. The full picture and the installation steps are in [README.md](
 ## Start here
 
 1. Read this file to the end.
-2. Read [docs/handoff.md](docs/handoff.md) (Indonesian): what is done, what comes next, and the decisions already made.
-3. Read `HANDOFF.local.md` if it exists: the state of the live installation and who is working on what. It is not in git and
-   exists only in the main checkout. From a worktree: `cat "$(git rev-parse --path-format=absolute --git-common-dir)/../HANDOFF.local.md"`.
+2. Read `docs/handoff.md` if it exists (Indonesian): what is done, what comes next, and the decisions already made.
+3. Read `HANDOFF.local.md` if it exists: the state of the live installation and who is working on what.
+   Neither this file nor the guides in `docs/` are in git (only `docs/images/` is). They exist only in the main checkout, so read and edit them there.
+   From a worktree: `cd "$(git rev-parse --path-format=absolute --git-common-dir)/.."`.
 4. Run `git status` and `git log --oneline -10`. If they disagree with the handoff notes, trust the code and git, then
    correct the notes.
 
@@ -68,7 +69,7 @@ RustFS + SQLite. The full picture and the installation steps are in [README.md](
 | `web/src/hooks/use-workspace.ts`, `use-route.ts` | Shared data for the manage pages, and the page address after `#` |
 | `web/src/lib/health.ts` | The "Needs your attention" rules and problem messages in plain language |
 | `web/src/components/cloudflare-guide.tsx`, `guide-scene.tsx` | The Cloudflare steps inside Connect domain and their animated illustrations |
-| `docs/diagrams.md`, `docs/images/` | Diagrams (Mermaid and images) and screenshots for the README. The data in them is made up |
+| `docs/images/` | Diagrams and screenshots for the README. The data in them is made up |
 | `tests/` | Tests for accounts, roles, two-step verification, and connections over HTTP, with a real server and a fake `cloudflared` |
 | `web/src/components/message-view.tsx`, `message-details.tsx`, `message-cards.tsx`, `attachments.tsx` | The page for one email: invitation, contact, and video cards, attachment previews, and the Details dialog |
 | `web/src/components/email-frame.tsx`, `web/src/lib/email-html.ts` | The HTML email body: cleaned, with its own CSP, in an iframe without scripts, centred, and scaled down when wide |
@@ -136,7 +137,7 @@ The project owner wants a UI that non-technical people understand:
 - For the web app use `build`, not `typecheck`: the `typecheck` script does not check project references.
 - `lint` has one old error in `web/src/hooks/use-mobile.ts`. Everything else must be clean.
 - After changing `worker/src/`, run `bun run manual` and commit the result.
-- The Cloudflare steps live in two places: `docs/cloudflare-manual.md` and `cloudflare-guide.tsx`. Change both together.
+- The Cloudflare steps live in `cloudflare-guide.tsx`, and in `docs/cloudflare-manual.md` if you have it. Change both together.
 - Wrangler: `bunx wrangler`. For any account other than the main one, **always** add `-c wrangler.akunN.jsonc`.
 
 ## Changing the schema
@@ -158,7 +159,7 @@ The project owner wants a UI that non-technical people understand:
 ## Before you finish or stop midway
 
 1. Run the checks for the part you changed. If something fails or was not tried, say so plainly.
-2. Update `docs/handoff.md` (status and decisions), and the READMEs if usage changed.
+2. Update `docs/handoff.md` in the main checkout (status and decisions), and the READMEs if usage changed.
 3. In `HANDOFF.local.md`, remove your row from "Sedang dikerjakan", update the installation state if it changed, and fill in the handoff
    note if the work is unfinished.
 4. Check `git diff --staged` for secrets and personal data before committing.

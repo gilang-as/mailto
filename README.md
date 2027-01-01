@@ -10,8 +10,8 @@ open a port. If your server is offline, mail waits in Cloudflare and arrives whe
 
 It **cannot send or reply**. Use it for the addresses you only need to read: `sales@`, `support@`, sign-ups, invoices, side projects.
 
-> The app is available in English and Indonesian. It follows your browser, and you can switch in **My account > Language & appearance** or on the sign-in page. The detailed guides in
-> `docs/` and the server log are in Indonesian, so this README covers the full setup.
+> The app is available in English and Indonesian. It follows your browser, and you can switch in **My account > Language & appearance** or on the sign-in page. The server log
+> is in Indonesian.
 
 ## Features
 
@@ -71,7 +71,7 @@ flowchart LR
 ```
 
 While your server is offline, Mailto cannot check whether an address exists, so it accepts everything. Mail to unknown addresses is dropped, without notice to
-the sender, once the server is back. More diagrams, as images and Mermaid: [docs/diagrams.md](docs/diagrams.md).
+the sender, once the server is back.
 
 | Folder | What it is |
 |---|---|
@@ -208,7 +208,15 @@ Found a vulnerability? See [SECURITY.md](SECURITY.md).
 ## Maintenance
 
 - **Update:** back up first. Then run `docker compose pull && docker compose up -d`, or run `install.sh` again. Update the server before the Worker.
-- **Back up:** the database, the stored messages and your `.env`. The exact paths and commands are in the [install guide](docs/pasang-di-server.md).
+- **Back up:** the database, the stored messages and your settings. With `install.sh`, they are in `/etc/mailto`, `/var/lib/mailto` and `/var/lib/mailto-rustfs`; stop
+  `mailto` and `mailto-rustfs` before you copy them. With Docker, keep `.env` and run the commands below. Add `postgres_data` if you use the bundled PostgreSQL, and use
+  `pg_dump` for other PostgreSQL servers. New mail waits in Cloudflare meanwhile.
+
+  ```sh
+  docker compose stop
+  for v in mailto_data rustfs_data; do docker run --rm -v mailto_$v:/v:ro -v "$PWD":/b alpine tar czf /b/$v.tgz -C /v .; done
+  docker compose start
+  ```
 - **Never run `docker compose down -v`.** It deletes every stored email.
 - **Limits:** add variables such as `MAX_EMAILS_PER_DAY` to the Worker. Defaults are 25 MB per email and 3000 emails per day.
 
@@ -222,8 +230,7 @@ You need [Bun](https://bun.sh) and Rust. Build the web app first, because it is 
 (cd worker && bun install && bun test && bun run typecheck)
 ```
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). Detailed guides, in Indonesian: [install on a server](docs/pasang-di-server.md),
-[Cloudflare dashboard](docs/cloudflare-manual.md), [advanced guide](docs/panduan-lanjutan.md), [project status](docs/handoff.md).
+See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 

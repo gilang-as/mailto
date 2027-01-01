@@ -11,7 +11,7 @@ atau membuka port. Kalau servermu mati, email menunggu di Cloudflare dan masuk s
 Mailto **tidak bisa mengirim atau membalas**. Pakai untuk alamat yang cukup dibaca: `sales@`, `support@`, pendaftaran, tagihan, proyek sampingan.
 
 > Aplikasinya tersedia dalam bahasa Inggris dan Indonesia. Bahasanya mengikuti browser, dan bisa diganti di **Akun saya > Bahasa & tampilan** atau di halaman masuk.
-> Panduan rinci di `docs/` dan log server berbahasa Indonesia.
+> Log server berbahasa Indonesia.
 
 ## Fitur
 
@@ -73,7 +73,7 @@ flowchart LR
 ```
 
 Selama servermu mati, Mailto tidak bisa memeriksa apakah suatu alamat ada, jadi semua email diterima dulu. Setelah server hidup, email ke alamat yang tidak
-terdaftar dibuang tanpa pemberitahuan ke pengirimnya. Diagram lain, berupa gambar dan Mermaid: [docs/diagrams.md](docs/diagrams.md).
+terdaftar dibuang tanpa pemberitahuan ke pengirimnya.
 
 | Folder | Isi |
 |---|---|
@@ -210,7 +210,15 @@ Menemukan celah keamanan? Lihat [SECURITY.md](SECURITY.md).
 ## Pemeliharaan
 
 - **Memperbarui:** buat cadangan dulu. Lalu jalankan `docker compose pull && docker compose up -d`, atau jalankan `install.sh` lagi. Perbarui server sebelum Worker.
-- **Mencadangkan:** database, isi email, dan `.env`. Lokasi dan perintahnya ada di [panduan pemasangan](docs/pasang-di-server.md).
+- **Mencadangkan:** database, isi email, dan pengaturannya. Dengan `install.sh`, letaknya di `/etc/mailto`, `/var/lib/mailto`, dan `/var/lib/mailto-rustfs`; hentikan
+  `mailto` dan `mailto-rustfs` sebelum menyalinnya. Dengan Docker, simpan `.env` dan jalankan perintah di bawah. Tambahkan `postgres_data` kalau memakai PostgreSQL bawaan, dan pakai
+  `pg_dump` untuk PostgreSQL lain. Email baru menunggu di Cloudflare selama itu.
+
+  ```sh
+  docker compose stop
+  for v in mailto_data rustfs_data; do docker run --rm -v mailto_$v:/v:ro -v "$PWD":/b alpine tar czf /b/$v.tgz -C /v .; done
+  docker compose start
+  ```
 - **Jangan pernah menjalankan `docker compose down -v`.** Perintah itu menghapus semua email.
 - **Batas:** tambahkan variabel seperti `MAX_EMAILS_PER_DAY` di Worker. Bawaannya 25 MB per email dan 3000 email per hari.
 
@@ -224,8 +232,7 @@ Kamu butuh [Bun](https://bun.sh) dan Rust. Build web dulu, karena hasilnya ditan
 (cd worker && bun install && bun test && bun run typecheck)
 ```
 
-Lihat [CONTRIBUTING.md](CONTRIBUTING.md). Panduan rinci: [memasang di server](docs/pasang-di-server.md),
-[dashboard Cloudflare](docs/cloudflare-manual.md), [panduan lanjutan](docs/panduan-lanjutan.md), [status proyek](docs/handoff.md).
+Lihat [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Lisensi
 

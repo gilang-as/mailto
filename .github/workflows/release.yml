@@ -1,4 +1,5 @@
 # Jalan hanya saat tag vX.Y.Z di-push: paket untuk install.sh dan image Docker.
+# Tag dengan tanda hubung, misalnya v0.1.0-rc.1, adalah versi percobaan: tidak menjadi "latest".
 name: Rilis
 on:
   push:
@@ -46,11 +47,15 @@ jobs:
           TOKEN: ${{ github.token }}
         run: |
           echo "$TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
-          docker buildx imagetools create -t "$IMAGE:$TAG" -t "$IMAGE:latest" "$IMAGE:$TAG-amd64" "$IMAGE:$TAG-arm64"
+          tags=(-t "$IMAGE:$TAG")
+          case $TAG in *-*) ;; *) tags+=(-t "$IMAGE:latest") ;; esac
+          docker buildx imagetools create "${tags[@]}" "$IMAGE:$TAG-amd64" "$IMAGE:$TAG-arm64"
       - name: Rilis GitHub
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
           tar -czf paket/mailto-docker.tar.gz -C deploy/docker compose.yml .env.example init.sh
-          gh release create "$TAG" paket/* install.sh --generate-notes
+          flags=(--generate-notes)
+          case $TAG in *-*) flags+=(--prerelease) ;; esac
+          gh release create "$TAG" paket/* install.sh "${flags[@]}"
