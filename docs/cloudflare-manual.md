@@ -31,10 +31,10 @@ Semua akun boleh memakai tunnel yang sama. Lewati bagian ini kalau tunnelnya sud
 
 Pastikan akun yang benar sedang terbuka di pojok kiri atas dashboard.
 
-### B1. Secret untuk akun ini
+### B1. Siapkan akunnya di Mailto
 
-Tiap akun punya secret sendiri. Di Mailto, klik **Hubungkan domain**, pilih **Akun lain**, dan beri nama. Mailto menampilkan isi
-`TARGETS` yang siap ditempel di langkah B4. Teks itu hanya tampil sekali; kalau terlewat, pilih **Buat secret baru** dari menu akunnya.
+Klik **Hubungkan domain**, pilih **Akun lain**, dan beri nama. Mailto menyiapkan kode Worker khusus untuk akun ini di langkah **Tempel kode Worker**.
+Kalau terlewat, kode baru bisa dibuat kapan saja di **Jalur masuk > Kode Worker**.
 
 ### B2. R2, penampung sementara
 
@@ -45,11 +45,7 @@ Jangan aktifkan akses publik untuk bucket ini.
 
 ### B3. D1, antrean
 
-1. **Storage & databases > D1 SQL database > Create Database**, nama `mailto-queue`.
-2. Buka database itu, tab **Console**.
-3. Tempel seluruh isi [`worker/manual/d1.sql`](../worker/manual/d1.sql), lalu **Execute**. Cukup sekali.
-
-**Periksa:** di tab **Tables** ada `queue`, `usage`, `counters`, dan `blocks`.
+**Storage & databases > D1 SQL database > Create Database**, nama `mailto-queue`. Biarkan kosong, karena Worker membuat tabelnya sendiri.
 
 ### B4. Worker
 
@@ -61,22 +57,16 @@ Jangan aktifkan akses publik untuk bucket ini.
    | R2 bucket | `BUCKET` | `mailto-pending` |
    | D1 database | `DB` | `mailto-queue` |
 
-3. **Settings > Variables and Secrets > Add**, jenis **Secret**, nama `TARGETS`, isinya teks dari B1, lalu **Deploy**. Bentuknya seperti ini:
-
-   ```json
-   [{"url":"https://mail-in.domainku.com/ingest","secret":"SECRET_DARI_B1"}]
-   ```
-
-   Kalau hostname tunnel dikunci dengan Access, tambahkan `"accessClientId":"..."` dan `"accessClientSecret":"..."` di dalam kurung kurawal.
-4. **Edit code**. Hapus seluruh isinya, tempel seluruh isi [`worker/manual/worker.js`](../worker/manual/worker.js), lalu **Deploy**.
-5. **Settings > Triggers > Cron Triggers**, tambahkan dua jadwal. Paket gratis mengizinkan 5 per akun:
+3. **Edit code**. Hapus seluruh isinya, tempel kode dari tombol **Salin** di Mailto, lalu **Deploy**. Alamat jalur dan secret akun ini sudah ada di dalamnya, jadi
+   jangan membagikan kode itu.
+4. **Settings > Triggers > Cron Triggers**, tambahkan dua jadwal. Paket gratis mengizinkan 5 per akun:
 
    ```
    * * * * *
    17 * * * *
    ```
 
-6. **Settings > Domains & Routes**, matikan `workers.dev`. Worker ini hanya menerima email, tidak perlu alamat web.
+5. **Settings > Domains & Routes**, matikan `workers.dev`. Worker ini hanya menerima email, tidak perlu alamat web.
 
 Batas harian dan ukuran sudah punya nilai bawaan. Untuk mengubahnya, tambahkan variable biasa dengan nama dari tabel **Batas** di
 [README](../README.md#pemeliharaan).
@@ -110,9 +100,9 @@ SELECT rcpt_to, attempts, last_error FROM queue;
 
 | Yang terlihat | Artinya |
 |---|---|
-| `secret salah` | `TARGETS` berisi secret yang salah. Buat secret baru di Workspace, lalu isi ulang `TARGETS` |
+| `secret salah` | Kode Worker memakai secret lama. Ambil yang baru di **Jalur masuk > Kode Worker**, lalu tempel lagi |
 | `bukan jawaban server lokal` | Tunnel mati, Service URL salah, atau ditolak Access |
-| `TARGETS` disebut di error | JSON salah ketik, atau URL tidak diawali `https://` |
+| `TARGETS` disebut di error | Kode ditempel dari GitHub, bukan dari Mailto. Salin dari **Jalur masuk > Kode Worker** |
 | Antrean kosong, email tidak ada | Email tidak sampai ke Worker: periksa catch-all, lalu tab **Logs** di Worker |
 | Pengirim mendapat `Address not found` | Alamatnya belum didaftarkan di **Workspace** |
 
@@ -120,24 +110,21 @@ Email yang tertahan di antrean tidak hilang. Setelah penyebabnya dibetulkan, ema
 
 ## Memperbarui Worker
 
-Perbarui server dulu, baru Worker. Ulangi B4 langkah 4 dengan `worker.js` yang baru, di **setiap** akun. Kalau ada file baru di
-`worker/migrations/`, jalankan hanya isi file itu di Console D1, bukan seluruh `d1.sql`.
+Perbarui server dulu, baru Worker. Di **Jalur masuk**, klik **Kode Worker** pada akunnya, lalu tempel seperti B4 langkah 3. Ulangi untuk **setiap** akun. Kode lama
+tetap bekerja sampai yang baru dipakai. Secret `TARGETS` dari pemasangan lama boleh dibiarkan atau dihapus setelah kode barunya jalan.
 
 ## Melepas domain atau akun
 
 1. Di Email Routing, matikan catch-all atau pilih **Settings > Disable Email Routing**. Arahkan MX ke layanan lain kalau emailnya masih dipakai.
 2. Tunggu sampai antrean di D1 kosong.
-3. Baru hapus Worker, bucket, database, dan akun itu di **Workspace**.
+3. Baru hapus Worker, bucket, database, dan akun itu di **Jalur masuk**.
 
 ## D. Buka inbox dari internet (pilihan)
 
-Panduan yang sama ada di Mailto: **Buka dari internet**.
-
-1. Nyalakan verifikasi dua langkah di **Akun saya > Keamanan**.
-2. Di **Buka dari internet**, isi alamat inbox, misalnya `inbox.domainku.com`. Harus berbeda dari alamat jalur email.
-3. Di Cloudflare, buka tunnel yang dipakai Mailto, tab **Routes > Add route > Published application**:
+1. Di Mailto, nyalakan verifikasi dua langkah di **Akun saya > Keamanan**. Dari internet, admin wajib memakainya.
+2. Di Cloudflare, buka tunnel yang dipakai Mailto, tab **Routes > Add route > Published application**:
    - Subdomain `inbox`, domain `domainku.com`.
    - Service URL: `http://127.0.0.1:8788`. Route email yang menuju 8787 jangan diubah.
-4. Kembali ke Mailto, klik **Tes alamat**.
+3. Buka `https://inbox.domainku.com`.
 
-Untuk menutupnya lagi, klik **Tutup** di Mailto, lalu hapus route itu di Cloudflare.
+Tidak ada yang perlu diisi di Mailto. Untuk menutupnya lagi, hapus route itu di Cloudflare.

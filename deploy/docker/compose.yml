@@ -1,0 +1,63 @@
+# Mailto dengan Docker, semua pengaturan di .env:  sh init.sh && docker compose up -d
+# JANGAN menjalankan "docker compose down -v": perintah itu menghapus semua email.
+name: mailto
+services:
+  mailto:
+    image: ${MAILTO_IMAGE:-ghcr.io/gilang-as/mailto:latest}
+    restart: unless-stopped
+    init: true
+    depends_on:
+      rustfs: { condition: service_started, required: false }
+      postgres: { condition: service_healthy, required: false }
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    read_only: true
+    tmpfs: [/tmp]
+    pids_limit: 256
+    mem_limit: 1g
+    ports: ["${MAILTO_PORT:-127.0.0.1:8788}:8788"]
+    environment:
+      MAILTO_DATA_DIR: /data
+      MAILTO_UI_LISTEN: 0.0.0.0:8788
+      MAILTO_DATABASE_URL:
+      MAILTO_DATABASE_CA:
+      MAILTO_S3_ENDPOINT: ${MAILTO_S3_ENDPOINT:-http://rustfs:9000}
+      MAILTO_S3_REGION:
+      MAILTO_S3_BUCKET: ${MAILTO_S3_BUCKET:-mailto}
+      MAILTO_S3_ACCESS_KEY: ${MAILTO_S3_ACCESS_KEY:?jalankan dulu sh init.sh}
+      MAILTO_S3_SECRET_KEY: ${MAILTO_S3_SECRET_KEY:?jalankan dulu sh init.sh}
+    volumes: ["mailto_data:/data"]
+
+  # Penyimpanan email bawaan. Tidak dijalankan kalau "rustfs" dihapus dari COMPOSE_PROFILES.
+  rustfs:
+    image: rustfs/rustfs:1.1.0
+    profiles: [rustfs]
+    restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      RUSTFS_VOLUMES: /data
+      RUSTFS_CONSOLE_ENABLE: "false"
+      RUSTFS_ACCESS_KEY: ${MAILTO_S3_ACCESS_KEY}
+      RUSTFS_SECRET_KEY: ${MAILTO_S3_SECRET_KEY}
+    volumes: ["rustfs_data:/data"]
+
+  # Hanya dijalankan kalau "postgres" ada di COMPOSE_PROFILES.
+  postgres:
+    image: postgres:17-alpine
+    profiles: [postgres]
+    restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      POSTGRES_USER: mailto
+      POSTGRES_DB: mailto
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
+    volumes: ["postgres_data:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "mailto", "-h", "127.0.0.1"]
+      interval: 3s
+      retries: 20
+
+volumes:
+  mailto_data:
+  rustfs_data:
+  postgres_data:

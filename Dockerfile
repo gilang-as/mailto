@@ -7,7 +7,9 @@ COPY web/ ./
 COPY worker/manual /worker/manual
 RUN bun run build
 
-FROM rust:1-slim-trixie AS server
+# Alpine menghasilkan binary statis, jadi yang sama dipakai di image ini dan di install.sh untuk distro apa pun.
+FROM rust:1-alpine AS server
+RUN apk add --no-cache musl-dev make perl
 WORKDIR /app/server
 COPY server/Cargo.toml server/Cargo.lock ./
 # Dependensi di-build terpisah supaya perubahan kode tidak mengulang semuanya.
@@ -16,10 +18,29 @@ COPY server/src ./src
 COPY --from=web /web/dist /app/web/dist
 RUN touch src/main.rs && cargo build --release --locked
 
+FROM cloudflare/cloudflared:2026.12.2 AS cloudflared
+FROM rustfs/rustfs:1.1.0 AS rustfs
+
+# Paket untuk install.sh: docker build --target paket --output paket .
+FROM alpine:3 AS pack
+ARG TARGETARCH
+RUN apk add --no-cache binutils
+COPY --from=server /app/server/target/release/mailto-server /p/bin/mailto-server
+COPY --from=cloudflared /usr/local/bin/cloudflared /p/bin/cloudflared
+COPY --from=rustfs /usr/bin/rustfs /r/bin/rustfs
+COPY LICENSE /p/
+RUN strip /p/bin/mailto-server /r/bin/rustfs && mkdir /out \
+  && tar -czf /out/mailto-linux-$TARGETARCH.tar.gz -C /p . && tar -czf /out/rustfs-linux-$TARGETARCH.tar.gz -C /r . \
+  && cd /out && for f in *.tar.gz; do sha256sum "$f" > "$f.sha256"; done
+FROM scratch AS paket
+COPY --from=pack /out /
+
 FROM debian:trixie-slim
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates && rm -rf /var/lib/apt/lists/*
-COPY --from=cloudflare/cloudflared:2026.12.2 /usr/local/bin/cloudflared /usr/local/bin/cloudflared
+COPY --from=cloudflared /usr/local/bin/cloudflared /usr/local/bin/cloudflared
 COPY --from=server /app/server/target/release/mailto-server /usr/local/bin/mailto-server
+# Supaya volume baru di /data langsung bisa ditulis.
+RUN install -d -o 10002 -g 10002 /data
 ENV HOME=/tmp
 USER 10002
 CMD ["mailto-server", "/etc/mailto/config.toml"]

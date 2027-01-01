@@ -1,3 +1,4 @@
+# Variabel MAILTO_* (lihat deploy/docker/.env.example) menang dari isi file ini.
 # Dibuat otomatis oleh scripts/init.sh menjadi config.toml dengan kunci acak.
 # Setelah diubah: docker compose restart mailto
 data_dir = "/data" # indeks SQLite, folder ./data di luar container
@@ -9,7 +10,10 @@ listen = "127.0.0.1:8787"
 # Web inbox: http://localhost:8788. Akun admin dibuat di sana saat pertama kali dibuka.
 [ui]
 listen = "0.0.0.0:8788"
-# allowed_hosts = ["192.168.1.10"] # nama host tambahan yang boleh membuka inbox
+
+# Bawaannya SQLite di data_dir. Untuk PostgreSQL (database kosong, UTF-8):
+# [database]
+# url = "postgres://user:password@host:5432/nama?sslmode=require"
 
 [s3]
 endpoint = "http://rustfs:9000"
@@ -17,5 +21,5 @@ bucket = "mailto"
 access_key = "RUSTFS_ACCESS_KEY"
 secret_key = "RUSTFS_SECRET_KEY"
 
-# Tunnel dan akun Cloudflare diatur di web inbox: Pengaturan > Koneksi.
+# Tunnel dan akun Cloudflare diatur di web inbox: Jalur masuk.
 # Jangan mengganti secret_key di atas tanpa alasan: token tunnel dienkripsi dengannya, jadi harus ditempel ulang.

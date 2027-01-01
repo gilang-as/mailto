@@ -1,0 +1,56 @@
+# Jalan hanya saat tag vX.Y.Z di-push: paket untuk install.sh dan image Docker.
+name: Rilis
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: read
+jobs:
+  paket:
+    strategy:
+      matrix:
+        include:
+          - { arch: amd64, runner: ubuntu-24.04 }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build --target paket --output paket .
+      - uses: actions/upload-artifact@v4
+        with: { name: "paket-${{ matrix.arch }}", path: paket, retention-days: 1 }
+      - name: Image
+        env:
+          IMAGE: ghcr.io/${{ github.repository }}:${{ github.ref_name }}-${{ matrix.arch }}
+          TOKEN: ${{ github.token }}
+        run: |
+          echo "$TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          docker build --label "org.opencontainers.image.source=https://github.com/${{ github.repository }}" -t "$IMAGE" .
+          docker push "$IMAGE"
+  terbit:
+    needs: paket
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { pattern: "paket-*", path: paket, merge-multiple: true }
+      - name: Image gabungan
+        env:
+          IMAGE: ghcr.io/${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+          TOKEN: ${{ github.token }}
+        run: |
+          echo "$TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          docker buildx imagetools create -t "$IMAGE:$TAG" -t "$IMAGE:latest" "$IMAGE:$TAG-amd64" "$IMAGE:$TAG-arm64"
+      - name: Rilis GitHub
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          tar -czf paket/mailto-docker.tar.gz -C deploy/docker compose.yml .env.example init.sh
+          gh release create "$TAG" paket/* install.sh --generate-notes

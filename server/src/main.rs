@@ -101,18 +101,18 @@ async fn main() -> Result<()> {
     let (stop, stopped) = watch::channel(false);
     let vault = connections::Vault::new(&config.s3.secret_key);
     if db.import_config(&vault, &config).await? {
-        tracing::info!("tunnel dan akun dari config.toml sudah dipindah ke Pengaturan");
+        tracing::info!("tunnel dan akun dari config.toml sudah dipindah ke Jalur masuk");
     }
     db.link_old_domains().await?;
     let tunnels = tunnel::Tunnels::new(config.cloudflared.clone(), stopped.clone());
     let saved = db.tunnels(&vault).await?;
     for name in connections::ignored(&config, &saved, &db.sources().await?) {
-        tracing::warn!("{name} di config.toml diabaikan. Atur dari Pengaturan > Koneksi");
+        tracing::warn!("{name} di config.toml diabaikan. Atur dari Jalur masuk");
     }
     for t in saved.into_iter().filter(|t| t.enabled) {
         match t.token {
             Some(token) => tunnels.start(t.id, t.name, token).await,
-            None => tracing::error!("token tunnel {} tidak bisa dibuka karena kunci S3 berubah. Tempel ulang di Pengaturan", t.name),
+            None => tracing::error!("token tunnel {} tidak bisa dibuka karena kunci S3 berubah. Tempel ulang di Jalur masuk", t.name),
         }
     }
 

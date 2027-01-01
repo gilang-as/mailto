@@ -1,109 +1,158 @@
 # Memasang Mailto di server
 
-Panduan untuk server Ubuntu/Debian. Ganti `user@server` dan `domainku.com` dengan milikmu.
+Ganti `user@server` dan `domainku.com` dengan milikmu. Server tidak perlu IP publik atau port masuk yang terbuka; `cloudflared` hanya butuh
+koneksi **keluar** ke port 7844.
 
-| Mesin | Yang berjalan / dipasang |
+| Cara | Cocok untuk | Yang dipasang |
+|---|---|---|
+| [A. `install.sh`](#a-langsung-di-server) | VM atau mini PC dengan Ubuntu/Debian | Program biasa dengan systemd, tanpa Docker |
+| [B. Docker](#b-docker) | Server yang sudah memakai Docker | Satu Compose, semua pengaturan di `.env` |
+| [C. Docker dari kode](#c-docker-dari-kode) | Yang mengubah kodenya sendiri | Image dibuat di servermu |
+
+Semuanya bisa memakai dua jenis database dan dua jenis penyimpanan:
+
+| | Bawaan | Pilihan lain |
+|---|---|---|
+| **Database:** daftar email, akun, pengaturan | SQLite, satu file | PostgreSQL, dipasangkan atau yang sudah kamu punya |
+| **Penyimpanan:** isi email dan lampiran | RustFS di server yang sama | S3 apa pun: AWS, Cloudflare R2, MinIO |
+
+Ragu? Pakai bawaannya.
+
+> Cara A dan B mengunduh paket dari halaman **Releases** di GitHub. Selama belum ada rilis, pakai cara C, atau buat paketnya sendiri seperti di
+> bagian [Membuat paket sendiri](#membuat-paket-sendiri).
+
+## A. Langsung di server
+
+```sh
+curl -fsSL https://github.com/gilang-as/mailto/releases/latest/download/install.sh | sudo bash
+```
+
+Jawab tiga pertanyaan (database, penyimpanan, dari mana inbox dibuka), lalu pilih **Pasang sekarang**. Di akhir muncul alamat inbox dan kode untuk membuat admin.
+
+| | Letaknya |
 |---|---|
-| **Server** | Docker saja. Isinya: RustFS, `mailto-server`, dan `cloudflared` |
-| **Komputermu** | Bun, untuk deploy Worker dan setup domain |
-| **Cloudflare** | Email Routing, Worker, R2, D1, Tunnel |
+| Pengaturan dan kunci | `/etc/mailto/mailto.env`. Setelah diubah: `sudo systemctl restart mailto` |
+| Database | `/var/lib/mailto/mail.db` (SQLite) |
+| Isi email | `/var/lib/mailto-rustfs` (RustFS) |
+| Catatan | `sudo journalctl -u mailto` |
 
-Server tidak perlu IP publik atau port masuk yang terbuka. `cloudflared` hanya butuh koneksi **keluar** ke port 7844.
+**Update:** jalankan perintah yang sama lagi. Programnya diganti, database SQLite dicadangkan ke `/var/lib/mailto/backup/`, pengaturan tidak berubah.
+Kalau memakai PostgreSQL, cadangkan dulu dengan `pg_dump`.
 
-## 1. Siapkan server
-
-Pasang Docker: <https://docs.docker.com/engine/install/>. Lalu:
+**Tanpa pertanyaan**, misalnya untuk otomatisasi:
 
 ```sh
-sudo apt-get install -y git openssl
-sudo mkdir -p /opt/mailto && sudo chown "$USER" /opt/mailto
+sudo MAILTO_DB=postgres MAILTO_STORAGE=rustfs MAILTO_LISTEN=127.0.0.1:8788 ./install.sh --yes
 ```
 
-## 2. Ambil kode
+**Melepas:** `sudo systemctl disable --now mailto mailto-rustfs`. Email tetap ada sampai dua folder di atas kamu hapus sendiri.
 
-Di server:
+## B. Docker
 
 ```sh
-git clone https://github.com/gilang-as/mailto.git /opt/mailto
+mkdir mailto && cd mailto
+curl -fsSL https://github.com/gilang-as/mailto/releases/latest/download/mailto-docker.tar.gz | tar xz
+sh init.sh                # membuat .env dengan kunci acak
+docker compose up -d
+docker compose exec mailto cat /data/setup-code.txt
 ```
 
-Di komputermu, untuk langkah 6 dan 7:
+Semua pengaturan ada di `.env`. Setelah diubah, jalankan `docker compose up -d`.
+
+| Mau | Ubah di `.env` |
+|---|---|
+| SQLite + RustFS | Tidak ada, ini bawaannya |
+| PostgreSQL ikut dijalankan | `COMPOSE_PROFILES=rustfs,postgres` dan buka baris `MAILTO_DATABASE_URL` yang pertama |
+| PostgreSQL milikmu | `MAILTO_DATABASE_URL=postgres://user:password@host:5432/nama?sslmode=require` |
+| S3 milikmu | Hapus `rustfs` dari `COMPOSE_PROFILES`, lalu isi `MAILTO_S3_ENDPOINT`, `_REGION`, `_BUCKET`, `_ACCESS_KEY`, `_SECRET_KEY` |
+| Dibuka dari jaringan | `MAILTO_PORT=8788`. Tanpa enkripsi, jadi hanya untuk jaringan yang dipercaya |
+
+**Update:** `docker compose pull && docker compose up -d`.
+
+**Backup:** hentikan dulu, supaya isinya tidak berubah di tengah jalan. Email baru menunggu di Cloudflare.
 
 ```sh
-git clone https://github.com/gilang-as/mailto.git
+docker compose stop
+for v in mailto_data rustfs_data; do docker run --rm -v mailto_$v:/v:ro -v "$PWD":/b alpine tar czf /b/$v.tgz -C /v .; done
+docker compose start
 ```
 
-## 3. Jalankan di server
+Simpan juga `.env`. Kalau memakai PostgreSQL bawaan, tambahkan `postgres_data`. **`docker compose down -v` menghapus semua email.**
+
+## C. Docker dari kode
 
 ```sh
-cd /opt/mailto
+git clone https://github.com/gilang-as/mailto.git && cd mailto
 ./scripts/init.sh                  # membuat .env dan config.toml dengan kunci acak
 docker compose up -d --build       # beberapa menit pada build pertama
-docker compose logs mailto
+cat data/setup-code.txt
 ```
 
-Log harus memuat `penyimpanan S3 siap`. Semua layanan hidup lagi sendiri setelah reboot.
+Pengaturannya di `config.toml`, database di `data/`, isi email di volume `mailto_rustfs_data`. Variabel `MAILTO_*` dari cara B juga berlaku dan menang dari
+`config.toml`.
 
-## 4. Buat tunnel
+**Update:** cadangkan dulu, lalu `git pull && docker compose up -d --build`.
 
-Di dashboard Cloudflare:
+```sh
+docker compose stop
+sudo tar czf ~/mailto-backup.tgz data .env config.toml -C "$(docker volume inspect -f '{{.Mountpoint}}' mailto_rustfs_data)/.." _data
+docker compose start
+```
 
-1. **Networking > Tunnels > Create a tunnel**, beri nama, lalu **Create Tunnel**.
-2. Muncul perintah instalasi berisi token panjang (`eyJ...`). **Salin perintahnya, tetapi jangan dijalankan**,
-   karena `mailto-server` yang menjalankan `cloudflared`.
-3. Buka tunnel itu, tab **Routes > Add route > Published application**:
-   - Subdomain `mail-in`, domain `domainku.com`
-   - Service URL: `http://127.0.0.1:8787`
+## Membuka inbox pertama kali
 
-> Jangan arahkan alamat ini ke port **8788**. Itu inbox-mu, yang punya alamat sendiri (langkah 8).
+Dari komputermu, lalu buka <http://localhost:8788>:
 
-Tempel perintah tadi di Mailto: buka inbox dan buat super admin (langkah 8), lalu **Hubungkan domain**. Isi
-alamatnya dengan `mail-in.domainku.com`, lalu klik **Tes jalur**. Tidak perlu mulai ulang.
+```sh
+ssh -N -L 8788:127.0.0.1:8788 user@server
+```
 
-Untuk tunnel cadangan, ulangi dengan subdomain lain (misalnya `mail-in-2`) dan tambahkan sebagai jalur kedua.
+Buat super admin dengan kode tadi, lalu klik **Hubungkan domain pertamamu**. Langkah Cloudflare-nya juga ada di [cloudflare-manual.md](cloudflare-manual.md).
+Supaya inbox bisa dibuka dari mana saja, ikuti bagian D di file yang sama.
 
-## 5. Kunci tunnel dengan Access (disarankan)
+Daftarkan alamat emailmu sebelum email sungguhan diarahkan ke sini: setelah admin dibuat, email ke alamat yang belum terdaftar ditolak.
 
-Tanpa langkah ini endpoint tetap dilindungi secret. Access menambah lapisan supaya permintaan asing ditolak di Cloudflare.
+## Pindah dari SQLite ke PostgreSQL
 
-1. **Zero Trust > Access controls > Service credentials > Service Tokens > Create Service Token**.
-   Simpan Client ID dan Client Secret; secret hanya tampil sekali. **Catat masa berlakunya**: kalau habis,
-   email menumpuk di Cloudflare sampai token diganti.
+Sediakan database kosong, isi `MAILTO_DATABASE_URL`, hentikan Mailto, lalu salin isinya sekali. File SQLite lama tidak dihapus.
+
+| Cara | Perintah |
+|---|---|
+| A | `sudo systemctl stop mailto && sudo mailto import-sqlite && sudo systemctl start mailto` |
+| B | `docker compose stop mailto && docker compose run --rm mailto mailto-server /etc/mailto/config.toml import-sqlite && docker compose up -d` |
+
+Mengganti penyimpanan S3 tidak memindahkan isi email: salin dulu seluruh bucket dengan alat S3. Token tunnel dikunci dengan secret key S3, jadi kalau kuncinya berganti,
+token ditempel ulang di **Jalur masuk**.
+
+## Kunci tunnel dengan Access (pilihan)
+
+Tanpa langkah ini jalurnya tetap dilindungi secret. Access menolak permintaan asing sejak di Cloudflare.
+
+1. **Zero Trust > Access controls > Service credentials > Service Tokens > Create Service Token**. Secret-nya hanya tampil sekali. **Catat masa berlakunya**: kalau
+   habis, email menumpuk di Cloudflare sampai token diganti.
 2. **Access controls > Applications > Create new application > Self-hosted and private**, isi `mail-in.domainku.com`.
 3. Tambahkan policy dengan action **Service Auth** yang mengizinkan service token tadi.
+4. Di Worker, **Settings > Variables and Secrets**, tambahkan Secret `TARGETS`. Alamat dan secret-nya sama dengan yang ada di kode Worker, di baris `BUILT_IN`:
 
-Setelah ini `curl .../health` tanpa token memang akan ditolak.
+   ```json
+   [{"url":"https://mail-in.domainku.com/ingest","secret":"SECRET","accessClientId":"ID","accessClientSecret":"SECRET_ACCESS"}]
+   ```
 
-## 6. Deploy Worker dari komputermu
+## Worker dan domain lewat terminal (pilihan)
 
-Tanpa Wrangler: ikuti bagian B dan C di [cloudflare-manual.md](cloudflare-manual.md), lalu lanjut ke langkah 8.
+Lewat dashboard lebih sederhana. Cara ini untuk yang mengurus banyak domain sekaligus, dari komputer dengan [Bun](https://bun.sh):
 
 ```sh
 cd mailto/worker && bun install
 cp wrangler.example.jsonc wrangler.jsonc
 bunx wrangler login
 bunx wrangler r2 bucket create mailto-pending
-bunx wrangler d1 create mailto-queue            # salin database_id ke worker/wrangler.jsonc
-bunx wrangler d1 migrations apply mailto-queue --remote
+bunx wrangler d1 create mailto-queue            # salin database_id ke wrangler.jsonc
 bunx wrangler deploy
-bunx wrangler secret put TARGETS                # tempel JSON satu baris di bawah
+bunx wrangler secret put TARGETS                # JSON satu baris seperti di atas, tanpa accessClient kalau tidak memakai Access
 ```
 
-```json
-[{"url":"https://mail-in.domainku.com/ingest","secret":"SECRET","accessClientId":"ID","accessClientSecret":"SECRET_ACCESS"}]
-```
-
-- Baris ini disusunkan Mailto di panduan **Hubungkan domain**.
-- `accessClientId` dan `accessClientSecret`: hapus keduanya kalau langkah 5 dilewati.
-- Akun Cloudflare lain: lihat **Akun Cloudflare lain** di [README](../README.md).
-- Tunnel cadangan: tambahkan objek kedua ke dalam daftar. Urutannya menentukan prioritas.
-
-## 7. Coba satu domain dulu
-
-Buat API token di dashboard dengan izin zone: Zone Read, DNS Edit, Zone Settings Edit, Email Routing Rules Edit.
-Kalau skrip menjawab error izin, cocokkan lagi izin ini, karena nama di dashboard bisa sedikit berbeda.
-
-Dari folder `mailto`:
+Untuk domain, buat API token dengan izin zone: Zone Read, DNS Edit, Zone Settings Edit, Email Routing Rules Edit. Lalu dari folder `mailto`:
 
 ```sh
 export CLOUDFLARE_API_TOKEN=...
@@ -111,66 +160,28 @@ bun scripts/setup-domains.ts domain-percobaan.com            # rencana saja
 bun scripts/setup-domains.ts domain-percobaan.com --apply    # MX domain ini pindah ke Cloudflare
 ```
 
-Daftarkan satu alamat di **Workspace** (langkah 8), kirim email ke sana, lalu uji penyimpanan sementaranya:
-
-1. `docker compose stop mailto` di server, lalu kirim email lagi.
-2. Email terlihat menunggu di Cloudflare (jalankan dari folder `worker`):
-   `bunx wrangler d1 execute mailto-queue --remote --command "SELECT rcpt_to, attempts, last_error FROM queue"`
-3. `docker compose start mailto`. Dalam satu atau dua menit email masuk dan antrean kosong.
-
 Kalau berhasil, pasang ke domain lain, atau semuanya dengan `--all`.
 
-## 8. Membuka inbox
+## Membuat paket sendiri
 
-Lewat SSH dari komputermu, lalu buka <http://localhost:8788>. Pertama kali, buat super admin dengan kode
-dari `cat /opt/mailto/data/setup-code.txt`, lalu daftarkan domain dan alamat emailmu di **Workspace**. Lakukan ini
-sebelum email sungguhan diarahkan ke sini: setelah admin dibuat, email ke alamat yang belum terdaftar ditolak.
-
-Akun lain dibuat dari **Orang**. Link undangannya memakai alamat yang sedang kamu buka, jadi kalau kamu membukanya lewat
-`localhost`, link itu hanya bisa dipakai di komputer yang tersambung lewat SSH ke server.
+Di komputer dengan Docker dan prosesor yang sama dengan servernya:
 
 ```sh
-ssh -N -L 8788:127.0.0.1:8788 user@server
+docker build --target paket --output paket .
+scp -r paket install.sh user@server:
+ssh -t user@server sudo ./install.sh --from paket
 ```
 
-Supaya bisa dibuka dari mana saja, pakai menu **Buka dari internet** di Mailto. Langkah Cloudflare-nya juga ada di
-[cloudflare-manual.md](cloudflare-manual.md), bagian D.
-
-Atau dari jaringan lokal: di `compose.yml` ubah `"127.0.0.1:8788:8788"` menjadi `"8788:8788"`, lalu isi alamat server
-di `config.toml` dan jalankan `docker compose up -d && docker compose restart mailto`. Koneksinya HTTP tanpa enkripsi,
-jadi hanya untuk jaringan yang dipercaya:
-
-```toml
-allowed_hosts = ["192.168.1.10"] # di bagian [ui]: alamat yang diketik di browser, tanpa port
-```
-
-Konsol RustFS: <http://localhost:9001/rustfs/console/>, juga lewat SSH (teruskan port 9001 dan 9000), login dengan kunci di `.env`. Jangan hapus file di bucket `mailto` dari sana.
-
-## Perawatan
-
-**Update:** server dulu, baru Worker. Di server, `cd /opt/mailto && git pull && docker compose up -d --build`. Kalau Worker berubah, di komputermu
-`git pull`, samakan `wrangler.jsonc` dengan contohnya, lalu dari folder `worker`:
-`bunx wrangler d1 migrations apply mailto-queue --remote && bunx wrangler deploy`
-
-**Backup:** selama berhenti, email baru menunggu di Cloudflare.
-
-```sh
-cd /opt/mailto
-docker compose stop
-sudo tar czf ~/mailto-backup.tgz data .env config.toml -C "$(docker volume inspect -f '{{.Mountpoint}}' mailto_rustfs_data)/.." _data
-docker compose start
-```
-
-Backup ini berisi semua email dan kunci, jadi simpan di tempat aman. **`docker compose down -v` menghapus semua email.**
+Untuk merilis, push tag `vX.Y.Z`. GitHub Actions membuat paket dan image untuk amd64 dan arm64.
 
 ## Kalau ada masalah
 
 | Gejala | Periksa |
 |---|---|
-| `penyimpanan S3 belum siap` | `docker compose ps` dan `docker compose logs rustfs` |
-| Jalur terputus | **Ringkasan**, atau `docker compose logs mailto`: token salah atau port keluar 7844 diblokir |
-| `secret salah` di antrean | Buat secret baru di **Workspace**, lalu isi ulang `TARGETS` |
-| `bukan jawaban server lokal` di antrean | Tunnel mati, Service URL salah, atau token Access ditolak/kedaluwarsa |
+| `penyimpanan S3 belum siap` | RustFS belum jalan, atau alamat dan kunci S3 salah |
+| `tidak bisa memakai Postgres` | Alamat, password, dan `sslmode`. Database harus UTF-8 |
+| Jalur terputus | **Jalur masuk > Catatan**: token salah atau port keluar 7844 diblokir |
+| `secret salah` di antrean | **Jalur masuk > Kode Worker**, lalu tempel kodenya di Cloudflare |
+| `bukan jawaban server lokal` di antrean | Tunnel mati, Service URL salah, atau token Access ditolak |
 | Antrean kosong, email tidak datang | Email Routing aktif? Catch-all mengarah ke `mailto-inbound`? |
-| Pengirim mendapat `Address not found` | Alamat tujuan belum terdaftar di **Workspace** |
-| `Host tidak diizinkan` | Tambahkan nama host ke `ui.allowed_hosts` |
+| Pengirim mendapat `Address not found` | Alamat tujuan belum terdaftar |
