@@ -13,10 +13,11 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { PALETTES, type Palette, type Theme } from "@/lib/theme"
 import { cn } from "@/lib/utils"
+import { tr } from "@/lib/i18n"
 
 const MODES = [
-  { id: "dark", name: "Gelap" },
-  { id: "light", name: "Terang" },
+  { id: "dark", name: tr("Gelap") },
+  { id: "light", name: tr("Terang") },
 ] as const
 
 /** Contoh warna memakai token tema itu sendiri. */
@@ -43,7 +44,7 @@ export function ThemeMenu() {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="outline" size="icon" className="shrink-0" aria-label="Ganti tema" title="Ganti tema">
+        <Button variant="outline" size="icon" className="shrink-0" aria-label={tr("Ganti tema")} title={tr("Ganti tema")}>
           <PaletteIcon />
         </Button>
       </DropdownMenuTrigger>
@@ -82,9 +83,9 @@ export function ThemeMenu() {
         >
           <MonitorIcon />
           <span className="flex flex-col">
-            Sistem
+            {tr("Sistem")}
             <span className="text-xs text-muted-foreground">
-              Terang {PALETTES.find((p) => p.id === theme.light)?.name}, gelap{" "}
+              {tr("Terang ")}{PALETTES.find((p) => p.id === theme.light)?.name}{tr(", gelap")}{" "}
               {PALETTES.find((p) => p.id === theme.dark)?.name}
             </span>
           </span>

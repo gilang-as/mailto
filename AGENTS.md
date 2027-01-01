@@ -15,7 +15,7 @@ Inggrisnya di [README.md](README.md). Kalau cara pakai berubah, ubah keduanya.
 
 ## Aturan
 
-- **Jawab pemilik proyek dalam bahasa Indonesia**, singkat dan tanpa istilah yang tidak perlu. Teks UI, log, komentar, dokumentasi,
+- **Jawab pemilik proyek dalam bahasa Indonesia**, singkat dan tanpa istilah yang tidak perlu. Log, komentar, dokumentasi,
   dan pesan commit juga bahasa Indonesia. Alasan penolakan email (`setReject`) tetap bahasa Inggris karena dibaca server pengirim.
 - **Rahasia tidak pernah masuk git, log, atau jawaban:** `.env`, `config.toml`, `data/`, `worker/wrangler.jsonc`,
   `worker/wrangler.akun*.jsonc`, `worker/targets*.json`, `HANDOFF.local.md`. Domain, alamat email, dan ID akun yang asli juga tidak
@@ -58,6 +58,7 @@ Inggrisnya di [README.md](README.md). Kalau cara pakai berubah, ubah keduanya.
 | `web/src/components/cloudflare-guide.tsx`, `guide-scene.tsx` | Langkah Cloudflare di dalam Hubungkan domain dan ilustrasi bergeraknya |
 | `docs/diagrams.md`, `docs/images/` | Diagram (Mermaid dan gambar) dan screenshot untuk README. Data di dalamnya contoh |
 | `tests/` | Tes akun, peran, dua langkah, dan koneksi lewat HTTP, dengan server sungguhan dan `cloudflared` tiruan |
+| `web/src/lib/i18n.ts`, `en.ts` | Dua bahasa: `tr()`, `fromServer()`, dan kamus Inggris |
 | `web/src/lib/api.ts` | Semua panggilan API dan tipenya |
 | `web/src/components/ui/` | Komponen shadcn/ui |
 
@@ -89,6 +90,10 @@ Kedua sisi di-deploy terpisah, jadi perubahan harus tetap cocok dengan versi lam
 
 ### Teks dan tampilan
 
+UI punya dua bahasa. Tulis teks Indonesianya di kode dengan `tr("Hapus {0}?", nama)`, lalu Inggrisnya di `web/src/lib/en.ts`. Pesan dari server tetap
+bahasa Indonesia dan diterjemahkan di web lewat `SERVER` di file yang sama. `tests/i18n.test.ts` gagal kalau ada yang terlewat. Jangan membandingkan hasil
+`tr()` dengan teks Indonesia.
+
 Pemilik proyek minta UI yang dipahami orang awam:
 
 - Pakai kata sehari-hari: "jalur masuk", bukan tunnel; "orang", bukan user. Istilah Cloudflare hanya saat orang harus mencarinya di dashboard.
@@ -103,6 +108,7 @@ Pemilik proyek minta UI yang dipahami orang awam:
 | Web | `cd web && bun install && bun run build && bun run lint` |
 | Server | `cd server && cargo test` |
 | Akun, peran, koneksi | `cd server && cargo build && cd .. && bun test tests` |
+| Terjemahan | `bun test tests/i18n.test.ts` |
 | Semua | `docker compose build` (hanya membuat image, tidak memasangnya) |
 
 - Build web dulu sebelum server. `web/dist` ditanam ke binary, jadi tanpa folder itu server tidak bisa di-compile.

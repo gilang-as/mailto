@@ -9,6 +9,7 @@ import type { Status } from "@/lib/api"
 import { ago, fileSize } from "@/lib/format"
 import { isUp, neverSeen, type Issue, type Section, type Tone } from "@/lib/health"
 import { cn } from "@/lib/utils"
+import { LOCALE, tr } from "@/lib/i18n"
 
 type Stop = { icon: LucideIcon; title: string; what: string; tone: Tone; state: string }
 
@@ -21,24 +22,24 @@ function journey({ tunnels = [], sources = [], storage }: Status): Stop[] {
     {
       icon: CloudIcon,
       title: "Cloudflare",
-      what: "Menerima email dari pengirim",
+      what: tr("Menerima email dari pengirim"),
       tone: seen > 0 ? "ok" : "off",
-      state: sources.length === 0 ? "Belum ada akun" : seen === 0 ? "Menunggu email pertama" : `${seen} dari ${sources.length} akun terhubung`,
+      state: sources.length === 0 ? tr("Belum ada akun") : seen === 0 ? tr("Menunggu email pertama") : tr("{0} dari {1} akun terhubung", seen, sources.length),
     },
     {
       icon: WaypointsIcon,
-      title: "Jalur masuk",
-      what: "Membawa email ke server ini",
+      title: tr("Jalur masuk"),
+      what: tr("Membawa email ke server ini"),
       tone: up > 0 ? "ok" : tunnels.length === 0 ? "off" : starting ? "wait" : "bad",
-      state: up > 0 ? "Tersambung" : tunnels.length === 0 ? "Belum dipasang" : starting ? "Sedang menyambung" : "Terputus",
+      state: up > 0 ? tr("Tersambung") : tunnels.length === 0 ? tr("Belum dipasang") : starting ? tr("Sedang menyambung") : tr("Terputus"),
     },
-    { icon: InboxIcon, title: "Mailto", what: "Memilah dan membagi email", tone: "ok", state: "Menyala" },
+    { icon: InboxIcon, title: "Mailto", what: tr("Memilah dan membagi email"), tone: "ok", state: tr("Menyala") },
     {
       icon: HardDriveIcon,
-      title: "Penyimpanan",
-      what: "Menyimpan semua email",
+      title: tr("Penyimpanan"),
+      what: tr("Menyimpan semua email"),
       tone: storage ? "ok" : "bad",
-      state: storage ? "Siap" : "Tidak menyala",
+      state: storage ? tr("Siap") : tr("Tidak menyala"),
     },
   ]
 }
@@ -77,20 +78,20 @@ function Journey({ stops }: { stops: Stop[] }) {
 
 function headline(status: Status, issues: Issue[], ready: boolean, last: string | null): { tone: Tone; title: string; text: string } {
   const tunnels = status.tunnels ?? []
-  if (!ready) return { tone: "todo", title: "Mailto belum siap menerima email", text: "Selesaikan langkah di bawah. Cukup sekali." }
-  const lastMail = last ? `Email terakhir masuk ${ago(last)}.` : "Belum ada email yang masuk."
+  if (!ready) return { tone: "todo", title: tr("Mailto belum siap menerima email"), text: tr("Selesaikan langkah di bawah. Cukup sekali.") }
+  const lastMail = last ? tr("Email terakhir masuk {0}.", ago(last)) : tr("Belum ada email yang masuk.")
   if (!status.storage || !tunnels.some(isUp)) {
     if (status.storage && tunnels.some((t) => t.status?.state === "starting"))
-      return { tone: "wait", title: "Sedang menyambung ke Cloudflare", text: "Biasanya selesai dalam beberapa detik." }
+      return { tone: "wait", title: tr("Sedang menyambung ke Cloudflare"), text: tr("Biasanya selesai dalam beberapa detik.") }
     return {
       tone: "bad",
-      title: "Email baru sedang tertahan",
-      text: "Email yang datang menunggu di Cloudflare, lalu dikirim ke sini setelah masalahnya beres.",
+      title: tr("Email baru sedang tertahan"),
+      text: tr("Email yang datang menunggu di Cloudflare, lalu dikirim ke sini setelah masalahnya beres."),
     }
   }
   if (issues.some((i) => i.level === "error"))
-    return { tone: "todo", title: "Email tetap masuk, tapi ada yang perlu diperbaiki", text: lastMail }
-  return { tone: "ok", title: "Email masuk dengan lancar", text: lastMail }
+    return { tone: "todo", title: tr("Email tetap masuk, tapi ada yang perlu diperbaiki"), text: lastMail }
+  return { tone: "ok", title: tr("Email masuk dengan lancar"), text: lastMail }
 }
 
 export function SettingsOverview() {
@@ -100,21 +101,21 @@ export function SettingsOverview() {
 
   const seen = status.sources.some((s) => !neverSeen(s))
   const setup: { title: string; text: string; done: boolean; section: Section; arg?: string }[] = [
-    { title: "Hubungkan domain", text: "Dipandu langkah demi langkah di Cloudflare.", done: data.domains.length > 0 && status.tunnels.length > 0, section: "connect", arg: data.domains[0]?.name },
-    { title: "Tambah orang dan alamatnya", text: "Hanya alamat yang terdaftar yang menerima email.", done: addresses > 0, section: "workspace" },
-    { title: "Terima email pertama", text: "Selesai saat Cloudflare pertama kali menghubungi Mailto.", done: seen, section: "connect", arg: data.domains[0]?.name },
+    { title: tr("Hubungkan domain"), text: tr("Dipandu langkah demi langkah di Cloudflare."), done: data.domains.length > 0 && status.tunnels.length > 0, section: "connect", arg: data.domains[0]?.name },
+    { title: tr("Tambah orang dan alamatnya"), text: tr("Hanya alamat yang terdaftar yang menerima email."), done: addresses > 0, section: "workspace" },
+    { title: tr("Terima email pertama"), text: tr("Selesai saat Cloudflare pertama kali menghubungi Mailto."), done: seen, section: "connect", arg: data.domains[0]?.name },
   ]
   const ready = setup.every((s) => s.done)
   const next = setup.find((s) => !s.done)
   const head = headline(status, issues, ready, data.last_mail)
 
   const tiles: { label: string; value: string; note: string; section: Section }[] = [
-    { label: "Orang", value: String(data.users), note: data.waiting > 0 ? `${data.waiting} belum pernah masuk` : "Semua sudah pernah masuk", section: "people" },
-    { label: "Alamat email", value: String(addresses), note: `di ${data.domains.length} domain`, section: "workspace" },
+    { label: tr("Orang"), value: String(data.users), note: data.waiting > 0 ? tr("{0} belum pernah masuk", data.waiting) : tr("Semua sudah pernah masuk"), section: "people" },
+    { label: tr("Alamat email"), value: String(addresses), note: tr("di {0} domain", data.domains.length), section: "workspace" },
   ]
   return (
     <>
-      <section className="flex flex-col gap-6 rounded-xl border p-4 sm:p-5" aria-label="Keadaan sekarang">
+      <section className="flex flex-col gap-6 rounded-xl border p-4 sm:p-5" aria-label={tr("Keadaan sekarang")}>
         <div className="flex items-start gap-3" role="status">
           <StatusIcon tone={head.tone} className="mt-0.5 size-8" />
           <div>
@@ -126,7 +127,7 @@ export function SettingsOverview() {
       </section>
 
       {!ready && (
-        <Panel title="Persiapan" description={`${setup.filter((s) => s.done).length} dari ${setup.length} selesai`}>
+        <Panel title={tr("Persiapan")} description={tr("{0} dari {1} selesai", setup.filter((s) => s.done).length, setup.length)}>
           <ol className="divide-y rounded-xl border">
             {setup.map((s, i) => (
               <li key={s.title} className="flex flex-wrap items-center gap-3 p-4 text-sm sm:px-5">
@@ -138,13 +139,13 @@ export function SettingsOverview() {
                 <div className="min-w-40 flex-1">
                   <h3 className="font-medium">
                     {s.title}
-                    {s.done && <span className="sr-only"> (selesai)</span>}
+                    {s.done && <span className="sr-only">{tr(" (selesai)")}</span>}
                   </h3>
                   <p className="text-muted-foreground">{s.text}</p>
                 </div>
                 {!s.done && (
                   <Button variant={s === next ? "default" : "outline"} onClick={() => onOpen(s.section, s.arg)}>
-                    Mulai
+                    {tr("Mulai")}
                   </Button>
                 )}
               </li>
@@ -154,7 +155,7 @@ export function SettingsOverview() {
       )}
 
       {issues.length > 0 && (
-        <Panel title="Perlu perhatianmu">
+        <Panel title={tr("Perlu perhatianmu")}>
           <ul className="divide-y rounded-xl border">
             {issues.map((i) => (
               <li key={i.id} className="flex flex-wrap items-center gap-3 p-4 text-sm sm:px-5">
@@ -177,7 +178,7 @@ export function SettingsOverview() {
         <div className="rounded-xl border p-4 sm:p-5">
           <DailyChart days={data.days} />
           <p className="mt-3 text-sm text-muted-foreground">
-            Tersimpan {data.mails.toLocaleString("id")} email, {fileSize(data.bytes)}.
+            {tr("Tersimpan {0} email, {1}.", data.mails.toLocaleString(LOCALE), fileSize(data.bytes))}
           </p>
         </div>
         <div className="grid grid-cols-2 gap-4 @2xl:grid-cols-1">

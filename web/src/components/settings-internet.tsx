@@ -11,6 +11,7 @@ import { api } from "@/lib/api"
 import { cleanHost } from "@/lib/cloudflare"
 import { isUp } from "@/lib/health"
 import { cn } from "@/lib/utils"
+import { fromServer, tr } from "@/lib/i18n"
 
 function Step(props: { number: number; title: string; done: boolean; locked?: boolean; children: ReactNode }) {
   return (
@@ -23,7 +24,7 @@ function Step(props: { number: number; title: string; done: boolean; locked?: bo
       <div className="flex min-w-0 flex-1 flex-col gap-3 text-sm">
         <h2 className="pt-1 text-base font-semibold">
           {props.title}
-          {props.done && <span className="sr-only"> (selesai)</span>}
+          {props.done && <span className="sr-only">{tr(" (selesai)")}</span>}
         </h2>
         {props.children}
       </div>
@@ -61,9 +62,9 @@ export function SettingsInternet() {
       <section className="flex flex-wrap items-center gap-4 rounded-xl border p-4 sm:p-5" role="status">
         <StatusIcon tone={inbox.host ? "ok" : "off"} className="size-8" />
         <div className="min-w-48 flex-1">
-          <h2 className="text-lg font-semibold wrap-anywhere">{inbox.host || "Hanya bisa dibuka dari jaringan sendiri"}</h2>
+          <h2 className="text-lg font-semibold wrap-anywhere">{inbox.host || tr("Hanya bisa dibuka dari jaringan sendiri")}</h2>
           <p className="text-sm text-muted-foreground">
-            {inbox.host ? "Alamat ini diizinkan membuka inbox. Admin wajib memakai verifikasi dua langkah." : "Ikuti empat langkah ini supaya inbox bisa dibuka dari mana saja."}
+            {inbox.host ? tr("Alamat ini diizinkan membuka inbox. Admin wajib memakai verifikasi dua langkah.") : tr("Ikuti empat langkah ini supaya inbox bisa dibuka dari mana saja.")}
           </p>
         </div>
         {inbox.host && (
@@ -73,9 +74,9 @@ export function SettingsInternet() {
               open({
                 kind: "confirm",
                 ask: {
-                  title: "Tutup inbox dari internet?",
-                  text: "Inbox hanya bisa dibuka dari jaringan sendiri. Email tetap masuk seperti biasa. Pastikan kamu masih bisa membukanya dari sana.",
-                  action: "Tutup",
+                  title: tr("Tutup inbox dari internet?"),
+                  text: tr("Inbox hanya bisa dibuka dari jaringan sendiri. Email tetap masuk seperti biasa. Pastikan kamu masih bisa membukanya dari sana."),
+                  action: tr("Tutup"),
                   run: async () => {
                     await api.admin.setInbox("", false)
                     await reload()
@@ -85,28 +86,28 @@ export function SettingsInternet() {
               })
             }
           >
-            Tutup
+            {tr("Tutup")}
           </Button>
         )}
       </section>
 
       <ol className="divide-y rounded-xl border">
-        <Step number={1} title="Nyalakan verifikasi dua langkah" done={user.totp}>
-          <p className="text-muted-foreground">Dari internet siapa pun bisa mencoba menebak password, jadi akunmu perlu kunci kedua.</p>
+        <Step number={1} title={tr("Nyalakan verifikasi dua langkah")} done={user.totp}>
+          <p className="text-muted-foreground">{tr("Dari internet siapa pun bisa mencoba menebak password, jadi akunmu perlu kunci kedua.")}</p>
           {!user.totp && (
             <Button className="w-fit" onClick={() => go("account")}>
-              Buka Akun saya
+              {tr("Buka Akun saya")}
             </Button>
           )}
         </Step>
 
-        <Step number={2} title="Tentukan alamatnya" done={saved} locked={!user.totp}>
+        <Step number={2} title={tr("Tentukan alamatnya")} done={saved} locked={!user.totp}>
           <form className="flex max-w-lg flex-col gap-3" onSubmit={save.submit}>
             <div className="flex items-end gap-2">
               <div className="min-w-0 flex-1">
                 <Field
-                  label="Alamat inbox"
-                  placeholder="inbox.domainku.com"
+                  label={tr("Alamat inbox")}
+                  placeholder={tr("inbox.domainku.com")}
                   value={host}
                   onChange={(e) => setTyped(e.target.value)}
                   disabled={!user.totp}
@@ -117,20 +118,20 @@ export function SettingsInternet() {
                 />
               </div>
               <Button type="submit" disabled={!user.totp || saved || save.busy}>
-                {saved ? "Tersimpan" : "Simpan"}
+                {saved ? tr("Tersimpan") : tr("Simpan")}
               </Button>
             </div>
-            <p className="text-xs text-muted-foreground">Harus berbeda dari alamat jalur email, dan domainnya ada di akun Cloudflare tempat tunnel dibuat.</p>
+            <p className="text-xs text-muted-foreground">{tr("Harus berbeda dari alamat jalur email, dan domainnya ada di akun Cloudflare tempat tunnel dibuat.")}</p>
             <FormError>{save.error}</FormError>
           </form>
         </Step>
 
-        <Step number={3} title="Tambahkan di Cloudflare" done={result?.ok === true} locked={!inbox.host}>
+        <Step number={3} title={tr("Tambahkan di Cloudflare")} done={result?.ok === true} locked={!inbox.host}>
           {inbox.host ? (
             <>
               <ol className="flex list-decimal flex-col gap-1.5 pl-5">
                 <li>
-                  Buka <strong>Networking › Tunnels</strong>, pilih tunnel yang dipakai Mailto.
+                  {tr("Buka ")}<strong>Networking › Tunnels</strong>{tr(", pilih tunnel yang dipakai Mailto.")}
                 </li>
                 <li>
                   Tab <strong>Routes › Add route › Published application</strong>.
@@ -139,7 +140,7 @@ export function SettingsInternet() {
                   Subdomain <strong>{sub}</strong>, domain <strong className="wrap-anywhere">{rest.join(".")}</strong>.
                 </li>
                 <li>
-                  Isi Service URL di bawah, lalu <strong>Add route</strong>. Jangan ubah route email yang sudah ada.
+                  {tr("Isi Service URL di bawah, lalu ")}<strong>Add route</strong>{tr(". Jangan ubah route email yang sudah ada.")}
                 </li>
               </ol>
               <div className="max-w-lg">
@@ -147,25 +148,25 @@ export function SettingsInternet() {
               </div>
               <Button variant="outline" className="w-fit" asChild>
                 <a href="https://dash.cloudflare.com/?to=/:account/tunnels" target="_blank" rel="noreferrer">
-                  <ExternalLinkIcon /> Buka di Cloudflare
+                  <ExternalLinkIcon />{tr(" Buka di Cloudflare")}
                 </a>
               </Button>
-              {!tunnel && <p>Jalur masuk sedang tidak tersambung. Sambungkan dulu dari Workspace.</p>}
+              {!tunnel && <p>{tr("Jalur masuk sedang tidak tersambung. Sambungkan dulu dari Workspace.")}</p>}
             </>
           ) : (
-            <p>Langkahnya muncul setelah alamatnya disimpan.</p>
+            <p>{tr("Langkahnya muncul setelah alamatnya disimpan.")}</p>
           )}
         </Step>
 
-        <Step number={4} title="Tes" done={result?.ok === true} locked={!inbox.host}>
-          <p className="text-muted-foreground">Mailto membuka alamatnya sendiri dari internet.</p>
+        <Step number={4} title={tr("Tes")} done={result?.ok === true} locked={!inbox.host}>
+          <p className="text-muted-foreground">{tr("Mailto membuka alamatnya sendiri dari internet.")}</p>
           <Button variant="outline" className="w-fit" disabled={!inbox.host || test.busy} onClick={() => void test.submit()}>
-            {test.busy ? "Mengetes..." : "Tes alamat"}
+            {test.busy ? tr("Mengetes...") : tr("Tes alamat")}
           </Button>
           <div role="status">
             {result && (
               <p className="flex items-start gap-2">
-                <StatusIcon tone={result.ok ? "ok" : "bad"} /> <span>{result.ok ? "Berhasil. Link undangan baru memakai alamat ini." : result.problem}</span>
+                <StatusIcon tone={result.ok ? "ok" : "bad"} /> <span>{result.ok ? tr("Berhasil. Link undangan baru memakai alamat ini.") : fromServer(result.problem ?? "")}</span>
               </p>
             )}
           </div>
@@ -178,9 +179,9 @@ export function SettingsInternet() {
           <label className="flex cursor-pointer items-start gap-3">
             <input type="checkbox" className="mt-0.5 size-4 accent-primary" checked={inbox.require_all} disabled={policy.busy} onChange={() => void policy.submit()} />
             <span>
-              <span className="block font-medium">Wajibkan dua langkah untuk semua orang</span>
+              <span className="block font-medium">{tr("Wajibkan dua langkah untuk semua orang")}</span>
               <span className="block text-muted-foreground">
-                Saat membuka dari internet, orang yang belum menyalakannya diminta memasangnya dulu. Untuk admin selalu wajib.
+                {tr("Saat membuka dari internet, orang yang belum menyalakannya diminta memasangnya dulu. Untuk admin selalu wajib.")}
               </span>
             </span>
           </label>

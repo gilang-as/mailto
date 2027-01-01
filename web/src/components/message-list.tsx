@@ -7,6 +7,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import type { Message } from "@/lib/api"
 import { dayGroup, shortDate } from "@/lib/format"
 import { cn } from "@/lib/utils"
+import { tr } from "@/lib/i18n"
 
 export function MessageList(props: {
   messages: Message[] | null
@@ -22,7 +23,7 @@ export function MessageList(props: {
 }) {
   if (props.messages === null) {
     return (
-      <div className="flex flex-col gap-4 px-6 py-3" aria-label="Memuat email">
+      <div className="flex flex-col gap-4 px-6 py-3" aria-label={tr("Memuat email")}>
         {Array.from({ length: 8 }, (_, i) => (
           <div key={i} className="flex flex-col gap-1.5">
             <Skeleton className="h-3.5 w-1/2" />
@@ -36,13 +37,13 @@ export function MessageList(props: {
     return (
       <Empty className="h-full">
         <EmptyHeader>
-          <EmptyTitle>{props.filtered ? "Tidak ada yang cocok" : props.spam ? "Tidak ada spam" : "Belum ada email"}</EmptyTitle>
+          <EmptyTitle>{props.filtered ? tr("Tidak ada yang cocok") : props.spam ? tr("Tidak ada spam") : tr("Belum ada email")}</EmptyTitle>
           <EmptyDescription>
             {props.filtered
-              ? "Ubah kata pencarian atau matikan filter belum dibaca."
+              ? tr("Ubah kata pencarian atau matikan filter belum dibaca.")
               : props.spam
-                ? "Email yang dicurigai dipindahkan ke sini, tidak dihapus."
-                : "Email yang masuk ke domainmu akan muncul di sini."}
+                ? tr("Email yang dicurigai dipindahkan ke sini, tidak dihapus.")
+                : tr("Email yang masuk ke domainmu akan muncul di sini.")}
           </EmptyDescription>
         </EmptyHeader>
       </Empty>
@@ -71,22 +72,22 @@ export function MessageList(props: {
               >
                 {!m.is_read && (
                   <span className="absolute top-3.5 left-2 size-2 rounded-full bg-highlight">
-                    <span className="sr-only">Belum dibaca</span>
+                    <span className="sr-only">{tr("Belum dibaca")}</span>
                   </span>
                 )}
                 <span className="flex w-full items-center gap-2">
                   <span className={cn("min-w-0 flex-1 truncate", !m.is_read && "font-semibold")}>
-                    {m.from_name || m.from_addr || m.mail_from || "(pengirim kosong)"}
+                    {m.from_name || m.from_addr || m.mail_from || tr("(pengirim kosong)")}
                   </span>
-                  {m.attachments > 0 && <PaperclipIcon className="size-3.5 shrink-0 text-muted-foreground" aria-label="Ada lampiran" />}
+                  {m.attachments > 0 && <PaperclipIcon className="size-3.5 shrink-0 text-muted-foreground" aria-label={tr("Ada lampiran")} />}
                   <time dateTime={m.received_at} className="shrink-0 text-xs text-muted-foreground tabular-nums">
                     {shortDate(m.received_at)}
                   </time>
                 </span>
                 <span className="flex w-full items-baseline gap-3 text-xs leading-4">
-                  <span className={cn("min-w-0 flex-1 truncate", !m.is_read && "font-medium")}>{m.subject || "(tanpa subjek)"}</span>
+                  <span className={cn("min-w-0 flex-1 truncate", !m.is_read && "font-medium")}>{m.subject || tr("(tanpa subjek)")}</span>
                   <span className="max-w-[45%] shrink-0 truncate text-muted-foreground" title={m.rcpt_to}>
-                    <span className="sr-only">Ke </span>
+                    <span className="sr-only">{tr("Ke ")}</span>
                     {m.rcpt_to}
                   </span>
                 </span>
@@ -96,8 +97,8 @@ export function MessageList(props: {
                 <Button
                   variant="ghost"
                   size="icon-sm"
-                  aria-label={m.is_read ? "Tandai belum dibaca" : "Tandai sudah dibaca"}
-                  title={m.is_read ? "Tandai belum dibaca" : "Tandai sudah dibaca"}
+                  aria-label={m.is_read ? tr("Tandai belum dibaca") : tr("Tandai sudah dibaca")}
+                  title={m.is_read ? tr("Tandai belum dibaca") : tr("Tandai sudah dibaca")}
                   onClick={() => props.onRead(m, !m.is_read)}
                 >
                   {m.is_read ? <MailIcon /> : <MailOpenIcon />}
@@ -105,8 +106,8 @@ export function MessageList(props: {
                 <Button
                   variant="ghost"
                   size="icon-sm"
-                  aria-label={m.folder === "spam" ? "Bukan spam" : "Pindahkan ke Spam"}
-                  title={m.folder === "spam" ? "Bukan spam" : "Pindahkan ke Spam"}
+                  aria-label={m.folder === "spam" ? tr("Bukan spam") : tr("Pindahkan ke Spam")}
+                  title={m.folder === "spam" ? tr("Bukan spam") : tr("Pindahkan ke Spam")}
                   onClick={() => props.onSpam(m, m.folder !== "spam")}
                 >
                   {m.folder === "spam" ? <InboxIcon /> : <OctagonAlertIcon />}
@@ -119,7 +120,7 @@ export function MessageList(props: {
       {props.hasMore && (
         <div className="px-6 py-3">
           <Button variant="outline" className="w-full" onClick={props.onMore} disabled={props.loadingMore}>
-            {props.loadingMore ? "Memuat..." : "Muat email lama"}
+            {props.loadingMore ? tr("Memuat...") : tr("Muat email lama")}
           </Button>
         </div>
       )}

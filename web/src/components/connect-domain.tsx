@@ -11,17 +11,18 @@ import { api, type Source } from "@/lib/api"
 import { cleanHost } from "@/lib/cloudflare"
 import { neverSeen, sourceState } from "@/lib/health"
 import { cn } from "@/lib/utils"
+import { tr } from "@/lib/i18n"
 
 const NEW = ""
 
 function AccountChoice({ sources, value, onChange }: { sources: Source[]; value: string; onChange: (id: string) => void }) {
   const options = [
-    ...sources.map((s) => ({ id: s.id, icon: CloudIcon, label: s.name, hint: neverSeen(s) ? "Belum selesai dipasang" : "Sudah terhubung, tinggal sedikit langkah" })),
-    { id: NEW, icon: PlusIcon, label: "Akun lain", hint: "Dipandu dari awal" },
+    ...sources.map((s) => ({ id: s.id, icon: CloudIcon, label: s.name, hint: neverSeen(s) ? tr("Belum selesai dipasang") : tr("Sudah terhubung, tinggal sedikit langkah") })),
+    { id: NEW, icon: PlusIcon, label: tr("Akun lain"), hint: tr("Dipandu dari awal") },
   ]
   return (
     <fieldset>
-      <legend className="mb-1.5 text-sm font-medium">Domain ini ada di akun Cloudflare yang mana?</legend>
+      <legend className="mb-1.5 text-sm font-medium">{tr("Domain ini ada di akun Cloudflare yang mana?")}</legend>
       <div className="grid gap-2 @lg:grid-cols-2">
         {options.map(({ icon: Icon, ...o }) => (
           <label
@@ -85,13 +86,13 @@ export function ConnectDomain({ arg }: { arg: string | null }) {
     <form className="flex max-w-2xl flex-col gap-6" onSubmit={form.submit}>
       {name ? (
         <p className="text-sm">
-          <strong>{name}</strong> sudah terdaftar. Tinggal pilih akunnya.
+          <strong>{name}</strong>{tr(" sudah terdaftar. Tinggal pilih akunnya.")}
         </p>
       ) : (
         <Field
-          label="Nama domain"
-          hint="Domain yang kamu punya di Cloudflare. Tidak perlu www."
-          placeholder="domainku.com"
+          label={tr("Nama domain")}
+          hint={tr("Domain yang kamu punya di Cloudflare. Tidak perlu www.")}
+          placeholder={tr("domainku.com")}
           className={cn("h-11 text-base")}
           value={typed}
           onChange={(e) => setTyped(e.target.value)}
@@ -105,8 +106,8 @@ export function ConnectDomain({ arg }: { arg: string | null }) {
       {sources.length > 0 && <AccountChoice sources={sources} value={picked} onChange={setChoice} />}
       {picked === NEW ? (
         <Field
-          label="Nama untuk akun Cloudflare-nya"
-          hint="Bebas, supaya kamu ingat akun yang mana. Misalnya: Toko, Kantor. Password Cloudflare tidak diminta."
+          label={tr("Nama untuk akun Cloudflare-nya")}
+          hint={tr("Bebas, supaya kamu ingat akun yang mana. Misalnya: Toko, Kantor. Password Cloudflare tidak diminta.")}
           value={account}
           onChange={(e) => setAccount(e.target.value)}
           maxLength={50}
@@ -118,7 +119,7 @@ export function ConnectDomain({ arg }: { arg: string | null }) {
       )}
       <FormError>{form.error}</FormError>
       <Button type="submit" size="lg" className="w-fit" disabled={form.busy}>
-        Lanjut
+        {tr("Lanjut")}
       </Button>
     </form>
   )

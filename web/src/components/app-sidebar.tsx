@@ -39,6 +39,7 @@ import type { Domain, Filter } from "@/lib/api"
 import { domainState, sourceState } from "@/lib/health"
 import { sectionsFor } from "@/lib/sections"
 import { cn } from "@/lib/utils"
+import { tr } from "@/lib/i18n"
 
 type Props = {
   filter: Filter
@@ -63,17 +64,17 @@ function NewButton() {
       <DropdownMenuTrigger asChild>
         <Button
           className="w-full justify-start group-data-[collapsible=icon]:size-8 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0"
-          aria-label="Buat baru"
+          aria-label={tr("Buat baru")}
         >
           <PlusIcon />
-          <span className="group-data-[collapsible=icon]:hidden">Baru</span>
+          <span className="group-data-[collapsible=icon]:hidden">{tr("Baru")}</span>
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-64">
         {[
-          { icon: UserPlusIcon, label: "Orang", hint: "Akun beserta emailnya", show: ready, run: () => open({ kind: "person" }) },
-          { icon: AtSignIcon, label: "Alamat bersama", hint: "Misalnya sales atau halo", show: ready, run: () => open({ kind: "address" }) },
-          { icon: GlobeIcon, label: "Domain", hint: "Hubungkan dari Cloudflare", show: owner, run: () => go("connect") },
+          { icon: UserPlusIcon, label: tr("Orang##satu"), hint: tr("Akun beserta emailnya"), show: ready, run: () => open({ kind: "person" }) },
+          { icon: AtSignIcon, label: tr("Alamat bersama"), hint: tr("Misalnya sales atau halo"), show: ready, run: () => open({ kind: "address" }) },
+          { icon: GlobeIcon, label: "Domain", hint: tr("Hubungkan dari Cloudflare"), show: owner, run: () => go("connect") },
         ]
           .filter((i) => i.show)
           .map(({ icon: Icon, ...i }) => (
@@ -107,7 +108,7 @@ function Branch(props: {
         <button
           type="button"
           aria-expanded={props.open}
-          aria-label={`${props.open ? "Tutup" : "Buka"} ${props.label}`}
+          aria-label={`${props.open ? tr("Tutup") : tr("Buka")} ${props.label}`}
           onClick={props.onToggle}
           className="absolute top-1 left-0.5 z-10 flex size-6 items-center justify-center rounded-md outline-none group-data-[collapsible=icon]:hidden hover:bg-sidebar-border focus-visible:ring-2 focus-visible:ring-sidebar-ring"
         >
@@ -151,21 +152,21 @@ function MailNav({ filter, domains, onMail, onSearch }: Props) {
           <SidebarMenu>
             <SidebarMenuItem>
               <SidebarMenuButton
-                tooltip="Cari (Ctrl K)"
+                tooltip={tr("Cari (Ctrl K)")}
                 onClick={() => {
                   setOpenMobile(false)
                   onSearch()
                 }}
               >
                 <SearchIcon />
-                <span>Cari apa saja</span>
+                <span>{tr("Cari apa saja")}</span>
                 <kbd className="ml-auto rounded border px-1 font-sans text-xs text-muted-foreground">⌘K</kbd>
               </SidebarMenuButton>
             </SidebarMenuItem>
             <SidebarMenuItem>
-              <SidebarMenuButton isActive={!filter.spam && filter.domain === null} tooltip="Semua email" onClick={() => pick({ domain: null, spam: false })}>
+              <SidebarMenuButton isActive={!filter.spam && filter.domain === null} tooltip={tr("Semua email")} onClick={() => pick({ domain: null, spam: false })}>
                 <InboxIcon />
-                <span>Semua email</span>
+                <span>{tr("Semua email")}</span>
               </SidebarMenuButton>
               {unread > 0 && <SidebarMenuBadge>{unread}</SidebarMenuBadge>}
             </SidebarMenuItem>
@@ -180,13 +181,13 @@ function MailNav({ filter, domains, onMail, onSearch }: Props) {
         </SidebarGroup>
         {domains.length > 0 && (
           <SidebarGroup>
-            <SidebarGroupLabel>Kotak masuk</SidebarGroupLabel>
+            <SidebarGroupLabel>{tr("Kotak masuk")}</SidebarGroupLabel>
             <SidebarGroupContent>
               <SidebarMenu>
                 {domains.map((d) => (
                   <Branch
                     key={d.domain}
-                    label={d.domain || "(tanpa domain)"}
+                    label={d.domain || tr("(tanpa domain)")}
                     icon={<GlobeIcon />}
                     count={d.unread}
                     active={!filter.spam && filter.domain === d.domain}
@@ -202,7 +203,7 @@ function MailNav({ filter, domains, onMail, onSearch }: Props) {
                               {a.unread > 0 && (
                                 <span className="text-xs font-medium tabular-nums">
                                   {a.unread}
-                                  <span className="sr-only"> belum dibaca</span>
+                                  <span className="sr-only">{tr(" belum dibaca")}</span>
                                 </span>
                               )}
                             </button>
@@ -221,20 +222,20 @@ function MailNav({ filter, domains, onMail, onSearch }: Props) {
         <SidebarMenu>
           <SidebarMenuItem>
             <SidebarMenuButton
-              tooltip="Pengaturan"
+              tooltip={tr("Pengaturan")}
               onClick={() => {
                 go(sectionsFor(user)[0].id)
                 setOpenMobile(false)
               }}
             >
               <SettingsIcon />
-              <span>{manager ? "Kelola & pengaturan" : "Pengaturan"}</span>
+              <span>{manager ? tr("Kelola & pengaturan") : tr("Pengaturan")}</span>
             </SidebarMenuButton>
             {issues.length > 0 && (
               <>
                 <SidebarMenuBadge>
                   {issues.length}
-                  <span className="sr-only"> perlu perhatian</span>
+                  <span className="sr-only">{tr(" perlu perhatian")}</span>
                 </SidebarMenuBadge>
                 <span className="pointer-events-none absolute top-1 right-1 hidden size-2 rounded-full bg-destructive ring-2 ring-sidebar group-data-[collapsible=icon]:block" />
               </>
@@ -281,14 +282,14 @@ function ManageNav({ route, onMail }: Props) {
         <SidebarMenu>
           <SidebarMenuItem>
             <SidebarMenuButton
-              tooltip="Kembali ke email"
+              tooltip={tr("Kembali ke email")}
               onClick={() => {
                 onMail({})
                 setOpenMobile(false)
               }}
             >
               <ArrowLeftIcon />
-              <span>Kembali ke email</span>
+              <span>{tr("Kembali ke email")}</span>
             </SidebarMenuButton>
           </SidebarMenuItem>
           {sectionsFor(user).map(({ icon: Icon, ...s }) => (
@@ -304,7 +305,7 @@ function ManageNav({ route, onMail }: Props) {
               {s.id === "overview" && issues.length > 0 && (
                 <SidebarMenuBadge>
                   {issues.length}
-                  <span className="sr-only"> perlu perhatian</span>
+                  <span className="sr-only">{tr(" perlu perhatian")}</span>
                 </SidebarMenuBadge>
               )}
             </SidebarMenuItem>
@@ -313,7 +314,7 @@ function ManageNav({ route, onMail }: Props) {
       </SidebarGroup>
       {(sources.length > 0 || domains.length > 0) && (
         <SidebarGroup className="group-data-[collapsible=icon]:hidden">
-          <SidebarGroupLabel>{sources.length > 0 ? "Akun Cloudflare" : "Domain"}</SidebarGroupLabel>
+          <SidebarGroupLabel>{sources.length > 0 ? tr("Akun Cloudflare") : tr("Domain##banyak")}</SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu>
               {sources.map((s) => {

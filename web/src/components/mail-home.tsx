@@ -4,17 +4,18 @@ import { StatusIcon } from "@/components/settings-parts"
 import { Button } from "@/components/ui/button"
 import { useWorkspace } from "@/hooks/use-workspace"
 import type { Domain } from "@/lib/api"
+import { tr } from "@/lib/i18n"
 
 function greeting() {
   const h = new Date().getHours()
-  return h < 4 ? "Selamat malam" : h < 11 ? "Selamat pagi" : h < 15 ? "Selamat siang" : h < 19 ? "Selamat sore" : "Selamat malam"
+  return h < 4 ? tr("Selamat malam") : h < 11 ? tr("Selamat pagi") : h < 15 ? tr("Selamat siang") : h < 19 ? tr("Selamat sore") : tr("Selamat malam")
 }
 
 const KEYS = [
-  ["J", "K", "pindah email"],
-  ["U", "tandai belum dibaca"],
-  ["/", "cari email"],
-  ["⌘K", "cari apa saja"],
+  ["J", "K", tr("pindah email")],
+  ["U", tr("tandai belum dibaca")],
+  ["/", tr("cari email")],
+  ["⌘K", tr("cari apa saja")],
 ]
 
 /** Tampil selama belum ada email yang dipilih. */
@@ -34,7 +35,7 @@ export function MailHome({ domains, onAddress }: { domains: Domain[]; onAddress:
           <h2 className="text-2xl font-semibold tracking-tight text-balance">
             {greeting()}, {user.name.split(" ")[0]}
           </h2>
-          <p className="text-muted-foreground">{unread > 0 ? `Ada ${unread} email yang belum kamu baca.` : domains.length > 0 ? "Semua email sudah dibaca." : "Belum ada email yang masuk."}</p>
+          <p className="text-muted-foreground">{unread > 0 ? tr("Ada {0} email yang belum kamu baca.", unread) : domains.length > 0 ? tr("Semua email sudah dibaca.") : tr("Belum ada email yang masuk.")}</p>
         </div>
 
         {worst && (
@@ -45,7 +46,7 @@ export function MailHome({ domains, onAddress }: { domains: Domain[]; onAddress:
               <p className="wrap-anywhere text-muted-foreground">{worst.text}</p>
             </div>
             <Button variant="outline" onClick={() => go("overview")}>
-              {issues.length > 1 ? `Lihat ${issues.length} hal` : "Lihat"}
+              {issues.length > 1 ? tr("Lihat {0} hal", issues.length) : tr("Lihat")}
             </Button>
           </div>
         )}
@@ -65,7 +66,7 @@ export function MailHome({ domains, onAddress }: { domains: Domain[]; onAddress:
                   </span>
                   <span className="text-lg font-semibold tabular-nums">
                     {a.unread}
-                    <span className="sr-only"> belum dibaca</span>
+                    <span className="sr-only">{tr(" belum dibaca")}</span>
                   </span>
                 </button>
               </li>
@@ -77,18 +78,18 @@ export function MailHome({ domains, onAddress }: { domains: Domain[]; onAddress:
           <div className="grid gap-3 *:h-10 @md:grid-cols-2 *:@md:only:col-span-2">
             {data.domains.length > 0 && (
               <Button variant="outline" onClick={() => open({ kind: "person" })}>
-                <UserPlusIcon /> Tambah orang
+                <UserPlusIcon />{tr(" Tambah orang")}
               </Button>
             )}
             {owner && (
               <Button variant={summary?.domains.length === 0 ? "default" : "outline"} onClick={() => go("connect")}>
-                <GlobeIcon /> {summary?.domains.length === 0 ? "Hubungkan domain pertamamu" : "Hubungkan domain"}
+                <GlobeIcon /> {summary?.domains.length === 0 ? tr("Hubungkan domain pertamamu") : tr("Hubungkan domain")}
               </Button>
             )}
           </div>
         )}
 
-        <ul className="hidden flex-wrap justify-between gap-x-5 gap-y-2 text-xs text-muted-foreground pointer-fine:flex" aria-label="Pintasan keyboard">
+        <ul className="hidden flex-wrap justify-between gap-x-5 gap-y-2 text-xs text-muted-foreground pointer-fine:flex" aria-label={tr("Pintasan keyboard")}>
           {KEYS.map((k) => (
             <li key={k.join()} className="flex items-center gap-1.5">
               {k.slice(0, -1).map((key) => (

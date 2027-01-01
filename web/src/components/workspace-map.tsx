@@ -8,6 +8,7 @@ import type { Overview } from "@/lib/api"
 import { domainState, sourceState, type Tone } from "@/lib/health"
 import { nameOf } from "@/lib/people"
 import { cn } from "@/lib/utils"
+import { tr } from "@/lib/i18n"
 
 type Node = { key: string; label: string; sub: string; tone?: Tone; avatar?: boolean; actions: ReactNode }
 type Edge = [from: string, to: string]
@@ -54,12 +55,12 @@ export function WorkspaceMap({ data }: { data: Overview }) {
     return {
       key: `s:${s.id}`,
       label: s.name,
-      sub: state.tone === "ok" ? "Terhubung" : "Belum selesai",
+      sub: state.tone === "ok" ? tr("Terhubung") : tr("Belum selesai"),
       tone: state.tone,
       actions: (
         <>
           <Button size="sm" variant="outline" onClick={() => open({ kind: "account", source: s })}>
-            Ubah
+            {tr("Ubah")}
           </Button>
           <Button size="sm" onClick={() => go("connect", `akun:${s.id}`)}>
             <PlusIcon /> Domain
@@ -75,15 +76,15 @@ export function WorkspaceMap({ data }: { data: Overview }) {
     return {
       key: `d:${d}`,
       label: d,
-      sub: `${count} alamat`,
+      sub: tr("{0} alamat", count),
       tone: found && domainState(found).tone,
       actions: (
         <>
           <Button size="sm" variant="outline" onClick={() => open({ kind: "address", domain: d })}>
-            <PlusIcon /> Alamat
+            <PlusIcon />{tr(" Alamat")}
           </Button>
           <Button size="sm" onClick={() => open({ kind: "person", domain: d })}>
-            <UserPlusIcon /> Orang
+            <UserPlusIcon />{tr(" Orang")}
           </Button>
         </>
       ),
@@ -97,10 +98,10 @@ export function WorkspaceMap({ data }: { data: Overview }) {
       sub: `@${a.domain}`,
       tone: a.users.length === 0 ? "todo" : undefined,
       actions: a.primary ? (
-        <span className="text-sm text-muted-foreground">Email utama, hanya untuk {a.users.map((u) => nameOf(data, u)).join("")}</span>
+        <span className="text-sm text-muted-foreground">{tr("Email utama, hanya untuk ")}{a.users.map((u) => nameOf(data, u)).join("")}</span>
       ) : (
         <Button size="sm" onClick={() => open({ kind: "address", address: a.address })}>
-          Atur pembaca
+          {tr("Atur pembaca")}
         </Button>
       ),
     }
@@ -114,17 +115,17 @@ export function WorkspaceMap({ data }: { data: Overview }) {
       avatar: true,
       actions: member && (
         <Button size="sm" onClick={() => open({ kind: "person", member })}>
-          Ubah
+          {tr("Ubah")}
         </Button>
       ),
     }
   })
 
   const columns = [
-    ...(owner ? [{ title: "Akun Cloudflare", nodes: accountNodes }] : []),
-    { title: "Domain", nodes: domainNodes },
-    { title: "Alamat", nodes: addressNodes },
-    { title: "Orang", nodes: peopleNodes },
+    ...(owner ? [{ title: tr("Akun Cloudflare"), nodes: accountNodes }] : []),
+    { title: tr("Domain##banyak"), nodes: domainNodes },
+    { title: tr("Alamat##banyak"), nodes: addressNodes },
+    { title: tr("Orang"), nodes: peopleNodes },
   ]
   const active = hover ?? picked
   const lit = active ? related(active, edges) : null
@@ -140,7 +141,7 @@ export function WorkspaceMap({ data }: { data: Overview }) {
             {selected.actions}
           </>
         ) : (
-          <p className="text-sm text-muted-foreground">Belum ada yang dipilih. Tombol untuk mengubahnya muncul di sini.</p>
+          <p className="text-sm text-muted-foreground">{tr("Belum ada yang dipilih. Tombol untuk mengubahnya muncul di sini.")}</p>
         )}
       </div>
       <div className="overflow-x-auto rounded-xl border p-3">
@@ -185,7 +186,7 @@ export function WorkspaceMap({ data }: { data: Overview }) {
                       </li>
                     ))}
                   </ul>
-                  {c.nodes.length === 0 && <p className="text-sm text-muted-foreground">Belum ada</p>}
+                  {c.nodes.length === 0 && <p className="text-sm text-muted-foreground">{tr("Belum ada")}</p>}
                 </div>
                 {next && (
                   <svg className="mt-8" width={LINK} height={height} aria-hidden>

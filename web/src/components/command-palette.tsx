@@ -6,8 +6,12 @@ import { useWorkspace } from "@/hooks/use-workspace"
 import type { Domain, Filter } from "@/lib/api"
 import { sectionsFor } from "@/lib/sections"
 import { cn } from "@/lib/utils"
+import { tr } from "@/lib/i18n"
 
 type Item = { id: string; group: string; icon: LucideIcon; label: string; hint?: string; words?: string; run: () => void }
+
+const CREATE = tr("Buat")
+const OPEN = tr("Buka")
 
 /** Satu kotak untuk mencari email, alamat, orang, halaman, dan perintah. */
 export function CommandPalette(props: { domains: Domain[]; onMail: (f: Partial<Filter>) => void; onFind: (q: string) => void; onClose: () => void }) {
@@ -20,36 +24,36 @@ export function CommandPalette(props: { domains: Domain[]; onMail: (f: Partial<F
   const items: Item[] = [
     ...(ready
       ? [
-          { id: "new-person", group: "Buat", icon: UserPlusIcon, label: "Tambah orang", words: "buat user akun baru", run: () => open({ kind: "person" }) },
-          { id: "new-address", group: "Buat", icon: PlusIcon, label: "Tambah alamat bersama", words: "buat email baru", run: () => open({ kind: "address" }) },
+          { id: "new-person", group: CREATE, icon: UserPlusIcon, label: tr("Tambah orang"), words: tr("buat user akun baru"), run: () => open({ kind: "person" }) },
+          { id: "new-address", group: CREATE, icon: PlusIcon, label: tr("Tambah alamat bersama"), words: tr("buat email baru"), run: () => open({ kind: "address" }) },
         ]
       : []),
-    ...(owner ? [{ id: "connect", group: "Buat", icon: GlobeIcon, label: "Hubungkan domain", words: "tambah cloudflare akun baru tunnel", run: () => go("connect") }] : []),
-    { id: "inbox", group: "Buka", icon: InboxIcon, label: "Semua email", words: "inbox kotak masuk", run: () => props.onMail({ domain: null, spam: false }) },
-    { id: "spam", group: "Buka", icon: OctagonAlertIcon, label: "Spam", run: () => props.onMail({ domain: null, spam: true }) },
-    ...sectionsFor(user).map((s) => ({ id: `s-${s.id}`, group: "Buka", icon: s.icon, label: s.label, words: `pengaturan ${s.hint}`, run: () => go(s.id) })),
+    ...(owner ? [{ id: "connect", group: CREATE, icon: GlobeIcon, label: tr("Hubungkan domain"), words: tr("tambah cloudflare akun baru tunnel"), run: () => go("connect") }] : []),
+    { id: "inbox", group: OPEN, icon: InboxIcon, label: tr("Semua email"), words: tr("inbox kotak masuk"), run: () => props.onMail({ domain: null, spam: false }) },
+    { id: "spam", group: OPEN, icon: OctagonAlertIcon, label: "Spam", run: () => props.onMail({ domain: null, spam: true }) },
+    ...sectionsFor(user).map((s) => ({ id: `s-${s.id}`, group: OPEN, icon: s.icon, label: s.label, words: tr("pengaturan {0}", s.hint), run: () => go(s.id) })),
     ...props.domains.flatMap((d) =>
       d.addresses.map((a) => ({
         id: `m-${a.address}`,
-        group: "Kotak masuk",
+        group: tr("Kotak masuk"),
         icon: InboxIcon,
         label: a.address,
-        hint: a.unread > 0 ? `${a.unread} belum dibaca` : undefined,
+        hint: a.unread > 0 ? tr("{0} belum dibaca", a.unread) : undefined,
         run: () => props.onMail({ domain: a.address, spam: false }),
       }))
     ),
-    ...(data?.users.map((u) => ({ id: `u-${u.id}`, group: "Orang", icon: UserRoundIcon, label: u.name, hint: u.login, run: () => open({ kind: "person", member: u }) })) ?? []),
-    ...(data?.domains.map((d) => ({ id: `d-${d}`, group: "Kelola domain", icon: GlobeIcon, label: d, run: () => go("workspace", d) })) ?? []),
+    ...(data?.users.map((u) => ({ id: `u-${u.id}`, group: tr("Orang"), icon: UserRoundIcon, label: u.name, hint: u.login, run: () => open({ kind: "person", member: u }) })) ?? []),
+    ...(data?.domains.map((d) => ({ id: `d-${d}`, group: tr("Kelola domain"), icon: GlobeIcon, label: d, run: () => go("workspace", d) })) ?? []),
     ...(data?.addresses
       .filter((a) => !a.primary)
-      .map((a) => ({ id: `a-${a.address}`, group: "Atur pembaca", icon: AtSignIcon, label: a.address, run: () => open({ kind: "address", address: a.address }) })) ?? []),
+      .map((a) => ({ id: `a-${a.address}`, group: tr("Atur pembaca"), icon: AtSignIcon, label: a.address, run: () => open({ kind: "address", address: a.address }) })) ?? []),
   ]
   const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean)
   const found = items.filter((i) => words.every((w) => `${i.label} ${i.hint ?? ""} ${i.words ?? ""} ${i.group}`.toLowerCase().includes(w)))
   // Tanpa kata pencarian cukup pintasan; daftar panjang muncul setelah mengetik.
   const shown: Item[] = words.length
-    ? [...found.slice(0, 40), { id: "find", group: "Cari", icon: SearchIcon, label: `Cari email berisi "${query.trim()}"`, run: () => props.onFind(query.trim()) }]
-    : found.filter((i) => i.group === "Buat" || i.group === "Buka")
+    ? [...found.slice(0, 40), { id: "find", group: tr("Cari"), icon: SearchIcon, label: tr("Cari email berisi \"{0}\"", query.trim()), run: () => props.onFind(query.trim()) }]
+    : found.filter((i) => i.group === CREATE || i.group === OPEN)
   const at = Math.min(index, shown.length - 1)
 
   const run = (item: Item | undefined) => {
@@ -66,15 +70,15 @@ export function CommandPalette(props: { domains: Domain[]; onMail: (f: Partial<F
   return (
     <Dialog open onOpenChange={(o) => !o && props.onClose()}>
       <DialogContent showCloseButton={false} className="top-[12svh] translate-y-0 gap-0 overflow-hidden p-0 sm:max-w-xl">
-        <DialogTitle className="sr-only">Cari apa saja</DialogTitle>
-        <DialogDescription className="sr-only">Ketik untuk mencari, panah untuk memilih, Enter untuk membuka.</DialogDescription>
+        <DialogTitle className="sr-only">{tr("Cari apa saja")}</DialogTitle>
+        <DialogDescription className="sr-only">{tr("Ketik untuk mencari, panah untuk memilih, Enter untuk membuka.")}</DialogDescription>
         <div className="flex items-center gap-3 border-b px-4">
           <SearchIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
           <input
             className="h-12 min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground"
-            placeholder="Cari email, orang, domain, atau perintah"
+            placeholder={tr("Cari email, orang, domain, atau perintah")}
             role="combobox"
-            aria-label="Cari apa saja"
+            aria-label={tr("Cari apa saja")}
             aria-expanded
             aria-controls={list}
             aria-activedescendant={`${list}-${at}`}
@@ -92,7 +96,7 @@ export function CommandPalette(props: { domains: Domain[]; onMail: (f: Partial<F
             }}
           />
         </div>
-        <div id={list} role="listbox" aria-label="Hasil" className="max-h-[55svh] overflow-y-auto p-2">
+        <div id={list} role="listbox" aria-label={tr("Hasil")} className="max-h-[55svh] overflow-y-auto p-2">
           {shown.map(({ icon: Icon, ...item }, i) => (
             <div key={item.id} role="presentation">
               {shown[i - 1]?.group !== item.group && (

@@ -1,16 +1,19 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react"
 
 import { Field, FormError, PASSWORD } from "@/components/field"
+import { LanguageMenu } from "@/components/language-menu"
 import { ThemeMenu } from "@/components/theme-menu"
 import { CODE, TwoStepSetup } from "@/components/two-step"
 import { Button } from "@/components/ui/button"
 import { useSubmit } from "@/hooks/use-submit"
 import { api } from "@/lib/api"
+import { tr } from "@/lib/i18n"
 
 function Shell({ title, description, children }: { title: string; description?: ReactNode; children: ReactNode }) {
   return (
     <main className="@container flex min-h-svh flex-col items-center justify-center gap-6 bg-sidebar p-4">
-      <div className="absolute top-4 right-4">
+      <div className="absolute top-4 right-4 flex gap-2">
+        <LanguageMenu />
         <ThemeMenu />
       </div>
       <div className="flex items-center gap-2.5">
@@ -45,7 +48,7 @@ function AuthPage(props: {
         {props.children}
         <FormError>{props.error}</FormError>
         <Button type="submit" disabled={props.busy}>
-          {props.busy ? "Memproses..." : props.action}
+          {props.busy ? tr("Memproses...") : props.action}
         </Button>
       </form>
     </Shell>
@@ -55,7 +58,7 @@ function AuthPage(props: {
 /** Hanya muncul saat inbox dibuka dari internet oleh orang yang wajib memakai dua langkah. */
 export function TwoStepPage({ login, onDone }: { login: string; onDone: () => Promise<void> }) {
   return (
-    <Shell title="Nyalakan verifikasi dua langkah" description="Wajib untuk membuka inbox dari internet, supaya password yang bocor saja tidak cukup untuk masuk.">
+    <Shell title={tr("Nyalakan verifikasi dua langkah")} description={tr("Wajib untuk membuka inbox dari internet, supaya password yang bocor saja tidak cukup untuk masuk.")}>
       <TwoStepSetup login={login} onDone={onDone} />
     </Shell>
   )
@@ -72,10 +75,10 @@ export function LoginPage({ onDone }: { onDone: () => Promise<void> }) {
   })
   if (code !== null)
     return (
-      <AuthPage key="kode" title="Masukkan kode" description="Buka aplikasi autentikator di HP-mu." action="Masuk" {...form} onSubmit={form.submit}>
+      <AuthPage key="kode" title={tr("Masukkan kode")} description={tr("Buka aplikasi autentikator di HP-mu.")} action={tr("Masuk")} {...form} onSubmit={form.submit}>
         <Field
-          label="Kode 6 angka"
-          hint="HP hilang? Ketik salah satu kode cadanganmu, atau minta admin mematikan verifikasinya."
+          label={tr("Kode 6 angka")}
+          hint={tr("HP hilang? Ketik salah satu kode cadanganmu, atau minta admin mematikan verifikasinya.")}
           {...CODE}
           inputMode="text"
           value={code}
@@ -83,15 +86,15 @@ export function LoginPage({ onDone }: { onDone: () => Promise<void> }) {
           autoFocus
         />
         <Button type="button" variant="ghost" className="order-last" onClick={() => setCode(null)}>
-          Kembali
+          {tr("Kembali")}
         </Button>
       </AuthPage>
     )
   return (
     <AuthPage
-      title="Masuk"
-      description="Belum punya akun? Minta ke admin."
-      action="Masuk"
+      title={tr("Masuk")}
+      description={tr("Belum punya akun? Minta ke admin.")}
+      action={tr("Masuk")}
       {...form}
       onSubmit={form.submit}
     >
@@ -128,15 +131,15 @@ export function NewPasswordPage({ login, onDone }: { login: string; onDone: () =
   })
   return (
     <AuthPage
-      title="Buat password sendiri"
-      description="Password sementara dari admin harus diganti sebelum inbox bisa dibuka."
-      action="Simpan dan lanjut"
+      title={tr("Buat password sendiri")}
+      description={tr("Password sementara dari admin harus diganti sebelum inbox bisa dibuka.")}
+      action={tr("Simpan dan lanjut")}
       {...form}
       onSubmit={form.submit}
     >
       <input type="text" name="username" autoComplete="username" value={login} readOnly hidden />
       <Field
-        label="Password sementara"
+        label={tr("Password sementara")}
         type="password"
         value={current}
         onChange={(e) => setCurrent(e.target.value)}
@@ -145,8 +148,8 @@ export function NewPasswordPage({ login, onDone }: { login: string; onDone: () =
         autoFocus
       />
       <Field
-        label="Password baru"
-        hint="Minimal 10 karakter."
+        label={tr("Password baru")}
+        hint={tr("Minimal 10 karakter.")}
         {...PASSWORD}
         value={password}
         onChange={(e) => setPassword(e.target.value)}
@@ -167,15 +170,15 @@ export function SetupPage({ onDone }: { onDone: () => Promise<void> }) {
   })
   return (
     <AuthPage
-      title="Buat super admin"
-      description="Hanya sekali. Setelah ini halaman setup tertutup."
-      action="Buat akun"
+      title={tr("Buat super admin")}
+      description={tr("Hanya sekali. Setelah ini halaman setup tertutup.")}
+      action={tr("Buat akun")}
       {...form}
       onSubmit={form.submit}
     >
       <Field
-        label="Kode setup"
-        hint="Ada di file data/setup-code.txt dan di log server."
+        label={tr("Kode setup")}
+        hint={tr("Ada di file data/setup-code.txt dan di log server.")}
         value={code}
         onChange={(e) => setCode(e.target.value)}
         autoComplete="off"
@@ -183,10 +186,10 @@ export function SetupPage({ onDone }: { onDone: () => Promise<void> }) {
         required
         autoFocus
       />
-      <Field label="Nama" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" maxLength={100} required />
+      <Field label={tr("Nama")} value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" maxLength={100} required />
       <Field
         label="Email"
-        hint="Untuk masuk. Boleh email di luar Mailto, karena domainnya baru ditambahkan nanti."
+        hint={tr("Untuk masuk. Boleh email di luar Mailto, karena domainnya baru ditambahkan nanti.")}
         type="email"
         value={email}
         onChange={(e) => setEmail(e.target.value)}
@@ -197,7 +200,7 @@ export function SetupPage({ onDone }: { onDone: () => Promise<void> }) {
       />
       <Field
         label="Password"
-        hint="Minimal 10 karakter."
+        hint={tr("Minimal 10 karakter.")}
         {...PASSWORD}
         value={password}
         onChange={(e) => setPassword(e.target.value)}
@@ -223,7 +226,7 @@ export function InvitePage({ token, onDone }: { token: string; onDone: () => voi
   })
   if (dead) {
     return (
-      <AuthPage title="Link tidak berlaku" description={dead} action="Ke halaman masuk" {...form} onSubmit={form.submit}>
+      <AuthPage title={tr("Link tidak berlaku")} description={dead} action={tr("Ke halaman masuk")} {...form} onSubmit={form.submit}>
         {null}
       </AuthPage>
     )
@@ -231,20 +234,20 @@ export function InvitePage({ token, onDone }: { token: string; onDone: () => voi
   if (!login) return null
   return (
     <AuthPage
-      title="Buat password"
+      title={tr("Buat password")}
       description={
         <>
-          Untuk akun <strong className="text-foreground">{login}</strong>. Pakai ini untuk masuk nanti.
+          {tr("Untuk akun ")}<strong className="text-foreground">{login}</strong>{tr(". Pakai ini untuk masuk nanti.")}
         </>
       }
-      action="Simpan dan masuk"
+      action={tr("Simpan dan masuk")}
       {...form}
       onSubmit={form.submit}
     >
       <input type="text" name="username" autoComplete="username" value={login} readOnly hidden />
       <Field
-        label="Password baru"
-        hint="Minimal 10 karakter."
+        label={tr("Password baru")}
+        hint={tr("Minimal 10 karakter.")}
         {...PASSWORD}
         value={password}
         onChange={(e) => setPassword(e.target.value)}

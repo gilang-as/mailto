@@ -5,13 +5,14 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { api, type Rule } from "@/lib/api"
+import { tr } from "@/lib/i18n"
 
-const ACTION = { block: "Ditolak untuk semua", spam: "Ke folder Spam", allow: "Dipercaya" }
+const ACTION = { block: tr("Ditolak untuk semua"), spam: tr("Ke folder Spam"), allow: tr("Dipercaya") }
 
 function describe(value: string) {
   const [kind, address] = [value.slice(0, value.indexOf(":")), value.slice(value.indexOf(":") + 1)]
-  if (kind === "to") return `Ke ${address}`
-  return address.startsWith("@") ? `Semua dari ${address}` : `Dari ${address}`
+  if (kind === "to") return tr("Ke {0}", address)
+  return address.startsWith("@") ? tr("Semua dari {0}", address) : tr("Dari {0}", address)
 }
 
 export function SettingsRules({ owner }: { owner: boolean }) {
@@ -44,18 +45,18 @@ export function SettingsRules({ owner }: { owner: boolean }) {
     <>
       <p className="text-sm text-muted-foreground">
         {owner
-          ? "Blokir darimu berlaku untuk semua orang. Cloudflare ikut menolaknya setelah email masuk berikutnya; sebelum itu, emailnya masuk folder Spam."
-          : "Email dari pengirim yang kamu blokir masuk ke folder Spam milikmu. Orang lain tidak terpengaruh."}
+          ? tr("Blokir darimu berlaku untuk semua orang. Cloudflare ikut menolaknya setelah email masuk berikutnya; sebelum itu, emailnya masuk folder Spam.")
+          : tr("Email dari pengirim yang kamu blokir masuk ke folder Spam milikmu. Orang lain tidak terpengaruh.")}
       </p>
       <form className="flex gap-2" onSubmit={add}>
         <Input
           value={address}
           onChange={(e) => setAddress(e.target.value)}
-          placeholder="nama@contoh.com atau @contoh.com"
-          aria-label="Alamat atau domain pengirim"
+          placeholder={tr("nama@contoh.com atau @contoh.com")}
+          aria-label={tr("Alamat atau domain pengirim")}
           required
         />
-        <Button type="submit">Blokir</Button>
+        <Button type="submit">{tr("Blokir")}</Button>
       </form>
       {error && (
         <p role="alert" className="text-sm text-destructive">
@@ -63,7 +64,7 @@ export function SettingsRules({ owner }: { owner: boolean }) {
         </p>
       )}
       {rules?.length === 0 && (
-        <p className="text-sm text-muted-foreground">Belum ada yang diblokir. Kamu juga bisa memblokir langsung dari email yang sedang dibuka.</p>
+        <p className="text-sm text-muted-foreground">{tr("Belum ada yang diblokir. Kamu juga bisa memblokir langsung dari email yang sedang dibuka.")}</p>
       )}
       <ul className={rules?.length ? "divide-y rounded-xl border" : undefined}>
         {rules?.map((r) => (
@@ -75,7 +76,7 @@ export function SettingsRules({ owner }: { owner: boolean }) {
             <Button
               variant="ghost"
               size="icon"
-              aria-label={`Hapus aturan ${describe(r.value)}`}
+              aria-label={tr("Hapus aturan {0}", describe(r.value))}
               onClick={() => void change(api.removeRule(r))}
             >
               <Trash2Icon />

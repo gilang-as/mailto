@@ -1,3 +1,5 @@
+import { fromServer, tr } from "@/lib/i18n"
+
 export type Domain = {
   domain: string
   total: number
@@ -146,7 +148,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   if (!res.ok) {
     if (res.status === 401 && path !== "/api/login") dispatchEvent(new Event(SIGNED_OUT))
     const body = await res.json().catch(() => null)
-    throw new Error(body?.error ?? `Server menjawab HTTP ${res.status}`)
+    throw new Error(body?.error ? fromServer(body.error) : tr("Server menjawab HTTP {0}", res.status))
   }
   return res.status === 204 ? (undefined as T) : res.json()
 }

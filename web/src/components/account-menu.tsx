@@ -11,6 +11,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { useSubmit } from "@/hooks/use-submit"
 import { api, SIGNED_OUT, type User } from "@/lib/api"
+import { tr } from "@/lib/i18n"
 
 export function AccountMenu({ user, onAccount }: { user: User; onAccount: () => void }) {
   const logout = useSubmit(async () => {
@@ -20,7 +21,7 @@ export function AccountMenu({ user, onAccount }: { user: User; onAccount: () => 
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="outline" size="icon" className="shrink-0" aria-label="Akun" title="Akun">
+        <Button variant="outline" size="icon" className="shrink-0" aria-label={tr("Akun")} title={tr("Akun")}>
           <UserRoundIcon />
         </Button>
       </DropdownMenuTrigger>
@@ -31,10 +32,10 @@ export function AccountMenu({ user, onAccount }: { user: User; onAccount: () => 
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={onAccount}>
-          <UserRoundIcon /> Akun saya
+          <UserRoundIcon />{tr(" Akun saya")}
         </DropdownMenuItem>
         <DropdownMenuItem onSelect={() => void logout.submit()}>
-          <LogOutIcon /> Keluar
+          <LogOutIcon />{tr(" Keluar")}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

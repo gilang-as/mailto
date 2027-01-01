@@ -18,6 +18,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { useSubmit } from "@/hooks/use-submit"
 import type { Tone } from "@/lib/health"
 import { cn } from "@/lib/utils"
+import { tr } from "@/lib/i18n"
 
 export const SELECT =
   "h-9 w-full rounded-lg border border-input bg-background px-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-60"
@@ -96,7 +97,7 @@ export function Collapse({ open, id, children }: { open: boolean; id?: string; c
 export function Technical({ text }: { text: string }) {
   return (
     <details className="mt-1 text-xs">
-      <summary className="w-fit cursor-pointer text-muted-foreground hover:text-foreground">Detail teknis</summary>
+      <summary className="w-fit cursor-pointer text-muted-foreground hover:text-foreground">{tr("Detail teknis")}</summary>
       <code className="mt-1 block rounded bg-muted p-2 font-mono wrap-anywhere">{text}</code>
     </details>
   )
@@ -140,7 +141,7 @@ export function Confirm({ ask, onClose }: { ask: Ask | null; onClose: () => void
         </AlertDialogHeader>
         <FormError>{form.error}</FormError>
         <AlertDialogFooter>
-          <AlertDialogCancel>Batal</AlertDialogCancel>
+          <AlertDialogCancel>{tr("Batal")}</AlertDialogCancel>
           <AlertDialogAction
             disabled={form.busy}
             onClick={(e) => {

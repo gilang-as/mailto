@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { useSubmit } from "@/hooks/use-submit"
 import { api, type User } from "@/lib/api"
+import { tr } from "@/lib/i18n"
 
 const SELECT =
   "h-8 min-w-0 rounded-lg border border-input bg-background px-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
@@ -37,8 +38,8 @@ function Addresses({ user, onChange }: { user: User; onChange: () => Promise<voi
             <Input
               value={local}
               onChange={(e) => setLocal(e.target.value)}
-              placeholder="nama"
-              aria-label="Nama alamat"
+              placeholder={tr("nama")}
+              aria-label={tr("Nama alamat")}
               autoCapitalize="none"
               spellCheck={false}
               required
@@ -50,12 +51,12 @@ function Addresses({ user, onChange }: { user: User; onChange: () => Promise<voi
               ))}
             </select>
             <Button type="submit" disabled={form.busy || (!manager && left <= 0)}>
-              Buat
+              {tr("Buat")}
             </Button>
           </div>
           {!manager && (
             <p className="text-xs text-muted-foreground">
-              {left > 0 ? `Bisa membuat ${left} alamat lagi.` : "Batas jumlah alamatmu sudah tercapai."}
+              {left > 0 ? tr("Bisa membuat {0} alamat lagi.", left) : tr("Batas jumlah alamatmu sudah tercapai.")}
             </p>
           )}
         </form>
@@ -63,14 +64,14 @@ function Addresses({ user, onChange }: { user: User; onChange: () => Promise<voi
       <FormError>{form.error ?? loadError}</FormError>
       {addresses?.length === 0 && (
         <p className="text-sm text-muted-foreground">
-          Belum ada alamat.{!allowed && " Minta admin untuk memberikannya."}
+          {tr("Belum ada alamat.")}{!allowed && tr(" Minta admin untuk memberikannya.")}
         </p>
       )}
       <ul className="divide-y rounded-lg border text-sm empty:hidden">
         {addresses?.map((a) => (
           <li key={a} className="px-3 py-2 break-all">
             {a}
-            {a === user.login && <span className="text-muted-foreground"> · email utama</span>}
+            {a === user.login && <span className="text-muted-foreground">{tr(" · email utama")}</span>}
           </li>
         ))}
       </ul>
@@ -93,7 +94,7 @@ function Password({ user }: { user: User }) {
     <form className="flex flex-col gap-4" onSubmit={form.submit}>
       <input type="text" name="username" autoComplete="username" value={user.login} readOnly hidden />
       <Field
-        label="Password sekarang"
+        label={tr("Password sekarang")}
         type="password"
         required
         value={current}
@@ -101,8 +102,8 @@ function Password({ user }: { user: User }) {
         autoComplete="current-password"
       />
       <Field
-        label="Password baru"
-        hint="Minimal 10 karakter."
+        label={tr("Password baru")}
+        hint={tr("Minimal 10 karakter.")}
         {...PASSWORD}
         value={password}
         onChange={(e) => setPassword(e.target.value)}
@@ -111,11 +112,11 @@ function Password({ user }: { user: User }) {
       <FormError>{form.error}</FormError>
       {done && (
         <p role="status" className="text-sm">
-          Password sudah diganti.
+          {tr("Password sudah diganti.")}
         </p>
       )}
       <Button type="submit" className="w-fit" disabled={form.busy}>
-        Ganti password
+        {tr("Ganti password")}
       </Button>
     </form>
   )
@@ -125,14 +126,14 @@ function Password({ user }: { user: User }) {
 export function SettingsAccount({ user, onChange }: { user: User; onChange: () => Promise<void> }) {
   return (
     <div className="grid items-start gap-4 @2xl:grid-cols-2">
-      <Panel boxed title="Verifikasi dua langkah" description="Selain password, masuk butuh kode dari HP-mu.">
+      <Panel boxed title={tr("Verifikasi dua langkah")} description={tr("Selain password, masuk butuh kode dari HP-mu.")}>
         <TwoStep user={user} onChange={onChange} />
       </Panel>
-      <Panel boxed title="Ganti password" description="Perangkat lain yang masih masuk akan dikeluarkan.">
+      <Panel boxed title={tr("Ganti password")} description={tr("Perangkat lain yang masih masuk akan dikeluarkan.")}>
         <Password user={user} />
       </Panel>
       <div className="@2xl:col-span-2">
-        <Panel boxed title="Alamat saya" description="Email ke alamat ini masuk ke inbox-mu.">
+        <Panel boxed title={tr("Alamat saya")} description={tr("Email ke alamat ini masuk ke inbox-mu.")}>
           <Addresses user={user} onChange={onChange} />
         </Panel>
       </div>

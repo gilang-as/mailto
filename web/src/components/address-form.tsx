@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button"
 import { useSubmit } from "@/hooks/use-submit"
 import { useWorkspace } from "@/hooks/use-workspace"
 import { api, type Overview } from "@/lib/api"
+import { tr } from "@/lib/i18n"
 
 /** Membuat alamat, atau mengatur siapa yang membaca alamat yang sudah ada. */
 export function AddressForm({ data, address, domain: startDomain, onDone }: { data: Overview; address?: string; domain?: string; onDone: () => void }) {
@@ -26,28 +27,28 @@ export function AddressForm({ data, address, domain: startDomain, onDone }: { da
     <form className="flex min-w-0 flex-col gap-5" onSubmit={form.submit}>
       {!address && (
         <div className="flex flex-col gap-1.5">
-          <p className="text-sm font-medium">Alamat</p>
-          <AddressInput label="Alamat" local={local} domain={domain} domains={data.domains} onLocal={setLocal} onDomain={setDomain} required />
+          <p className="text-sm font-medium">{tr("Alamat")}</p>
+          <AddressInput label={tr("Alamat")} local={local} domain={domain} domains={data.domains} onLocal={setLocal} onDomain={setDomain} required />
         </div>
       )}
       {data.users.length > 0 && (
         <Choices
-          label="Siapa yang membacanya?"
-          hint={readers.length === 0 && hidden.length === 0 ? "Kalau kosong, email tetap diterima tetapi belum ada yang bisa membacanya." : undefined}
+          label={tr("Siapa yang membacanya?")}
+          hint={readers.length === 0 && hidden.length === 0 ? tr("Kalau kosong, email tetap diterima tetapi belum ada yang bisa membacanya.") : undefined}
           items={data.users.map((u) => ({ id: String(u.id), label: u.name }))}
           value={readers}
           onChange={setReaders}
         />
       )}
-      {hidden.length > 0 && <p className="text-sm text-muted-foreground">Juga dibaca {hidden.join(", ")}, yang diatur super admin.</p>}
+      {hidden.length > 0 && <p className="text-sm text-muted-foreground">{tr("Juga dibaca ")}{hidden.join(", ")}{tr(", yang diatur super admin.")}</p>}
       <FormError>{form.error}</FormError>
       <div className="flex flex-wrap gap-2">
         <Button type="submit" className="flex-1" disabled={form.busy || (!address && !local)}>
-          {address ? "Simpan" : "Buat alamat"}
+          {address ? tr("Simpan") : tr("Buat alamat")}
         </Button>
         {address && (
           <Button type="button" variant="outline" onClick={() => open({ kind: "person", address, domain: current?.domain })}>
-            Berikan ke orang baru
+            {tr("Berikan ke orang baru")}
           </Button>
         )}
       </div>

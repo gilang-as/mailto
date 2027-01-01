@@ -14,6 +14,7 @@ import { WorkspacePage } from "@/components/workspace"
 import { useWorkspace } from "@/hooks/use-workspace"
 import type { Section } from "@/lib/health"
 import { sectionInfo } from "@/lib/sections"
+import { tr } from "@/lib/i18n"
 
 export function Settings({ section, arg, onAccount }: { section: Section; arg: string | null; onAccount: () => Promise<void> }) {
   const { user, owner, data, error, go } = useWorkspace()
@@ -39,7 +40,7 @@ export function Settings({ section, arg, onAccount }: { section: Section; arg: s
               <ChevronLeftIcon className="size-4" aria-hidden /> Workspace
             </button>
           )}
-          <h1 className="text-2xl font-semibold tracking-tight wrap-anywhere">{connecting ? `Hubungkan ${arg}` : info.label}</h1>
+          <h1 className="text-2xl font-semibold tracking-tight wrap-anywhere">{connecting ? tr("Hubungkan {0}", arg) : info.label}</h1>
           <p className="text-sm text-muted-foreground">{info.hint}</p>
         </header>
         <FormError>{error}</FormError>

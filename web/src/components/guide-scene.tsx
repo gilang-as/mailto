@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type Ref } from "react"
 
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
+import { tr } from "@/lib/i18n"
 
 /** Satu bagian tampilan tiruan. `hit` menandai yang diklik atau diisi pada gambar itu. */
 type Part = {
@@ -160,13 +161,13 @@ export function GuideScene({ frames }: { frames: Frame[] }) {
         </p>
         {frames.length > 1 && (
           <div className="flex shrink-0">
-            <Button variant="ghost" size="icon" aria-label="Gambar sebelumnya" onClick={() => show(index - 1)}>
+            <Button variant="ghost" size="icon" aria-label={tr("Gambar sebelumnya")} onClick={() => show(index - 1)}>
               <ChevronLeftIcon />
             </Button>
-            <Button variant="ghost" size="icon" aria-label={playing ? "Jeda animasi" : "Putar animasi"} onClick={() => setPlaying(!playing)}>
+            <Button variant="ghost" size="icon" aria-label={playing ? tr("Jeda animasi") : tr("Putar animasi")} onClick={() => setPlaying(!playing)}>
               {playing ? <PauseIcon /> : <PlayIcon />}
             </Button>
-            <Button variant="ghost" size="icon" aria-label="Gambar berikutnya" onClick={() => show(index + 1)}>
+            <Button variant="ghost" size="icon" aria-label={tr("Gambar berikutnya")} onClick={() => show(index + 1)}>
               <ChevronRightIcon />
             </Button>
           </div>

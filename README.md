@@ -10,7 +10,8 @@ open a port. If your server is offline, mail waits in Cloudflare and arrives whe
 
 It **cannot send or reply**. Use it for the addresses you only need to read: `sales@`, `support@`, sign-ups, invoices, side projects.
 
-> The web interface and the detailed guides are in Indonesian for now. This README covers the full setup in English.
+> The app is available in English and Indonesian. It follows your browser, and you can switch with the language button at the top. The detailed guides in
+> `docs/` and the server log are in Indonesian, so this README covers the full setup.
 
 ## Features
 
@@ -22,7 +23,7 @@ It **cannot send or reply**. Use it for the addresses you only need to read: `sa
 - **Two-step verification,** and an optional HTTPS address to read mail from anywhere.
 - **Spam scoring and block rules.** Remote images stay blocked until you allow them.
 - **Guided setup.** Step-by-step Cloudflare instructions inside the app, with animated illustrations and ready-to-paste values.
-- Keyboard shortcuts, 12 themes, phone layout, installable as an app.
+- English and Indonesian, keyboard shortcuts, 12 themes, phone layout, installable as an app.
 
 ## Screenshots
 
@@ -89,7 +90,7 @@ Open <http://localhost:8788> and create the super admin. This page works only on
 
 ### 2. Connect a domain
 
-Click **Hubungkan domain pertamamu** (Connect your first domain). The app walks you through each step and prepares the values to paste:
+Click **Connect your first domain**. The app walks you through each step and prepares the values to paste:
 
 | Step | In Cloudflare | How often |
 |---|---|---|
@@ -127,8 +128,8 @@ For another Cloudflare account, use a second config file and pass `-c wrangler.a
 
 ### 3. Read mail from anywhere (optional)
 
-By default the inbox opens only on the server itself. To give it an HTTPS address, turn on two-step verification in **Akun saya** (My account), then follow
-**Buka dari internet** (Open from the internet). It uses the same tunnel with a second hostname, `inbox.example.com` to `http://127.0.0.1:8788`.
+By default the inbox opens only on the server itself. To give it an HTTPS address, turn on two-step verification in **My account**, then follow
+**Open from the internet**. It uses the same tunnel with a second hostname, `inbox.example.com` to `http://127.0.0.1:8788`.
 Admins must use two-step verification there, and you can require it for everyone.
 
 ## Security
@@ -161,7 +162,7 @@ You need [Bun](https://bun.sh) and Rust. Build the web app first, because it is 
 
 ```sh
 (cd web && bun install && bun run build && bun run lint)
-(cd server && cargo test && cargo build) && bun test tests
+(cd server && cargo test && cargo build) && bun test tests   # also checks that no translation is missing
 (cd worker && bun install && bun test && bun run typecheck)
 ```
 
@@ -170,4 +171,4 @@ See [CONTRIBUTING.md](CONTRIBUTING.md). Detailed guides, in Indonesian: [install
 
 ## License
 
-No license has been chosen yet. Until one is added, all rights are reserved.
+[MIT](LICENSE)

@@ -5,6 +5,7 @@ import { InvitePage, LoginPage, NewPasswordPage, SetupPage, TwoStepPage } from "
 import { Button } from "@/components/ui/button"
 import { api, SIGNED_OUT, type Session } from "@/lib/api"
 import { hideSplash } from "@/lib/splash"
+import { tr } from "@/lib/i18n"
 
 // Token ada di bagian setelah "#", jadi tidak pernah terkirim di URL ke server atau tercatat di log.
 const readInvite = () => location.hash.match(/^#undangan=([0-9a-f]{64})$/)?.[1] ?? null
@@ -51,8 +52,10 @@ export function Root() {
   if (error) {
     return (
       <main className="flex min-h-svh flex-col items-center justify-center gap-4 p-6 text-center">
-        <p role="alert">Gagal menghubungi server: {error}</p>
-        <Button onClick={() => void load()}>Coba lagi</Button>
+        <p role="alert">
+          {tr("Gagal menghubungi server:")} {error}
+        </p>
+        <Button onClick={() => void load()}>{tr("Coba lagi")}</Button>
       </main>
     )
   }

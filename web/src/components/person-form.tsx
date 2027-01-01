@@ -11,6 +11,7 @@ import { useWorkspace, type Granted } from "@/hooks/use-workspace"
 import { api, type AccessMode, type Member, type Overview, type Role, type UserInput } from "@/lib/api"
 import { isTaken, ROLES, suggestNames } from "@/lib/people"
 import { cn } from "@/lib/utils"
+import { tr } from "@/lib/i18n"
 
 const INPUT = { autoCapitalize: "none", autoComplete: "off", spellCheck: false } as const
 
@@ -43,7 +44,7 @@ export function AddressInput(props: {
         aria-label={props.label}
         aria-invalid={props.invalid}
         aria-describedby={props.describedBy}
-        placeholder="nama"
+        placeholder={tr("nama")}
         value={props.local}
         onChange={(e) => change(e.target.value)}
         onKeyDown={(e) => {
@@ -55,7 +56,7 @@ export function AddressInput(props: {
       />
       <select
         className={cn(SELECT, "-ml-px h-8 w-auto max-w-[60%] min-w-0 rounded-l-none focus-visible:z-10")}
-        aria-label={`Domain untuk ${props.label.toLowerCase()}`}
+        aria-label={tr("Domain untuk {0}", props.label.toLowerCase())}
         value={props.domain}
         onChange={(e) => props.onDomain(e.target.value)}
       >
@@ -80,7 +81,7 @@ export function Choices(props: { label: string; hint?: string; items: { id: stri
       <legend className="mb-1.5 text-sm font-medium">{props.label}</legend>
       {props.hint && <p className="text-xs text-muted-foreground">{props.hint}</p>}
       {props.items.length > 10 && (
-        <Input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Cari" aria-label={`Cari ${props.label.toLowerCase()}`} />
+        <Input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={tr("Cari")} aria-label={tr("Cari {0}", props.label.toLowerCase())} />
       )}
       <div className="flex max-h-36 flex-wrap gap-1.5 overflow-y-auto p-0.5">
         {shown.map((i) => {
@@ -130,8 +131,8 @@ function Cards<T extends string>(props: { label: string; value: T; options: { id
 }
 
 const ACCESS: { id: AccessMode; label: string; hint: string }[] = [
-  { id: "link", label: "Link undangan", hint: "Ia membuat password sendiri lewat link." },
-  { id: "password", label: "Password sementara", hint: "Ia langsung masuk, lalu wajib menggantinya." },
+  { id: "link", label: tr("Link undangan"), hint: tr("Ia membuat password sendiri lewat link.") },
+  { id: "password", label: tr("Password sementara"), hint: tr("Ia langsung masuk, lalu wajib menggantinya.") },
 ]
 
 /** Alamat selain email utama. Yang belum ada dibuat sekalian saat disimpan. */
@@ -140,7 +141,7 @@ function ExtraAddresses({ data, login, value, member, domains, onChange }: { dat
   const [domain, setDomain] = useState(domains[0])
   const address = `${local}@${domain}`
   const found = data.addresses.find((a) => a.address === address)
-  const problem = address === login || value.includes(address) ? "Sudah ada di daftar." : found?.primary && address !== member?.login ? "Itu email utama orang lain." : null
+  const problem = address === login || value.includes(address) ? tr("Sudah ada di daftar.") : found?.primary && address !== member?.login ? tr("Itu email utama orang lain.") : null
   const add = () => {
     if (!local || problem) return
     onChange([...value, address])
@@ -151,19 +152,19 @@ function ExtraAddresses({ data, login, value, member, domains, onChange }: { dat
   return (
     <div className="flex flex-col gap-2">
       <div>
-        <p className="text-sm font-medium">Alamat lain yang ia baca</p>
-        <p className="text-xs text-muted-foreground">Tidak wajib. Misalnya sales atau halo. Boleh dibaca beberapa orang.</p>
+        <p className="text-sm font-medium">{tr("Alamat lain yang ia baca")}</p>
+        <p className="text-xs text-muted-foreground">{tr("Tidak wajib. Misalnya sales atau halo. Boleh dibaca beberapa orang.")}</p>
       </div>
       {value.length > 0 && (
         <ul className="flex flex-wrap gap-1.5">
           {value.map((a) => (
             <li key={a} className="flex max-w-full items-center gap-1 rounded-full border border-primary bg-accent py-0.5 pr-1 pl-2.5 text-sm">
               <span className="truncate">{a}</span>
-              {!data.addresses.some((x) => x.address === a) && <span className="shrink-0 text-xs text-muted-foreground">baru</span>}
+              {!data.addresses.some((x) => x.address === a) && <span className="shrink-0 text-xs text-muted-foreground">{tr("baru")}</span>}
               <button
                 type="button"
                 className="rounded-full p-0.5 outline-none hover:bg-background focus-visible:ring-3 focus-visible:ring-ring/50"
-                aria-label={`Lepas ${a}`}
+                aria-label={tr("Lepas {0}", a)}
                 onClick={() => onChange(value.filter((v) => v !== a))}
               >
                 <XIcon className="size-3.5" />
@@ -174,15 +175,15 @@ function ExtraAddresses({ data, login, value, member, domains, onChange }: { dat
       )}
       <div className="flex gap-2">
         <div className="min-w-0 flex-1">
-          <AddressInput label="Alamat lain" local={local} domain={domain} domains={domains} onLocal={setLocal} onDomain={setDomain} onEnter={add} />
+          <AddressInput label={tr("Alamat lain")} local={local} domain={domain} domains={domains} onLocal={setLocal} onDomain={setDomain} onEnter={add} />
         </div>
         <Button type="button" variant="outline" onClick={add} disabled={!local || problem !== null}>
-          <PlusIcon /> Tambah
+          <PlusIcon />{tr(" Tambah")}
         </Button>
       </div>
       {local && problem && <p className="text-xs text-destructive">{problem}</p>}
       {shared.length > 0 && (
-        <div className="flex max-h-24 flex-wrap gap-1.5 overflow-y-auto p-0.5" role="group" aria-label="Alamat yang sudah ada">
+        <div className="flex max-h-24 flex-wrap gap-1.5 overflow-y-auto p-0.5" role="group" aria-label={tr("Alamat yang sudah ada")}>
           {shared.map((a) => (
             <button
               key={a.address}
@@ -250,7 +251,7 @@ export function PersonForm({ data, member, domain: startDomain, address, onDone 
   if (!member && domains.length === 0)
     return (
       <div className="flex flex-col gap-3 text-sm">
-        <p>Emailnya dibuat di domainmu, jadi hubungkan satu domain dulu.</p>
+        <p>{tr("Emailnya dibuat di domainmu, jadi hubungkan satu domain dulu.")}</p>
         {owner && (
           <Button
             onClick={() => {
@@ -258,7 +259,7 @@ export function PersonForm({ data, member, domain: startDomain, address, onDone 
               go("connect")
             }}
           >
-            Hubungkan domain
+            {tr("Hubungkan domain")}
           </Button>
         )}
       </div>
@@ -269,49 +270,49 @@ export function PersonForm({ data, member, domain: startDomain, address, onDone 
       <div className="flex items-center gap-3 rounded-xl bg-muted p-3" aria-hidden>
         <Avatar name={name} className="size-11 text-lg" />
         <div className="min-w-0">
-          <p className="truncate font-medium">{name || "Nama orang"}</p>
-          <p className="truncate text-sm text-muted-foreground">{login || "emailnya dibuat otomatis"}</p>
+          <p className="truncate font-medium">{name || tr("Nama orang")}</p>
+          <p className="truncate text-sm text-muted-foreground">{login || tr("emailnya dibuat otomatis")}</p>
         </div>
       </div>
 
-      <Field label="Nama" placeholder="Budi Santoso" value={name} onChange={(e) => setName(e.target.value)} maxLength={100} autoComplete="off" required />
+      <Field label={tr("Nama")} placeholder={tr("Budi Santoso")} value={name} onChange={(e) => setName(e.target.value)} maxLength={100} autoComplete="off" required />
 
       <div className="flex flex-col gap-1.5">
-        <p className="text-sm font-medium">Email utama</p>
+        <p className="text-sm font-medium">{tr("Email utama")}</p>
         {domains.length > 0 && (
           <AddressInput
-            label="Email utama"
+            label={tr("Email utama")}
             local={domain === OTHER ? "" : local}
             domain={domain}
             domains={domains}
-            other={role === "super" || domain === OTHER ? { value: OTHER, label: legacy ? "Username lama" : "Email di luar Mailto" } : undefined}
+            other={role === "super" || domain === OTHER ? { value: OTHER, label: legacy ? tr("Username lama") : tr("Email di luar Mailto") } : undefined}
             invalid={taken}
-            describedBy="email-utama"
+            describedBy={tr("email-utama")}
             required={domain !== OTHER}
             onLocal={setTyped}
             onDomain={setDomain}
           />
         )}
         {domain === OTHER && (
-          <Input {...INPUT} aria-label="Email untuk masuk" placeholder="nama@contoh.com" value={outside} onChange={(e) => setOutside(e.target.value)} required />
+          <Input {...INPUT} aria-label={tr("Email untuk masuk")} placeholder={tr("nama@contoh.com")} value={outside} onChange={(e) => setOutside(e.target.value)} required />
         )}
         <p id="email-utama" className={cn("flex items-center gap-1 text-xs", taken ? "text-destructive" : "text-muted-foreground")}>
           {taken ? (
-            "Sudah dipakai orang lain."
+            tr("Sudah dipakai orang lain.")
           ) : legacy && domain === OTHER ? (
-            "Akun ini masih memakai username lama. Ganti ke email supaya sama dengan yang lain."
+            tr("Akun ini masih memakai username lama. Ganti ke email supaya sama dengan yang lain.")
           ) : domain === OTHER ? (
-            "Dipakai untuk masuk. Mailto tidak menerima email di alamat ini."
+            tr("Dipakai untuk masuk. Mailto tidak menerima email di alamat ini.")
           ) : login && login !== member?.login ? (
             <>
-              <CheckIcon className="size-3.5 shrink-0" aria-hidden /> Tersedia, langsung dibuat saat disimpan.
+              <CheckIcon className="size-3.5 shrink-0" aria-hidden />{tr(" Tersedia, langsung dibuat saat disimpan.")}
             </>
           ) : (
-            "Dipakai untuk masuk dan menerima email."
+            tr("Dipakai untuk masuk dan menerima email.")
           )}
         </p>
         {domain !== OTHER && !member && free.length > 1 && (
-          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Saran nama email">
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label={tr("Saran nama email")}>
             {free.map((n) => (
               <button
                 key={n}
@@ -331,7 +332,7 @@ export function PersonForm({ data, member, domain: startDomain, address, onDone 
 
       {owner && (
         <Cards
-          label="Peran"
+          label={tr("Peran")}
           value={role}
           disabled={isSelf}
           options={(Object.keys(ROLES) as Role[]).map((id) => ({ id, ...ROLES[id] }))}
@@ -341,25 +342,25 @@ export function PersonForm({ data, member, domain: startDomain, address, onDone 
           }}
         />
       )}
-      {role === "admin" && <Choices label="Domain yang ia urus" items={domains.map((d) => ({ id: d, label: d }))} value={manage} onChange={setManage} />}
-      {!member && <Cards label="Cara masuk pertama kali" value={mode} options={ACCESS} onChange={setMode} />}
+      {role === "admin" && <Choices label={tr("Domain yang ia urus")} items={domains.map((d) => ({ id: d, label: d }))} value={manage} onChange={setManage} />}
+      {!member && <Cards label={tr("Cara masuk pertama kali")} value={mode} options={ACCESS} onChange={setMode} />}
 
       {(role === "user" || (member && !isSelf)) && (
         <details className="group rounded-lg border px-3 py-2 text-sm" open={create.length > 0 || disabled}>
-          <summary className="cursor-pointer font-medium">Izin lainnya</summary>
+          <summary className="cursor-pointer font-medium">{tr("Izin lainnya")}</summary>
           <div className="flex flex-col gap-4 pt-3 pb-1">
             {role === "user" && domains.length > 0 && (
-              <Choices label="Boleh membuat alamat sendiri di" items={domains.map((d) => ({ id: d, label: d }))} value={create} onChange={setCreate} />
+              <Choices label={tr("Boleh membuat alamat sendiri di")} items={domains.map((d) => ({ id: d, label: d }))} value={create} onChange={setCreate} />
             )}
             {role === "user" && create.length > 0 && (
-              <Field label="Paling banyak alamat" type="number" min={1} max={10000} required value={max || ""} onChange={(e) => setMax(Number(e.target.value))} />
+              <Field label={tr("Paling banyak alamat")} type="number" min={1} max={10000} required value={max || ""} onChange={(e) => setMax(Number(e.target.value))} />
             )}
             {member && !isSelf && (
               <label className="flex items-start gap-2">
                 <input type="checkbox" className="mt-0.5 size-4 shrink-0 accent-primary" checked={disabled} onChange={(e) => setDisabled(e.target.checked)} />
                 <span>
-                  <span className="font-medium">Nonaktifkan</span>
-                  <span className="block text-xs text-muted-foreground">Ia langsung keluar dan tidak bisa masuk. Emailnya tetap tersimpan.</span>
+                  <span className="font-medium">{tr("Nonaktifkan")}</span>
+                  <span className="block text-xs text-muted-foreground">{tr("Ia langsung keluar dan tidak bisa masuk. Emailnya tetap tersimpan.")}</span>
                 </span>
               </label>
             )}
@@ -369,7 +370,7 @@ export function PersonForm({ data, member, domain: startDomain, address, onDone 
 
       <FormError>{save.error}</FormError>
       <Button type="submit" size="lg" disabled={save.busy || taken || !login}>
-        {member ? "Simpan" : "Buat akun"}
+        {member ? tr("Simpan") : tr("Buat akun")}
       </Button>
     </form>
   )
@@ -384,15 +385,15 @@ export function AccessForm({ member, onDone }: { member: Member; onDone: (grante
   })
   return (
     <form className="flex flex-col gap-4" onSubmit={form.submit}>
-      <Cards label="Cara masuk" value={mode} options={ACCESS} onChange={setMode} />
+      <Cards label={tr("Cara masuk")} value={mode} options={ACCESS} onChange={setMode} />
       <p className="text-sm text-muted-foreground">
         {mode === "link"
-          ? "Password lama tetap berlaku sampai link dipakai. Link sebelumnya tidak berlaku lagi."
-          : "Password lama langsung tidak berlaku, dan ia dikeluarkan dari semua perangkat."}
+          ? tr("Password lama tetap berlaku sampai link dipakai. Link sebelumnya tidak berlaku lagi.")
+          : tr("Password lama langsung tidak berlaku, dan ia dikeluarkan dari semua perangkat.")}
       </p>
       <FormError>{form.error}</FormError>
       <Button type="submit" disabled={form.busy}>
-        Buat
+        {tr("Buat")}
       </Button>
     </form>
   )
@@ -406,27 +407,27 @@ export function GrantedAccess({ granted, onAgain }: { granted: Granted; onAgain:
   const origin = status?.inbox.host ? `https://${status.inbox.host}` : location.origin
   const link = "token" in access ? `${origin}/#undangan=${access.token}` : null
   const message = link
-    ? `Halo ${name}, email barumu ${login} sudah siap. Buka link ini untuk membuat password (berlaku 7 hari): ${link}`
-    : `Halo ${name}, email barumu ${login} sudah siap. Masuk di ${origin} dengan password sementara ${"password" in access ? access.password : ""} (berlaku 7 hari), lalu buat password sendiri.`
+    ? tr("Halo {0}, email barumu {1} sudah siap. Buka link ini untuk membuat password (berlaku 7 hari): {2}", name, login, link)
+    : tr("Halo {0}, email barumu {1} sudah siap. Masuk di {2} dengan password sementara {3} (berlaku 7 hari), lalu buat password sendiri.", name, login, origin, "password" in access ? access.password : "")
   return (
     <div className="flex min-w-0 flex-col gap-4">
       {link ? (
-        <CopyField label="Link undangan" value={link} />
+        <CopyField label={tr("Link undangan")} value={link} />
       ) : (
         <>
           <CopyField label="Email" value={login} />
-          <CopyField label="Password sementara" value={"password" in access ? access.password : ""} />
+          <CopyField label={tr("Password sementara")} value={"password" in access ? access.password : ""} />
         </>
       )}
       <div className="flex flex-col gap-1.5 text-sm">
         <div className="flex items-center justify-between gap-2">
-          <p className="font-medium">Atau salin pesan lengkap</p>
+          <p className="font-medium">{tr("Atau salin pesan lengkap")}</p>
           <CopyButton text={message} />
         </div>
         <p className="rounded-lg bg-muted p-3 wrap-anywhere">{message}</p>
       </div>
       <Button variant="outline" onClick={onAgain}>
-        <PlusIcon /> Buat orang lain
+        <PlusIcon />{tr(" Buat orang lain")}
       </Button>
     </div>
   )

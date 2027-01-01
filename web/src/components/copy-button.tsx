@@ -2,8 +2,9 @@ import { CheckIcon, CopyIcon } from "lucide-react"
 import { useState } from "react"
 
 import { Button } from "@/components/ui/button"
+import { tr } from "@/lib/i18n"
 
-export function CopyButton({ text, label = "Salin" }: { text: string; label?: string }) {
+export function CopyButton({ text, label = tr("Salin") }: { text: string; label?: string }) {
   const [copied, setCopied] = useState<string | null>(null)
   const copy = async () => {
     try {
@@ -17,7 +18,7 @@ export function CopyButton({ text, label = "Salin" }: { text: string; label?: st
   return (
     <Button type="button" className="shrink-0" onClick={() => void copy()}>
       {done ? <CheckIcon /> : <CopyIcon />}
-      {done ? "Tersalin" : label}
+      {done ? tr("Tersalin") : label}
     </Button>
   )
 }

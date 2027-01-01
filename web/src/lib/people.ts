@@ -1,9 +1,10 @@
 import type { Member, Overview, Role } from "@/lib/api"
+import { tr } from "@/lib/i18n"
 
 export const ROLES: Record<Role, { label: string; hint: string }> = {
-  user: { label: "Orang biasa", hint: "Membaca email di alamat miliknya." },
-  admin: { label: "Admin domain", hint: "Mengurus orang dan alamat, hanya di domain yang dipilih." },
-  super: { label: "Super admin", hint: "Mengatur semuanya, termasuk domain dan peran orang lain." },
+  user: { label: tr("Orang biasa"), hint: tr("Membaca email di alamat miliknya.") },
+  admin: { label: tr("Admin domain"), hint: tr("Mengurus orang dan alamat, hanya di domain yang dipilih.") },
+  super: { label: "Super admin", hint: tr("Mengatur semuanya, termasuk domain dan peran orang lain.") },
 }
 
 /** "Budi Santoso" menjadi budi.santoso, budi, bsantoso, budisantoso. */

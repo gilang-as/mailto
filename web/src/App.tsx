@@ -20,6 +20,7 @@ import { findIssues } from "@/lib/health"
 import { sectionInfo } from "@/lib/sections"
 import { hideSplash } from "@/lib/splash"
 import { cn } from "@/lib/utils"
+import { tr } from "@/lib/i18n"
 
 const REFRESH_MS = 10_000
 
@@ -230,7 +231,7 @@ export default function App({ user, onAccount }: { user: User; onAccount: () => 
   const issues = useMemo(() => findIssues(user, status), [user, status])
   const workspace: Workspace = { user, owner, manager, data, summary, status, issues, error: manageError, reload, open: setDialog, go: goTo }
 
-  const inbox = { label: "Semua email", onClick: () => go({ domain: null, spam: false }) }
+  const inbox = { label: tr("Semua email"), onClick: () => go({ domain: null, spam: false }) }
   const path = route
     ? [
         inbox,
@@ -251,7 +252,7 @@ export default function App({ user, onAccount }: { user: User; onAccount: () => 
             <SiteHeader path={path} account={<AccountMenu user={user} onAccount={() => goTo("account")} />} onSearch={() => setPalette(true)} />
             {error && (
               <Alert variant="destructive" className="m-4 mb-0 w-auto">
-                <AlertTitle>Gagal menghubungi server</AlertTitle>
+                <AlertTitle>{tr("Gagal menghubungi server")}</AlertTitle>
                 <AlertDescription>{error}</AlertDescription>
               </Alert>
             )}
@@ -276,7 +277,7 @@ export default function App({ user, onAccount }: { user: User; onAccount: () => 
                     />
                   </MailPanel>
                 </div>
-                <section className={cn("min-h-0 min-w-0 flex-1 @4xl:block", !selected && "hidden")} aria-label="Isi email">
+                <section className={cn("min-h-0 min-w-0 flex-1 @4xl:block", !selected && "hidden")} aria-label={tr("Isi email")}>
                   {selected ? (
                     <MessageView
                       key={selected.seq}

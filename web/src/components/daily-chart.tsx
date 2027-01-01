@@ -1,9 +1,10 @@
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import type { Summary } from "@/lib/api"
+import { LOCALE, tr } from "@/lib/i18n"
 
 const DAYS = 14
-const label = new Intl.DateTimeFormat("id", { weekday: "long", day: "numeric", month: "short" })
-const short = new Intl.DateTimeFormat("id", { day: "numeric", month: "short" })
+const label = new Intl.DateTimeFormat(LOCALE, { weekday: "long", day: "numeric", month: "short" })
+const short = new Intl.DateTimeFormat(LOCALE, { day: "numeric", month: "short" })
 
 /** Email masuk per hari, 14 hari terakhir. */
 export function DailyChart({ days }: { days: Summary["days"] }) {
@@ -15,16 +16,16 @@ export function DailyChart({ days }: { days: Summary["days"] }) {
     return { date, mails: found?.mails ?? 0, spam: found?.spam ?? 0 }
   })
   const max = Math.max(...data.map((d) => d.mails))
-  const text = (d: (typeof data)[number]) => `${d.mails} email${d.spam > 0 ? `, ${d.spam} di antaranya spam` : ""}`
+  const text = (d: (typeof data)[number]) => tr("{0} email{1}", d.mails, d.spam > 0 ? tr(", {0} di antaranya spam", d.spam) : "")
   return (
     <figure className="flex flex-col gap-2">
       <figcaption className="flex items-baseline justify-between gap-3 text-sm font-medium">
-        Email masuk, 14 hari terakhir
-        {max > 0 && <span className="text-xs font-normal text-muted-foreground tabular-nums">paling banyak {max}</span>}
+        {tr("Email masuk, 14 hari terakhir")}
+        {max > 0 && <span className="text-xs font-normal text-muted-foreground tabular-nums">{tr("paling banyak ")}{max}</span>}
       </figcaption>
       <div className="relative pt-2">
         {max === 0 && (
-          <p className="pointer-events-none absolute inset-x-0 top-14 text-center text-sm text-muted-foreground">Belum ada email dalam 14 hari ini.</p>
+          <p className="pointer-events-none absolute inset-x-0 top-14 text-center text-sm text-muted-foreground">{tr("Belum ada email dalam 14 hari ini.")}</p>
         )}
         <div className="flex h-32 items-stretch border-b">
           {data.map((d) => (
@@ -51,15 +52,15 @@ export function DailyChart({ days }: { days: Summary["days"] }) {
         </div>
         <div className="mt-1 flex justify-between text-xs text-muted-foreground">
           <span>{short.format(data[0].date)}</span>
-          <span>Hari ini</span>
+          <span>{tr("Hari ini")}</span>
         </div>
       </div>
       <details className="text-sm">
-        <summary className="w-fit cursor-pointer text-xs text-muted-foreground hover:text-foreground">Lihat angkanya</summary>
+        <summary className="w-fit cursor-pointer text-xs text-muted-foreground hover:text-foreground">{tr("Lihat angkanya")}</summary>
         <table className="mt-2 w-full max-w-sm text-left text-xs tabular-nums">
           <thead>
             <tr className="border-b">
-              <th className="py-1 font-medium">Hari</th>
+              <th className="py-1 font-medium">{tr("Hari")}</th>
               <th className="py-1 text-right font-medium">Email</th>
               <th className="py-1 text-right font-medium">Spam</th>
             </tr>

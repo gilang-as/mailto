@@ -45,7 +45,9 @@ Workspace, cukup sekali deploy, dan selebihnya lewat UI. Rincian dan urutannya m
 | Alamat inbox di internet diisi di Mailto, bukan di `config.toml` | Cukup sekali deploy; selama kosong, alamat asing dijawab 403 walaupun route Cloudflare-nya sudah ada |
 | Dua langkah wajib untuk admin dari internet, pilihan untuk yang lain | Akun admin bisa mengubah semuanya; dari jaringan sendiri tidak dipaksa supaya tidak ada yang terkunci |
 | Link undangan dan password sementara tidak mematikan dua langkah | Mematikannya tindakan terpisah yang tercatat di Aktivitas |
-| README utama bahasa Inggris, versi Indonesia di `README.id.md` | Permintaan pemilik proyek, untuk open source. UI dan dokumen lain tetap bahasa Indonesia |
+| README utama bahasa Inggris, versi Indonesia di `README.id.md` | Permintaan pemilik proyek, untuk open source. Panduan di `docs/` tetap bahasa Indonesia |
+| UI dua bahasa, ikut bahasa browser dan bisa diganti | Permintaan pemilik proyek. Diterjemahkan di web saja, jadi server dan Worker tidak berubah |
+| Lisensi MIT | Dipilih pemilik proyek, 1 Januari 2027 |
 | Tidak ada service worker di PWA | Email tidak disimpan di browser |
 
 ## Belum selesai atau belum dibuktikan
@@ -58,4 +60,4 @@ Workspace, cukup sekali deploy, dan selebihnya lewat UI. Rincian dan urutannya m
 - **Buka dari internet** dites dengan header Cloudflare tiruan, belum lewat Cloudflare sungguhan.
 - Belum ada CI.
 - Satu error lint lama di `web/src/hooks/use-mobile.ts`.
-- Sebelum repo dibuat publik: pilih lisensi (MIT atau AGPL-3.0), nyalakan *private vulnerability reporting* di GitHub, dan putuskan email penulis di riwayat commit.
+- Sebelum repo dibuat publik: nyalakan *private vulnerability reporting* di GitHub, dan putuskan email penulis di riwayat commit.

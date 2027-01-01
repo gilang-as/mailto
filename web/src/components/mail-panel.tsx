@@ -4,22 +4,23 @@ import type { ReactNode } from "react"
 import { Input } from "@/components/ui/input"
 import { Toggle } from "@/components/ui/toggle"
 import type { Filter } from "@/lib/api"
+import { tr } from "@/lib/i18n"
 
 export const SEARCH_ID = "cari-email"
 
-export const filterTitle = (f: Filter) => (f.spam ? "Spam" : f.domain === null ? "Semua email" : f.domain || "(tanpa domain)")
+export const filterTitle = (f: Filter) => (f.spam ? "Spam" : f.domain === null ? tr("Semua email") : f.domain || tr("(tanpa domain)"))
 
 export function MailPanel(props: { filter: Filter; search: string; onSearch: (search: string) => void; onUnread: (unread: boolean) => void; children: ReactNode }) {
   const { filter } = props
   return (
-    <section className="flex h-full min-h-0 flex-col" aria-label="Daftar email">
+    <section className="flex h-full min-h-0 flex-col" aria-label={tr("Daftar email")}>
       <div className="flex flex-col gap-3 border-b px-6 py-4">
         <div className="flex items-center gap-2">
           <h1 className="min-w-0 flex-1 truncate text-lg font-semibold tracking-tight" title={filterTitle(filter)}>
             {filterTitle(filter)}
           </h1>
           <Toggle variant="outline" size="sm" className="shrink-0" pressed={filter.unread} onPressedChange={props.onUnread}>
-            Belum dibaca
+            {tr("Belum dibaca")}
           </Toggle>
         </div>
         <div className="relative">
@@ -28,8 +29,8 @@ export function MailPanel(props: { filter: Filter; search: string; onSearch: (se
             id={SEARCH_ID}
             type="search"
             className="pl-8"
-            placeholder="Cari email"
-            aria-label="Cari email"
+            placeholder={tr("Cari email")}
+            aria-label={tr("Cari email")}
             value={props.search}
             onChange={(e) => props.onSearch(e.target.value)}
           />
