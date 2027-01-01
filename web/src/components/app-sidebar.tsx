@@ -74,7 +74,7 @@ function NewButton() {
       <DropdownMenuContent align="start" className="w-64">
         {[
           { icon: UserPlusIcon, label: tr("Orang##satu"), hint: tr("Akun beserta emailnya"), show: ready, run: () => open({ kind: "person" }) },
-          { icon: AtSignIcon, label: tr("Alamat bersama"), hint: tr("Misalnya sales atau halo"), show: ready, run: () => open({ kind: "address" }) },
+          { icon: AtSignIcon, label: tr("Grup"), hint: tr("Satu alamat, dibaca bersama"), show: ready, run: () => open({ kind: "address" }) },
           { icon: GlobeIcon, label: "Domain", hint: tr("Hubungkan dari Cloudflare"), show: owner, run: () => go("connect") },
         ]
           .filter((i) => i.show)
@@ -401,7 +401,7 @@ function ManageNav({ route, onMail }: Props) {
                     icon={state.tone === "ok" ? <CloudIcon /> : <StatusIcon tone={state.tone} className="size-4" />}
                     active={false}
                     {...toggle(s.id, inside.length > 0)}
-                    onClick={() => visit("workspace")}
+                    onClick={() => visit("tunnels")}
                   >
                     <SidebarMenuSub className="mr-0 pr-0">
                       {inside.map(leaf)}

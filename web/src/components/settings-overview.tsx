@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useWorkspace } from "@/hooks/use-workspace"
 import type { Status } from "@/lib/api"
-import { fileSize } from "@/lib/format"
+import { ago, fileSize } from "@/lib/format"
 import { headline, isReady, isUp, neverSeen, type Section, type Tone } from "@/lib/health"
 import { cn } from "@/lib/utils"
 import { LOCALE, tr } from "@/lib/i18n"
@@ -155,6 +155,20 @@ export function SettingsOverview() {
           </ul>
         </Panel>
       )}
+
+      <dl className="grid grid-cols-2 gap-4 rounded-xl border p-4 text-sm sm:p-5 @3xl:grid-cols-4">
+        {[
+          [tr("Server"), tr("Menyala sejak {0}", ago(data.server.started))],
+          [tr("Versi"), data.server.version],
+          [tr("Database"), `${data.server.database === "postgres" ? "PostgreSQL" : "SQLite"}, ${fileSize(data.server.database_bytes)}`],
+          [tr("Email tersimpan"), fileSize(data.bytes)],
+        ].map(([label, value]) => (
+          <div key={label}>
+            <dt className="text-xs text-muted-foreground">{label}</dt>
+            <dd className="font-medium">{value}</dd>
+          </div>
+        ))}
+      </dl>
 
       <div className="grid gap-4 @2xl:grid-cols-[1fr_15rem]">
         <div className="rounded-xl border p-4 sm:p-5">

@@ -1,7 +1,7 @@
 import { useState } from "react"
 
 import { Field, FormError } from "@/components/field"
-import { CopyField, SELECT, StatusIcon, Technical } from "@/components/settings-parts"
+import { CopyField, SELECT, StatusIcon, Technical, type Ask } from "@/components/settings-parts"
 import { Button } from "@/components/ui/button"
 import { useSubmit } from "@/hooks/use-submit"
 import { useWorkspace } from "@/hooks/use-workspace"
@@ -78,6 +78,19 @@ export function TestTunnel({ tunnel }: { tunnel: Tunnel }) {
   )
 }
 
+export const deleteTunnel = (tunnel: Tunnel, count: number, reload: () => Promise<void>): Ask => ({
+  title: tr("Hapus jalur {0}?", tunnel.name),
+  text:
+    count === 1
+      ? tr("Ini satu-satunya jalur. Email baru akan menunggu di Cloudflare sampai ada jalur lagi.")
+      : tr("Akun yang mengirim lewat jalur ini harus diarahkan ke jalur lain dulu."),
+  action: tr("Hapus"),
+  run: async () => {
+    await api.admin.deleteTunnel(tunnel.id)
+    await reload()
+  },
+})
+
 /** Jalur yang sudah ada: keadaan, tes, dan pengaturannya. */
 export function TunnelDetails({ tunnel, onDone }: { tunnel: Tunnel; onDone: () => void }) {
   const { status, reload, open } = useWorkspace()
@@ -106,23 +119,7 @@ export function TunnelDetails({ tunnel, onDone }: { tunnel: Tunnel; onDone: () =
       <Button
         variant="ghost"
         className="text-destructive"
-        onClick={() =>
-          open({
-            kind: "confirm",
-            ask: {
-              title: tr("Hapus jalur {0}?", tunnel.name),
-              text:
-                tunnels.length === 1
-                  ? tr("Ini satu-satunya jalur. Email baru akan menunggu di Cloudflare sampai ada jalur lagi.")
-                  : tr("Akun yang mengirim lewat jalur ini harus diarahkan ke jalur lain dulu."),
-              action: tr("Hapus"),
-              run: async () => {
-                await api.admin.deleteTunnel(tunnel.id)
-                await reload()
-              },
-            },
-          })
-        }
+        onClick={() => open({ kind: "confirm", ask: deleteTunnel(tunnel, tunnels.length, reload) })}
       >
         {tr("Hapus jalur")}
       </Button>

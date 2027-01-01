@@ -1,369 +1,126 @@
-import { AtSignIcon, ChevronRightIcon, CloudIcon, InboxIcon, ListTreeIcon, NetworkIcon, PlusIcon, UnplugIcon, UserPlusIcon, WaypointsIcon } from "lucide-react"
-import { useEffect, useRef, useState, type ReactNode } from "react"
+import { ArrowRightIcon, CloudIcon, LayoutGridIcon, NetworkIcon, PlusIcon, WaypointsIcon } from "lucide-react"
+import { useState } from "react"
 
+import { Spark } from "@/components/charts"
 import { FormError } from "@/components/field"
-import { Avatar, Collapse, Menu, StatusIcon, type MenuEntry } from "@/components/settings-parts"
+import { SELECT, StatusIcon } from "@/components/settings-parts"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { Skeleton } from "@/components/ui/skeleton"
 import { WorkspaceMap } from "@/components/workspace-map"
-import { useSubmit } from "@/hooks/use-submit"
+import { useLive } from "@/hooks/use-live"
 import { useWorkspace } from "@/hooks/use-workspace"
-import { api, type DomainInfo, type Overview, type Source } from "@/lib/api"
-import { domainState, neverSeen, sourceState, tunnelOf, tunnelState } from "@/lib/health"
+import { api, type DomainCard, type Overview } from "@/lib/api"
+import { fileSize } from "@/lib/format"
+import { domainHealth, tunnelOf, tunnelState } from "@/lib/health"
+import { LOCALE, tr } from "@/lib/i18n"
 import { nameOf } from "@/lib/people"
 import { cn } from "@/lib/utils"
-import { tr } from "@/lib/i18n"
 
-function AddressRow({ data, item }: { data: Overview; item: Overview["addresses"][number] }) {
-  const { open, reload } = useWorkspace()
-  const [local] = item.address.split("@")
-  const owner = item.primary ? data.users.find((u) => u.login === item.address) : undefined
-  const edit = () => (item.primary ? owner && open({ kind: "person", member: owner }) : open({ kind: "address", address: item.address }))
-  const names = item.users.map((login) => nameOf(data, login))
-  const menu: MenuEntry[] = [
-    { label: tr("Atur pembaca"), run: edit },
-    {
-      label: tr("Hapus alamat"),
-      danger: true,
-      run: () =>
-        open({
-          kind: "confirm",
-          ask: {
-            title: tr("Hapus {0}?", item.address),
-            text: tr("Email baru ke alamat ini ditolak. Email lama tidak terlihat lagi sampai alamatnya kamu buat ulang."),
-            action: tr("Hapus"),
-            run: async () => {
-              await api.admin.deleteAddress(item.address)
-              await reload()
-            },
-          },
-        }),
-    },
+const number = (n: number) => n.toLocaleString(LOCALE)
+const sum = (c: DomainCard, key: "mails" | "spam" | "rejected") => c.days.reduce((n, d) => n + d[key], 0)
+
+function Card({ data, card }: { data: Overview; card: DomainCard }) {
+  const { owner, status, go } = useWorkspace()
+  const source = status?.sources?.find((s) => s.id === card.source)
+  const tunnel = source && tunnelOf(source, status?.tunnels ?? [])
+  const state = domainHealth(card, status)
+  const addresses = data.addresses.filter((a) => a.domain === card.name)
+  const people = new Set(addresses.flatMap((a) => a.users)).size
+  const [mails, spam, rejected] = [sum(card, "mails"), sum(card, "spam"), sum(card, "rejected")]
+  const facts = [
+    [tr("Hari ini"), number(card.days.at(-1)?.mails ?? 0)],
+    [tr("14 hari"), number(mails)],
+    ["Spam", mails > 0 ? `${Math.round((spam / mails) * 100)}%` : "0%"],
+    [tr("Penyimpanan"), fileSize(card.bytes)],
   ]
   return (
-    <li className="flex min-h-11 items-center gap-1 rounded-lg pr-1 hover:bg-muted">
-      <button
-        type="button"
-        disabled={item.primary && !owner}
-        className="flex min-w-0 flex-1 items-center gap-3 rounded-lg py-1.5 pr-3 pl-9 text-left text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
-        onClick={edit}
-      >
-        {names.length === 0 ? <StatusIcon tone="todo" /> : <AtSignIcon className="mx-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />}
-        <span className="min-w-0 flex-1">
-          <span className="block truncate" title={item.address}>
-            <span className="font-medium">{local}</span>
-            <span className="text-muted-foreground">@{item.domain}</span>
-          </span>
-          <span className="block truncate text-xs text-muted-foreground">
-            {item.primary ? tr("Email utama {0}", names[0] ?? "") : names.length > 0 ? tr("Dibaca {0}", names.join(", ")) : tr("Belum ada yang bisa membacanya. Pilih orang")}
-          </span>
-        </span>
-        <span className="hidden shrink-0 -space-x-2 @lg:flex" aria-hidden>
-          {names.slice(0, 4).map((n, i) => (
-            <Avatar key={i} name={n} className="size-7 text-xs ring-2 ring-background" />
-          ))}
-          {names.length > 4 && <span className="flex size-7 items-center justify-center rounded-full bg-muted text-xs ring-2 ring-background">+{names.length - 4}</span>}
-        </span>
-      </button>
-      {/* Email utama tidak punya menu; tempatnya dikosongkan supaya kolomnya tetap lurus. */}
-      {item.primary ? <span className="w-8 shrink-0" /> : <Menu label={tr("Menu {0}", item.address)} items={menu} />}
-    </li>
-  )
-}
-
-/** Menambah alamat tanpa membuka dialog. */
-function QuickAddress({ domain }: { domain: string }) {
-  const { reload, open } = useWorkspace()
-  const [value, setValue] = useState("")
-  const form = useSubmit(async () => {
-    await api.admin.addAddress(`${value.trim().toLowerCase().split("@")[0]}@${domain}`, [])
-    setValue("")
-    await reload()
-  })
-  return (
-    <div className="flex flex-col gap-1.5 px-2 py-2">
-      <div className="flex flex-wrap gap-2">
-        <form className="flex min-w-0 flex-1 basis-64 gap-2" onSubmit={form.submit}>
-          <div className="relative min-w-0 flex-1">
-            <Input
-              value={value}
-              onChange={(e) => setValue(e.target.value)}
-              placeholder={tr("alamat baru")}
-              aria-label={tr("Alamat baru di {0}", domain)}
-              className="pr-[45%]"
-              autoCapitalize="none"
-              autoComplete="off"
-              spellCheck={false}
-              required
-            />
-            <span className="pointer-events-none absolute inset-y-0 right-2.5 flex max-w-[42%] items-center text-sm text-muted-foreground" aria-hidden>
-              <span className="truncate">@{domain}</span>
-            </span>
-          </div>
-          <Button type="submit" variant="outline" size="icon" disabled={form.busy} aria-label={tr("Tambah alamat di {0}", domain)}>
-            <PlusIcon />
-          </Button>
-        </form>
-        <Button variant="outline" onClick={() => open({ kind: "person", domain })}>
-          <UserPlusIcon />{tr(" Orang baru")}
-        </Button>
-      </div>
-      <FormError>{form.error}</FormError>
-    </div>
-  )
-}
-
-function DomainItem(props: { data: Overview; name: string; info?: DomainInfo; expanded: boolean; focused: boolean; onToggle: () => void }) {
-  const { data, name, info, expanded, focused } = props
-  const { owner, status, open, reload, go } = useWorkspace()
-  const ref = useRef<HTMLLIElement>(null)
-  useEffect(() => {
-    if (focused) ref.current?.scrollIntoView({ block: "center" })
-  }, [focused])
-  const addresses = data.addresses.filter((a) => a.domain === name)
-  const readers = [...new Set(addresses.flatMap((a) => a.users))]
-  const sources = status?.sources ?? []
-  const state = info && domainState(info)
-  const id = `domain-${name}`
-  const menu: MenuEntry[] = [
-    { label: tr("Panduan menghubungkan"), run: () => go("connect", name) },
-    ...sources
-      .filter((s) => s.id !== info?.source)
-      .map((s) => ({
-        label: tr("Pindahkan ke {0}", s.name),
-        run: () =>
-          open({
-            kind: "confirm",
-            ask: {
-              title: tr("Pindahkan {0} ke {1}?", name, s.name),
-              text: tr("Ini hanya mengubah susunan di Mailto. Domainnya sendiri dipindah lewat Cloudflare."),
-              action: tr("Pindahkan"),
-              run: async () => {
-                await api.admin.moveDomain(name, s.id)
-                await reload()
-              },
-            },
-          }),
-      })),
-    ...(addresses.length === 0
-      ? [
-          {
-            label: tr("Hapus domain"),
-            danger: true,
-            run: () =>
-              open({
-                kind: "confirm",
-                ask: {
-                  title: tr("Hapus domain {0}?", name),
-                  text: tr("Email baru ke domain ini ditolak. Pengaturan di Cloudflare tidak ikut berubah."),
-                  action: tr("Hapus"),
-                  run: async () => {
-                    await api.admin.deleteDomain(name)
-                    await reload()
-                  },
-                },
-              }),
-          },
-        ]
-      : []),
-  ]
-  return (
-    <li ref={ref} className={cn("rounded-xl border bg-background transition-shadow", focused && "ring-2 ring-primary")}>
-      <div className="flex items-center gap-1 pr-3">
-        <button
-          type="button"
-          aria-expanded={expanded}
-          aria-controls={id}
-          onClick={props.onToggle}
-          className="flex min-w-0 flex-1 items-center gap-3 rounded-xl p-3 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
-        >
-          <ChevronRightIcon
-            className={cn("size-4 shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none", expanded && "rotate-90")}
-            aria-hidden
-          />
-          {state && <StatusIcon tone={state.tone} />}
-          <span className="min-w-0 flex-1">
-            <span className="block truncate font-medium" title={name}>
-              {name}
-            </span>
-            <span className="block text-xs text-muted-foreground">
-              {tr("{0} alamat", addresses.length)}{state && ` · ${state.text}`}
-            </span>
-          </span>
-          <span className="hidden shrink-0 -space-x-2 @lg:flex" aria-hidden>
-            {readers.slice(0, 4).map((login) => (
-              <Avatar key={login} name={nameOf(data, login)} className="size-7 text-xs ring-2 ring-background" />
-            ))}
-            {readers.length > 4 && (
-              <span className="flex size-7 items-center justify-center rounded-full bg-muted text-xs ring-2 ring-background">+{readers.length - 4}</span>
-            )}
-          </span>
-        </button>
-        {owner && !info?.last_mail && (
-          <Button variant="outline" size="sm" onClick={() => go("connect", name)}>
-            {tr("Lanjutkan")}
-          </Button>
-        )}
-        {owner && <Menu label={tr("Menu domain {0}", name)} items={menu} />}
-      </div>
-      <Collapse open={expanded} id={id}>
-        <div className="border-t p-2">
-          {addresses.length === 0 && <p className="p-2 text-sm text-muted-foreground">{tr("Belum ada alamat. Email ke domain ini ditolak sampai ada alamatnya.")}</p>}
-          <ul>
-            {addresses.map((a) => (
-              <AddressRow key={a.address} data={data} item={a} />
-            ))}
-          </ul>
-          <QuickAddress domain={name} />
-        </div>
-      </Collapse>
-    </li>
-  )
-}
-
-/** Satu akun Cloudflare dengan jalurnya di kepala dan domain-domainnya di dalam. */
-function AccountCard({ source, count, children }: { source: Source; count: number; children: ReactNode }) {
-  const { status, open, reload, go } = useWorkspace()
-  const tunnels = status?.tunnels ?? []
-  const tunnel = tunnelOf(source, tunnels)
-  const state = sourceState(source)
-  const line = tunnel && tunnelState(tunnel)
-  const flowing = state.tone !== "todo" && line?.tone === "ok"
-  const wire = <span className={cn("h-0.5 min-w-3 flex-1", flowing ? "mail-flow-x" : "bg-border")} aria-hidden />
-  return (
-    <section className="flex flex-col gap-3 rounded-2xl border bg-muted/40 p-3 sm:p-4" aria-label={tr("Akun {0}", source.name)}>
+    <li className="group relative flex flex-col gap-4 rounded-2xl border p-4 transition-colors hover:border-primary/50 hover:bg-muted/40 sm:p-5">
       <div className="flex items-start gap-3">
-        <span className="relative flex size-11 shrink-0 items-center justify-center rounded-xl border bg-background">
-          <CloudIcon className="size-5 text-primary" aria-hidden />
-          <StatusIcon tone={state.tone} className="absolute -right-1.5 -bottom-1.5 ring-2 ring-background" />
-        </span>
+        <StatusIcon tone={state.tone} className="mt-0.5 size-6" />
         <div className="min-w-0 flex-1">
-          <h2 className="font-semibold wrap-anywhere">{source.name}</h2>
-          <p className="text-sm text-muted-foreground">{state.text}</p>
+          {/* Seluruh kartu bisa diklik, tetapi pembaca layar hanya menemukan satu tombol. */}
+          <button
+            type="button"
+            onClick={() => go("workspace", card.name)}
+            className="text-left font-semibold wrap-anywhere outline-none after:absolute after:inset-0 after:rounded-2xl focus-visible:after:ring-3 focus-visible:after:ring-ring/50"
+          >
+            {card.name}
+          </button>
+          <p className="text-xs text-muted-foreground">{state.text}</p>
         </div>
-        <Menu
-          className="mr-3"
-          label={tr("Menu akun {0}", source.name)}
-          items={[
-            { label: tr("Ubah"), run: () => open({ kind: "account", source }) },
-            {
-              label: tr("Buat secret baru"),
-              run: () =>
-                open({
-                  kind: "confirm",
-                  ask: {
-                    title: tr("Buat secret baru untuk {0}?", source.name),
-                    text: tr("Secret adalah kunci yang membuktikan email datang dari akunmu. Yang lama tetap berlaku sampai yang baru dipakai, jadi tidak ada email yang tertahan."),
-                    action: tr("Buat"),
-                    run: async () => {
-                      const { secret } = await api.admin.renewSource(source.id)
-                      await reload()
-                      // Setelah dialog konfirmasi menutup dirinya.
-                      setTimeout(() => open({ kind: "secret", source, secret }))
-                    },
-                  },
-                }),
-            },
-            {
-              label: tr("Hapus akun"),
-              danger: true,
-              run: () =>
-                open({
-                  kind: "confirm",
-                  ask: {
-                    title: tr("Hapus akun {0}?", source.name),
-                    text: tr("Email baru dari akun ini ditolak server dan tertahan di Cloudflare. Domain, alamat, dan email yang sudah masuk tetap ada."),
-                    action: tr("Hapus"),
-                    run: async () => {
-                      await api.admin.deleteSource(source.id)
-                      await reload()
-                    },
-                  },
-                }),
-            },
-          ]}
-        />
+        <ArrowRightIcon className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 motion-reduce:transition-none" aria-hidden />
       </div>
-
-      <div className="flex items-center gap-2 text-xs text-muted-foreground">
-        <CloudIcon className="size-4 shrink-0" aria-label="Cloudflare" />
-        {wire}
-        <button
-          type="button"
-          className="flex min-w-0 items-center gap-1.5 rounded-full border bg-background px-2.5 py-1 text-foreground outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
-          onClick={() => open({ kind: "tunnel", tunnel })}
-        >
-          {line ? <StatusIcon tone={line.tone} className="size-4" /> : <WaypointsIcon className="size-4 shrink-0" aria-hidden />}
-          <span className="truncate">
-            {tunnel ? tr("Jalur {0}: {1}", tunnel.name, line?.tone === "ok" ? tr("tersambung") : line?.tone === "wait" ? tr("menyambung") : tr("terputus")) : tr("Pasang jalur")}
+      <Spark values={card.days.map((d) => d.mails)} label={tr("{0} email dalam 14 hari terakhir", mails)} />
+      <dl className="grid grid-cols-4 gap-2">
+        {facts.map(([label, value]) => (
+          <div key={label} className="min-w-0">
+            <dt className="truncate text-xs text-muted-foreground">{label}</dt>
+            <dd className="truncate font-semibold tabular-nums">{value}</dd>
+          </div>
+        ))}
+      </dl>
+      <p className="mt-auto flex flex-wrap items-center gap-x-3 gap-y-1 border-t pt-3 text-xs text-muted-foreground">
+        <span>{tr("{0} alamat", addresses.length)}</span>
+        <span>{tr("{0} orang", people)}</span>
+        {rejected > 0 && <span>{tr("{0} ditolak", number(rejected))}</span>}
+        {owner && (
+          <span className="ml-auto flex min-w-0 items-center gap-1.5">
+            {tunnel && <StatusIcon tone={tunnelState(tunnel).tone} className="size-3.5" />}
+            <span className="truncate">{source ? source.name : tr("Belum punya akun")}</span>
           </span>
-        </button>
-        {wire}
-        <InboxIcon className="size-4 shrink-0" aria-label="Mailto" />
-      </div>
-
-      {count > 0 && <ul className="flex flex-col gap-2">{children}</ul>}
-      <Button variant="ghost" className="w-full border-dashed border-border" onClick={() => go("connect", `account:${source.id}`)}>
-        <PlusIcon /> {count === 0 && neverSeen(source) ? tr("Hubungkan domain pertama di akun ini") : tr("Domain di akun ini")}
-      </Button>
-    </section>
+        )}
+      </p>
+    </li>
   )
+}
+
+const SORTS = {
+  name: { label: tr("Urut nama"), by: (a: DomainCard, b: DomainCard) => a.name.localeCompare(b.name) },
+  mails: { label: tr("Paling ramai"), by: (a: DomainCard, b: DomainCard) => sum(b, "mails") - sum(a, "mails") },
+  spam: { label: tr("Spam terbanyak"), by: (a: DomainCard, b: DomainCard) => sum(b, "spam") - sum(a, "spam") },
+  bytes: { label: tr("Penyimpanan terbesar"), by: (a: DomainCard, b: DomainCard) => b.bytes - a.bytes },
 }
 
 const VIEWS = [
-  { id: "list", label: tr("Susunan"), icon: ListTreeIcon },
+  { id: "grid", label: tr("Kartu"), icon: LayoutGridIcon },
   { id: "map", label: tr("Peta"), icon: NetworkIcon },
 ] as const
 
-export function WorkspacePage({ data, focus }: { data: Overview; focus: string | null }) {
-  const { owner, summary, status, go } = useWorkspace()
-  const [view, setView] = useState<"list" | "map">("list")
+export function WorkspacePage({ data }: { data: Overview }) {
+  const { owner, status, go } = useWorkspace()
+  const [view, setView] = useState<"grid" | "map">("grid")
   const [query, setQuery] = useState("")
-  /** Pilihan orang; selain itu terbuka kalau domainnya sedikit atau sedang dituju. */
-  const [toggled, setToggled] = useState<Record<string, boolean>>({})
+  const [sort, setSort] = useState<keyof typeof SORTS>("name")
+  const { value: cards, error } = useLive(api.admin.workspaces)
   const q = query.trim().toLowerCase()
-  const sources = status?.sources ?? []
-  const info = new Map(summary?.domains.map((d) => [d.name, d]))
-
-  const matches = (d: string) =>
-    !q ||
-    d.includes(q) ||
-    data.addresses.some((a) => a.domain === d && (a.address.includes(q) || a.users.some((u) => `${u} ${nameOf(data, u)}`.toLowerCase().includes(q))))
-  const shown = data.domains.filter(matches)
-  const item = (d: string) => {
-    const expanded = toggled[d] ?? (q !== "" || d === focus || data.domains.length <= 3)
-    return (
-      <DomainItem
-        key={d}
-        data={data}
-        name={d}
-        info={info.get(d)}
-        expanded={expanded}
-        focused={d === focus}
-        onToggle={() => setToggled((t) => ({ ...t, [d]: !expanded }))}
-      />
-    )
-  }
-  const loose = shown.filter((d) => !sources.some((s) => s.id === info.get(d)?.source))
-
+  const matches = (c: DomainCard) =>
+    !q || c.name.includes(q) || data.addresses.some((a) => a.domain === c.name && (a.address.includes(q) || a.users.some((u) => `${u} ${nameOf(data, u)}`.toLowerCase().includes(q))))
+  const shown = cards?.filter(matches).sort(SORTS[sort].by) ?? []
+  const many = (cards?.length ?? 0) > 3
   return (
     <>
       <div className="flex flex-wrap gap-2">
-        {view === "map" ? (
-          <p className="flex-1 basis-full self-center text-sm text-muted-foreground @2xl:basis-40">{tr("Sorot atau klik untuk melihat siapa membaca apa.")}</p>
-        ) : data.domains.length <= 3 && data.addresses.length <= 12 ? (
-          // Daftar pendek tidak perlu disaring; pencarian umum ada di atas.
-          <span className="flex-1" />
-        ) : (
-          <Input
-            type="search"
-            className="basis-full @2xl:flex-1 @2xl:basis-40"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder={tr("Cari domain, alamat, atau orang")}
-            aria-label={tr("Cari di workspace")}
-          />
+        {view === "grid" && many && (
+          <>
+            <Input
+              type="search"
+              className="basis-full @2xl:flex-1 @2xl:basis-40"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder={tr("Cari domain, alamat, atau orang")}
+              aria-label={tr("Cari di workspace")}
+            />
+            <select className={cn(SELECT, "w-auto")} aria-label={tr("Urutan")} value={sort} onChange={(e) => setSort(e.target.value as keyof typeof SORTS)}>
+              {Object.entries(SORTS).map(([id, s]) => (
+                <option key={id} value={id}>
+                  {s.label}
+                </option>
+              ))}
+            </select>
+          </>
         )}
+        {(view === "map" || !many) && <span className="flex-1" />}
         <div className="flex rounded-lg border p-0.5" role="group" aria-label={tr("Tampilan")}>
           {VIEWS.map(({ id, label, icon: Icon }) => (
             <button
@@ -378,9 +135,14 @@ export function WorkspacePage({ data, focus }: { data: Overview; focus: string |
           ))}
         </div>
         {owner && (
-          <Button onClick={() => go("connect")}>
-            <PlusIcon />{tr(" Hubungkan domain")}
-          </Button>
+          <>
+            <Button variant="outline" onClick={() => go("tunnels")}>
+              <WaypointsIcon /> {tr("Jalur masuk##menu")}
+            </Button>
+            <Button onClick={() => go("connect")}>
+              <PlusIcon /> {tr("Hubungkan domain")}
+            </Button>
+          </>
         )}
       </div>
 
@@ -394,46 +156,32 @@ export function WorkspacePage({ data, focus }: { data: Overview; focus: string |
           </div>
         </div>
       )}
+      <FormError>{error}</FormError>
 
       {view === "map" ? (
         <WorkspaceMap data={data} />
-      ) : owner ? (
-        <div className="flex flex-col gap-4">
-          {sources
-            .map((s) => ({ s, domains: shown.filter((d) => info.get(d)?.source === s.id) }))
-            .filter(({ domains }) => !q || domains.length > 0)
-            .map(({ s, domains }) => (
-              <AccountCard key={s.id} source={s} count={domains.length}>
-                {domains.map(item)}
-              </AccountCard>
-            ))}
-          {loose.length > 0 && (
-            <section className="flex flex-col gap-3 rounded-2xl border border-dashed p-3 sm:p-4" aria-label={tr("Domain tanpa akun")}>
-              <div className="flex items-start gap-3">
-                <UnplugIcon className="mt-0.5 size-5 shrink-0 text-muted-foreground" aria-hidden />
-                <div>
-                  <h2 className="font-semibold">{tr("Belum masuk akun mana pun")}</h2>
-                  <p className="text-sm text-muted-foreground">{tr("Pindah sendiri ke akunnya saat email pertama datang, atau pilih lewat menu domainnya.")}</p>
-                </div>
-              </div>
-              <ul className="flex flex-col gap-2">{loose.map(item)}</ul>
-            </section>
-          )}
-          {sources.length === 0 && loose.length === 0 && !q && (
-            <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed p-8 text-center">
-              <CloudIcon className="size-8 text-primary" aria-hidden />
-              <div>
-                <h2 className="font-semibold">{tr("Mulai dari satu domain")}</h2>
-                <p className="text-sm text-muted-foreground">{tr("Mailto memandu dari Cloudflare sampai email pertamamu masuk.")}</p>
-              </div>
-              <Button onClick={() => go("connect")}>{tr("Hubungkan domain")}</Button>
-            </div>
-          )}
+      ) : !cards ? (
+        <div className="grid gap-4 @3xl:grid-cols-2">
+          <Skeleton className="h-64" />
+          <Skeleton className="h-64" />
+        </div>
+      ) : cards.length === 0 ? (
+        <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed p-8 text-center">
+          <CloudIcon className="size-8 text-primary" aria-hidden />
+          <div>
+            <h2 className="font-semibold">{tr("Mulai dari satu domain")}</h2>
+            <p className="text-sm text-muted-foreground">{tr("Mailto memandu dari Cloudflare sampai email pertamamu masuk.")}</p>
+          </div>
+          {owner && <Button onClick={() => go("connect")}>{tr("Hubungkan domain")}</Button>}
         </div>
       ) : (
-        <ul className="flex flex-col gap-2">{shown.map(item)}</ul>
+        <ul className="grid gap-4 @3xl:grid-cols-2">
+          {shown.map((c) => (
+            <Card key={c.name} data={data} card={c} />
+          ))}
+        </ul>
       )}
-      {q && shown.length === 0 && view === "list" && <p className="text-sm text-muted-foreground">{tr("Tidak ada yang cocok.")}</p>}
+      {q && shown.length === 0 && <p className="text-sm text-muted-foreground">{tr("Tidak ada yang cocok.")}</p>}
     </>
   )
 }

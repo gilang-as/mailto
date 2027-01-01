@@ -13,7 +13,9 @@ const PATHS: Record<Section, string> = {
   security: "security",
   appearance: "appearance",
   activity: "activity",
-  internet: "internet",
+  tunnels: "tunnels",
+  groups: "groups",
+  ai: "ai",
   tags: "tags",
 }
 

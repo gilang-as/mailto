@@ -2,7 +2,7 @@ import type { DomainInfo, Overview, Source, Status, Summary, Tunnel, User } from
 import { ago } from "@/lib/format"
 import { tr } from "@/lib/i18n"
 
-export type Section = "overview" | "workspace" | "connect" | "people" | "rules" | "activity" | "account" | "security" | "appearance" | "internet" | "tags"
+export type Section = "overview" | "workspace" | "connect" | "people" | "rules" | "activity" | "account" | "security" | "appearance" | "tunnels" | "groups" | "ai" | "tags"
 
 export type Tone = "ok" | "wait" | "bad" | "todo" | "off"
 export type State = { tone: Tone; text: string }
@@ -20,7 +20,7 @@ export type Issue = {
 }
 
 export const isUp = (t: Tunnel) => t.status?.state === "connected"
-const isDown = (t: Tunnel) => !t.readable || t.status?.state === "stopped"
+const isDown = (t: Tunnel) => t.enabled && (!t.readable || t.status?.state === "stopped")
 
 /** Pesan cloudflared diterjemahkan ke hal yang bisa dilakukan. */
 export function tunnelProblem(t: Tunnel): string | null {
@@ -33,6 +33,7 @@ export function tunnelProblem(t: Tunnel): string | null {
 
 export function tunnelState(t: Tunnel): State {
   if (isUp(t)) return { tone: "ok", text: tr("Tersambung {0}", ago(t.status!.since)) }
+  if (!t.enabled) return { tone: "off", text: tr("Dihentikan. Email baru menunggu di Cloudflare.") }
   const problem = tunnelProblem(t)
   return problem ? { tone: "bad", text: problem } : { tone: "wait", text: tr("Sedang menyambung") }
 }
@@ -43,9 +44,19 @@ export function sourceState(s: Source): State {
   return { tone: "ok", text: tr("Terhubung, terakhir aktif {0}", ago(s.last_seen!)) }
 }
 
-export function domainState(d: DomainInfo): State {
+export function domainState(d: Pick<DomainInfo, "last_mail">): State {
   if (d.last_mail) return { tone: "ok", text: tr("Email terakhir {0}", ago(d.last_mail)) }
   return { tone: "todo", text: tr("Belum pernah menerima email") }
+}
+
+/** Keadaan domain beserta jalannya. Jalur yang putus lebih penting daripada email terakhir. */
+export function domainHealth(d: Pick<DomainInfo, "source" | "last_mail">, status: Status | null): State {
+  if (status?.storage === false) return { tone: "bad", text: tr("Email baru tertahan, penyimpanan tidak menyala") }
+  const source = status?.sources?.find((s) => s.id === d.source)
+  const tunnel = source && tunnelOf(source, status?.tunnels ?? [])
+  if (tunnel && tunnel.enabled && tunnelState(tunnel).tone === "bad") return { tone: "bad", text: tr("Email baru tertahan, jalur {0} terputus", tunnel.name) }
+  if (tunnel && !tunnel.enabled) return { tone: "bad", text: tr("Email baru tertahan, jalur {0} dihentikan", tunnel.name) }
+  return domainState(d)
 }
 
 /** Jalur yang dipakai sebuah akun. */
@@ -77,8 +88,17 @@ export function findIssues(user: User, status: Status | null): Issue[] {
       title: tr("Jalur {0} terputus", t.name),
       text: tunnelProblem(t) ?? "",
       action: tr("Perbaiki"),
-      section: "workspace",
+      section: "tunnels",
       detail: t.status?.last_error,
+    })
+  for (const t of tunnels.filter((t) => !t.enabled))
+    out.push({
+      id: `tunnel-${t.id}`,
+      level: "todo",
+      title: tr("Jalur {0} dihentikan", t.name),
+      text: tr("Email yang lewat jalur ini menunggu di Cloudflare sampai dijalankan lagi."),
+      action: tr("Jalankan"),
+      section: "tunnels",
     })
   const renewing = sources.filter((s) => s.renewing)
   if (renewing.length > 0)
@@ -87,8 +107,8 @@ export function findIssues(user: User, status: Status | null): Issue[] {
       level: "todo",
       title: tr("Secret baru belum dipakai: {0}", names(renewing)),
       text: tr("Tempel secret barunya di Cloudflare. Sampai saat itu yang lama tetap berlaku."),
-      action: tr("Buka workspace"),
-      section: "workspace",
+      action: tr("Buka jalur masuk"),
+      section: "tunnels",
     })
   // Akun pertama yang belum terhubung sudah ada di daftar persiapan.
   const waiting = sources.filter(neverSeen)
@@ -98,8 +118,8 @@ export function findIssues(user: User, status: Status | null): Issue[] {
       level: "todo",
       title: tr("{0} akun Cloudflare belum terhubung", waiting.length),
       text: tr("{0}. Email dari domain di akun itu belum masuk ke sini.", names(waiting)),
-      action: tr("Buka workspace"),
-      section: "workspace",
+      action: tr("Buka jalur masuk"),
+      section: "tunnels",
     })
   if (!user.login.includes("@"))
     out.push({

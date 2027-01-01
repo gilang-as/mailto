@@ -44,3 +44,11 @@ export function fileSize(bytes: number) {
   if (bytes < 1024 ** 3) return `${(bytes / 1024 ** 2).toFixed(1)} MB`
   return `${(bytes / 1024 ** 3).toFixed(1)} GB`
 }
+
+/** Lama waktu, dalam satuan yang paling pas. */
+export function duration(seconds: number) {
+  if (seconds < 60) return tr("{0} detik", seconds)
+  if (seconds < 3600) return tr("{0} menit", Math.round(seconds / 60))
+  if (seconds < 172_800) return tr("{0} jam", Math.round(seconds / 3600))
+  return tr("{0} hari", Math.round(seconds / 86_400))
+}

@@ -26,7 +26,7 @@ export function CommandPalette(props: { domains: Domain[]; onMail: (f: Partial<F
     ...(ready
       ? [
           { id: "new-person", group: CREATE, icon: UserPlusIcon, label: tr("Tambah orang"), words: tr("buat user akun baru"), run: () => open({ kind: "person" }) },
-          { id: "new-address", group: CREATE, icon: PlusIcon, label: tr("Tambah alamat bersama"), words: tr("buat email baru"), run: () => open({ kind: "address" }) },
+          { id: "new-address", group: CREATE, icon: PlusIcon, label: tr("Buat grup"), words: tr("buat email baru"), run: () => open({ kind: "address" }) },
         ]
       : []),
     ...(owner ? [{ id: "connect", group: CREATE, icon: GlobeIcon, label: tr("Hubungkan domain"), words: tr("tambah cloudflare akun baru tunnel"), run: () => go("connect") }] : []),
@@ -48,7 +48,7 @@ export function CommandPalette(props: { domains: Domain[]; onMail: (f: Partial<F
     ...(data?.domains.map((d) => ({ id: `d-${d}`, group: tr("Kelola domain"), icon: GlobeIcon, label: d, run: () => go("workspace", d) })) ?? []),
     ...(data?.addresses
       .filter((a) => !a.primary)
-      .map((a) => ({ id: `a-${a.address}`, group: tr("Atur pembaca"), icon: AtSignIcon, label: a.address, run: () => open({ kind: "address", address: a.address }) })) ?? []),
+      .map((a) => ({ id: `a-${a.address}`, group: tr("Grup"), icon: AtSignIcon, label: a.address, hint: a.name, run: () => open({ kind: "address", address: a.address }) })) ?? []),
   ]
   const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean)
   const found = items.filter((i) => words.every((w) => `${i.label} ${i.hint ?? ""} ${i.words ?? ""} ${i.group}`.toLowerCase().includes(w)))

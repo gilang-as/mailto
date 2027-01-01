@@ -47,8 +47,8 @@ export function WorkspaceDialogs({ dialog, onClose }: { dialog: DialogState | nu
         }
       case "address":
         return {
-          title: dialog.address ?? tr("Tambah alamat"),
-          text: dialog.address ? tr("Pilih orang yang boleh membaca email ke alamat ini.") : tr("Untuk dipakai bersama, misalnya sales atau halo."),
+          title: dialog.address ? tr("Ubah {0}", dialog.address) : tr("Buat grup"),
+          text: tr("Satu alamat yang dibaca beberapa orang, misalnya tech atau cs."),
           body: data ? <AddressForm data={data} address={dialog.address} domain={dialog.domain} onDone={onClose} /> : waiting,
         }
       case "account":

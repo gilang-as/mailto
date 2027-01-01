@@ -433,7 +433,11 @@ impl Deref for Transaction<'_> {
 }
 impl Drop for Transaction<'_> {
     fn drop(&mut self) {
-        if self.open && let Err(e) = self.conn.execute_batch("ROLLBACK") {
+        if !self.open {
+            return;
+        }
+        let done = self.conn.execute_batch("ROLLBACK");
+        if let Err(e) = done {
             tracing::warn!("transaksi tidak bisa dibatalkan: {e}");
         }
     }

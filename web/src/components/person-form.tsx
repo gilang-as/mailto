@@ -402,9 +402,7 @@ export function AccessForm({ member, onDone }: { member: Member; onDone: (grante
 /** Semua yang perlu dikirim, dalam satu pesan siap salin. */
 export function GrantedAccess({ granted, onAgain }: { granted: Granted; onAgain: () => void }) {
   const { name, login, access } = granted
-  const { status } = useWorkspace()
-  // Kalau inbox sudah terbuka dari internet, linknya bisa dipakai dari mana saja.
-  const origin = status?.inbox.host ? `https://${status.inbox.host}` : location.origin
+  const origin = location.origin
   const link = "token" in access ? `${origin}/#invite=${access.token}` : null
   const message = link
     ? tr("Halo {0}, email barumu {1} sudah siap. Buka link ini untuk membuat password (berlaku 7 hari): {2}", name, login, link)
