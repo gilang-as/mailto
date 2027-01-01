@@ -28,6 +28,35 @@ export function playFace(el: Element, action: string) {
   return () => clearTimeout(timer)
 }
 
+type Pointer = { x: number; y: number; active: boolean; influence: number; lastMove: number }
+
+/**
+ * BoopFace hanya mengikuti kursor sampai 2,55 kali ukurannya, jadi avatar kecil di menu hampir tidak pernah melihat ke sana. Di sini
+ * arahnya dihitung dari mana pun di layar. Memakai bagian dalam pustakanya, yang versinya dikunci di package.json: kalau
+ * bentuknya berubah, perilaku aslinya yang dipakai.
+ */
+function followAnywhere(el: Element) {
+  const inner = el as unknown as { _pointer?: Pointer; _pointerFollowEnabled?: boolean; _boredRoutine?: unknown; _resumeFrames?: () => void; _onPointerMove?: (e: PointerEvent) => void }
+  const pointer = inner._pointer
+  if (!pointer || !inner._onPointerMove) return
+  inner._onPointerMove = (e) => {
+    if (inner._pointerFollowEnabled === false) return
+    const r = el.getBoundingClientRect()
+    const dx = e.clientX - r.left - r.width / 2
+    const dy = e.clientY - r.top - r.height / 2
+    const far = Math.max(Math.hypot(dx, dy), 200)
+    // 48 dan 34 adalah lirikan terjauh matanya.
+    pointer.x = (dx / far) * 48
+    pointer.y = (dy / far) * 34
+    pointer.active = true
+    pointer.influence = 1
+    // Pustakanya berhenti melihat 0,9 detik setelah waktu ini; ditambah supaya tidak langsung berpaling saat kursor diam.
+    pointer.lastMove = performance.now() + 4000
+    inner._boredRoutine = null
+    inner._resumeFrames?.()
+  }
+}
+
 /** Wajah yang mengikuti kursor. Dengan `live`, ia juga bereaksi pada yang terjadi di halaman. */
 export function FaceView({ face, size, live, className, onReady }: { face: Face; size: number; live?: boolean; className?: string; onReady?: (el: Element) => void }) {
   const [el, setEl] = useState<Element | null>(null)
@@ -71,6 +100,7 @@ export function FaceView({ face, size, live, className, onReady }: { face: Face;
         antenna={size >= 64}
         autoSleep={live ? 300_000 : 0}
         onReady={(ready) => {
+          followAnywhere(ready)
           setEl(ready)
           onReady?.(ready)
         }}
