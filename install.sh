@@ -184,6 +184,15 @@ packages() {
   { apt-get update -qq -o DPkg::Lock::Timeout=180 && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq -o DPkg::Lock::Timeout=180 "${need[@]}"; } >"$WORK/apt.log" 2>&1 </dev/null || { tail -20 "$WORK/apt.log" >&2; die "apt-get gagal." "apt-get failed."; }
 }
 
+# A short network problem must not stop an install or an update, whatever curl calls it.
+fetch() { # fetch <url> <file>
+  local try
+  for try in 1 2 3 4 5; do
+    curl -fL --proto '=https' --connect-timeout 20 -sS -o "$2" "$1" && return
+    [ "$try" = 5 ] || sleep $((try * 2))
+  done
+  return 1
+}
 # unpack <package>: download it, check its checksum, then extract it to $WORK/<package>.
 unpack() {
   local file=$1-linux-$ARCH.tar.gz dir=${FROM:-$WORK} f url=$REPO/releases/latest/download
@@ -191,7 +200,7 @@ unpack() {
   if [ -z "$FROM" ]; then
     say "Mengunduh $file" "Downloading $file"
     for f in "$file" "$file.sha256"; do
-      curl -fL --proto '=https' --retry 3 -sS -o "$WORK/$f" "$url/$f" || die "Gagal mengunduh $f." "Could not download $f."
+      fetch "$url/$f" "$WORK/$f" || die "Gagal mengunduh $f." "Could not download $f."
     done
   fi
   (cd "$dir" && sha256sum --status -c "$file.sha256") || die "$file rusak atau tidak lengkap." "$file is damaged or incomplete."
@@ -346,6 +355,7 @@ UNIT
 # Run by mailto-update.service. The inbox shows the word in $UPDATE/status.
 set -uo pipefail
 status() { printf '%s\\n' "\$1" >$UPDATE/status.new && chmod 0644 $UPDATE/status.new && mv -f $UPDATE/status.new $UPDATE/status; }
+$(declare -f fetch)
 rm -f $DATA/update-request
 status running
 work=\$(mktemp -d)
@@ -354,7 +364,7 @@ from=\${MAILTO_UPDATE_FROM:-}
 if [ "\$from" ]; then
   cp "\$from/install.sh" "\$work/" && bash "\$work/install.sh" --yes --from "\$from"
 else
-  curl -fL --proto '=https' --retry 3 -sS -o "\$work/install.sh" $REPO/releases/latest/download/install.sh && bash -n "\$work/install.sh" && bash "\$work/install.sh" --yes
+  fetch $REPO/releases/latest/download/install.sh "\$work/install.sh" && bash -n "\$work/install.sh" && bash "\$work/install.sh" --yes
 fi && status done || { status failed; exit 1; }
 CMD
   chmod 0755 "$BIN/mailto-update.new" && mv -f "$BIN/mailto-update.new" "$BIN/mailto-update"
