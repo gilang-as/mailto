@@ -1,4 +1,4 @@
-//! Verifikasi dua langkah (TOTP, RFC 6238).
+//! Two-step verification (TOTP, RFC 6238).
 
 use std::sync::Arc;
 
@@ -29,9 +29,9 @@ use crate::{
 
 pub const SCHEMA_6: &str = "
     BEGIN;
-    ALTER TABLE users ADD COLUMN totp BLOB; -- terenkripsi; NULL berarti belum menyala
-    ALTER TABLE users ADD COLUMN totp_new BLOB; -- menunggu kode pertama
-    ALTER TABLE users ADD COLUMN totp_step INTEGER NOT NULL DEFAULT 0; -- kode terakhir yang dipakai
+    ALTER TABLE users ADD COLUMN totp BLOB; -- encrypted; NULL means it is not on
+    ALTER TABLE users ADD COLUMN totp_new BLOB; -- waiting for the first code
+    ALTER TABLE users ADD COLUMN totp_step INTEGER NOT NULL DEFAULT 0; -- the last code that was used
     CREATE TABLE recovery_codes (
         user_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,
         code TEXT NOT NULL,
@@ -42,10 +42,10 @@ pub const SCHEMA_6: &str = "
 
 const STEP: i64 = 30;
 const RECOVERY_CODES: usize = 8;
-pub const WRONG_CODE: &str = "Kode salah atau sudah dipakai. Tunggu kode berikutnya, lalu coba lagi.";
+pub const WRONG_CODE: &str = "Wrong or already used code. Wait for the next code, then try again.";
 
 fn code_at(key: &[u8], step: i64) -> String {
-    let mut mac = Hmac::<Sha1>::new_from_slice(key).expect("panjang kunci bebas");
+    let mut mac = Hmac::<Sha1>::new_from_slice(key).expect("any key length works");
     mac.update(&step.to_be_bytes());
     let h = mac.finalize().into_bytes();
     let at = (h[19] & 15) as usize;
@@ -53,7 +53,7 @@ fn code_at(key: &[u8], step: i64) -> String {
     format!("{:06}", n % 1_000_000)
 }
 
-/// Jam HP boleh meleset satu langkah. Kode yang sudah dipakai, atau yang lebih lama, ditolak.
+/// The phone's clock may be off by one step. Codes that were already used, or older ones, are refused.
 fn matching_step(key: &[u8], code: &str, time: i64, last: i64) -> Option<i64> {
     let current = time / STEP;
     (current - 1..=current + 1).filter(|s| *s > last).find(|s| bool::from(code_at(key, *s).as_bytes().ct_eq(code.as_bytes())))
@@ -74,7 +74,7 @@ fn unhex(text: &str) -> Option<Vec<u8>> {
     (0..text.len()).step_by(2).map(|i| u8::from_str_radix(text.get(i..i + 2)?, 16).ok()).collect()
 }
 
-/// Kode pemulihan boleh diketik tanpa tanda hubung.
+/// Backup codes may be typed without the hyphen.
 fn plain(code: &str) -> String {
     code.chars().filter(char::is_ascii_alphanumeric).collect::<String>().to_lowercase()
 }
@@ -85,7 +85,7 @@ fn use_code(tx: &Transaction, vault: &Vault, id: i64, code: &str) -> sql::Result
     if code.len() != 6 {
         return Ok(tx.execute("DELETE FROM recovery_codes WHERE user_id = ? AND code = ?", params![id, auth::digest(&code)])? == 1);
     }
-    // Kalau kunci S3 pernah diganti, rahasianya tidak terbuka dan hanya kode pemulihan yang berlaku.
+    // If the S3 keys were ever replaced, the secret cannot be opened and only backup codes work.
     let key = sealed.and_then(|s| vault.open(&s)).and_then(|s| unhex(&s));
     let Some(step) = key.and_then(|k| matching_step(&k, &code, now(), last)) else { return Ok(false) };
     tx.execute("UPDATE users SET totp_step = ? WHERE id = ?", [step, id])?;
@@ -106,7 +106,7 @@ fn turn_off(tx: &Transaction, id: i64) -> sql::Result<()> {
 }
 
 impl Db {
-    /// Memeriksa dan langsung menghanguskan kodenya.
+    /// Checks the code and uses it up right away.
     pub async fn use_code(&self, vault: &Vault, id: i64, code: String) -> Result<bool> {
         let vault = vault.clone();
         Ok(self.write(move |tx| use_code(tx, &vault, id, &code).map(Ok)).await?.unwrap_or(false))
@@ -115,20 +115,20 @@ impl Db {
     async fn start_totp(&self, id: i64, sealed: Vec<u8>) -> Result<Checked<()>> {
         self.write(move |tx| {
             let n = tx.execute("UPDATE users SET totp_new = ? WHERE id = ? AND totp IS NULL", params![sealed, id])?;
-            Ok(if n == 1 { Ok(()) } else { Err("Verifikasi dua langkah sudah menyala") })
+            Ok(if n == 1 { Ok(()) } else { Err("Two-step verification is already on") })
         })
         .await
     }
 
-    /// Menyala setelah kode pertama benar. Perangkat lain dikeluarkan.
+    /// Turns on after the first correct code. Other devices are signed out.
     async fn enable_totp(&self, vault: &Vault, id: i64, code: String, codes: Vec<String>, session: String) -> Result<Checked<()>> {
         let vault = vault.clone();
         self.write(move |tx| {
             let user = actor(tx, id)?;
             let sealed: Option<Vec<u8>> = tx.query_row("SELECT totp_new FROM users WHERE id = ? AND totp IS NULL", [id], |r| r.get(0)).optional()?.flatten();
-            let Some(key) = sealed.and_then(|s| vault.open(&s)).and_then(|s| unhex(&s)) else { return Ok(Err("Mulai lagi dari awal")) };
+            let Some(key) = sealed.and_then(|s| vault.open(&s)).and_then(|s| unhex(&s)) else { return Ok(Err("Start again from the beginning")) };
             let Some(step) = matching_step(&key, &plain(&code), now(), 0) else {
-                return Ok(Err("Kode salah. Pastikan jam di HP diatur otomatis, lalu coba kode berikutnya."));
+                return Ok(Err("Wrong code. Make sure your phone sets its clock automatically, then try the next code."));
             };
             tx.execute("UPDATE users SET totp = totp_new, totp_new = NULL, totp_step = ? WHERE id = ?", [step, id])?;
             new_codes(tx, id, &codes)?;
@@ -159,7 +159,7 @@ impl Db {
         .await
     }
 
-    /// Untuk orang yang kehilangan HP dan kode pemulihannya.
+    /// For people who lost their phone and their backup codes.
     pub async fn reset_totp(&self, by: i64, id: i64) -> Result<Checked<()>> {
         self.write(move |tx| {
             let by = actor(tx, by)?;
@@ -174,11 +174,11 @@ impl Db {
         .await
     }
 
-    /// Jalan terakhir untuk super admin, dijalankan di server.
+    /// The last resort for a super admin, run on the server.
     pub async fn reset_totp_by_login(&self, login: String) -> Result<Checked<()>> {
         self.write(move |tx| {
             let Some(id) = tx.query_row("SELECT id FROM users WHERE login = ?", [&login], |r| r.get(0)).optional()? else {
-                return Ok(Err("Akun tidak ditemukan"));
+                return Ok(Err("Account not found"));
             };
             turn_off(tx, id)?;
             log(tx, "server", "totp.reset", &login, "")?;
@@ -188,7 +188,7 @@ impl Db {
     }
 }
 
-/// Boleh dipakai sebelum dua langkah menyala, karena untuk menyalakannya.
+/// May be used before two-step verification is on, because it is what turns it on.
 pub const ENROLL: [&str; 2] = ["/api/totp/start", "/api/totp/enable"];
 
 pub fn member() -> Router<Arc<Ui>> {
@@ -226,17 +226,17 @@ pub async fn check_password(ui: &Ui, user: &User, password: String) -> ui::Resul
     }
     let stored = ui.db.credentials(user.login.clone()).await?.map(|c| c.password);
     if !auth::verify(password, stored).await? {
-        return Err(bad("Password salah"));
+        return Err(bad("Wrong password"));
     }
     ui.limiter.clear(&key);
     Ok(())
 }
 
-/// Percobaan dihitung sebelum diperiksa, dan tidak dibedakan per alamat IP: hanya ada sejuta kemungkinan kode.
+/// Attempts are counted before checking, and not separated by IP address: there are only a million possible codes.
 pub async fn check_code(ui: &Ui, id: i64, code: String) -> ui::Result<()> {
-    let key = format!("kode {id}");
+    let key = format!("code {id}");
     if !ui.limiter.take(&key, MAX_FAILS) {
-        tracing::warn!(user = id, "terlalu banyak kode dua langkah yang salah, padahal passwordnya benar");
+        tracing::warn!(user = id, "too many wrong two-step codes, although the password is correct");
         return Err(too_many());
     }
     if !ui.db.use_code(&ui.vault, id, code).await? {
@@ -249,7 +249,7 @@ pub async fn check_code(ui: &Ui, id: i64, code: String) -> ui::Result<()> {
 async fn start(State(ui): App, Extension(user): Extension<User>, Json(b): Json<PasswordBody>) -> ui::Result<Response> {
     check_password(&ui, &user, b.password).await?;
     let hex = auth::token()?[..40].to_owned();
-    let secret = base32(&unhex(&hex).ok_or_else(|| anyhow!("token bukan hex"))?);
+    let secret = base32(&unhex(&hex).ok_or_else(|| anyhow!("the token is not hex"))?);
     ui.db.start_totp(user.id, ui.vault.seal(&hex)?).await?.map_err(bad)?;
     let uri = format!("otpauth://totp/Mailto:{}?secret={secret}&issuer=Mailto", utf8_percent_encode(&user.login, NON_ALPHANUMERIC));
     let qr = qrcodegen::QrCode::encode_text(&uri, qrcodegen::QrCodeEcc::Medium).map_err(|e| anyhow!("qr: {e}"))?;
@@ -266,7 +266,7 @@ fn recovery_codes() -> Result<Vec<String>> {
 }
 
 async fn enable(State(ui): App, Extension(user): Extension<User>, Extension(session): Extension<ui::SessionId>, Json(b): Json<CodeBody>) -> ui::Result<Response> {
-    let key = format!("kode {}", user.id);
+    let key = format!("code {}", user.id);
     if !ui.limiter.take(&key, MAX_FAILS) {
         return Err(too_many());
     }
@@ -292,7 +292,7 @@ async fn disable(State(ui): App, Extension(user): Extension<User>, Json(b): Json
 
 async fn reset(State(ui): App, Extension(me): Extension<User>, Path(id): Path<i64>) -> ui::Result<StatusCode> {
     if me.id == id {
-        return Err(bad("Matikan punyamu sendiri lewat Akun saya"));
+        return Err(bad("Turn off your own in My account"));
     }
     done(ui.db.reset_totp(me.id, id).await?)
 }
@@ -316,8 +316,8 @@ mod tests {
     fn code_works_once_and_expires() {
         let key = b"12345678901234567890";
         assert_eq!(matching_step(key, "287082", 59, 0), Some(1));
-        assert_eq!(matching_step(key, "287082", 89, 0), Some(1)); // jam meleset satu langkah
-        assert_eq!(matching_step(key, "287082", 59, 1), None); // sudah dipakai
+        assert_eq!(matching_step(key, "287082", 89, 0), Some(1)); // clock off by one step
+        assert_eq!(matching_step(key, "287082", 59, 1), None); // already used
         assert_eq!(matching_step(key, "287082", 120, 0), None);
         assert_eq!(matching_step(key, "", 59, 0), None);
     }

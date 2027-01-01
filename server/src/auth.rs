@@ -1,4 +1,4 @@
-//! Password, token acak, dan pembatas percobaan login.
+//! Passwords, random tokens and the limit on login attempts.
 
 use std::{collections::HashMap, sync::Mutex, time::{Duration, Instant}};
 
@@ -9,7 +9,7 @@ use tokio::sync::Semaphore;
 
 pub const MIN_PASSWORD: usize = 10;
 const MAX_PASSWORD: usize = 256;
-/// Tiap hash memakai sekitar 19 MB memori, jadi jumlah yang berjalan bersamaan dibatasi.
+/// Every hash uses about 19 MB of memory, so the number running at the same time is limited.
 static HASHING: Semaphore = Semaphore::const_new(4);
 
 pub fn valid_password(p: &str) -> bool {
@@ -20,20 +20,20 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-/// Token 256 bit untuk sesi dan undangan.
+/// 256-bit token for sessions and invitations.
 pub fn token() -> Result<String> {
     let mut b = [0u8; 32];
-    getrandom::fill(&mut b).map_err(|e| anyhow!("acak: {e}"))?;
+    getrandom::fill(&mut b).map_err(|e| anyhow!("random: {e}"))?;
     Ok(hex(&b))
 }
 
-/// Kode setup atau password sementara yang mudah diketik, 80 bit.
+/// Setup code or temporary password that is easy to type, 80 bits.
 pub fn readable_code() -> Result<String> {
     let t = token()?;
     Ok([&t[..5], &t[5..10], &t[10..15], &t[15..20]].join("-"))
 }
 
-/// Database hanya menyimpan hash, supaya salinan database tidak bisa dipakai untuk masuk.
+/// The database only stores hashes, so a copy of the database cannot be used to sign in.
 pub fn digest(token: &str) -> String {
     hex(&Sha256::digest(token.as_bytes()))
 }
@@ -46,7 +46,7 @@ pub async fn hash(password: String) -> Result<String> {
     .await?
 }
 
-/// `None` (user tidak ada) tetap menghitung hash, supaya lamanya jawaban tidak membocorkan username.
+/// `None` (no such user) still computes a hash, so the response time does not reveal usernames.
 pub async fn verify(password: String, stored: Option<String>) -> Result<bool> {
     if password.len() > MAX_PASSWORD {
         return Ok(false);
@@ -62,15 +62,15 @@ pub async fn verify(password: String, stored: Option<String>) -> Result<bool> {
     .await?)
 }
 
-/// Menahan tebak-tebakan: sekian kegagalan per kunci dalam satu jendela waktu.
+/// Slows down guessing: a number of failures per key within one time window.
 #[derive(Default)]
 pub struct Limiter(Mutex<HashMap<String, (u32, Instant)>>);
 
 const WINDOW: Duration = Duration::from_secs(15 * 60);
 
 impl Limiter {
-    /// Mencatat satu percobaan, atau `false` kalau jatahnya habis. Dihitung sebelum diperiksa, supaya banyak
-    /// tebakan yang dikirim bersamaan tidak lolos semua.
+    /// Records one attempt, or returns `false` if none are left. Counted before checking, so many
+    /// guesses sent at the same time do not all get through.
     pub fn take(&self, key: &str, max: u32) -> bool {
         let mut map = self.0.lock().unwrap();
         if map.len() > 10_000 {
@@ -87,7 +87,7 @@ impl Limiter {
         true
     }
 
-    /// Percobaan tadi ternyata benar.
+    /// That attempt turned out to be correct.
     pub fn refund(&self, key: &str) {
         if let Some((n, _)) = self.0.lock().unwrap().get_mut(key) {
             *n = n.saturating_sub(1);
@@ -105,10 +105,10 @@ mod tests {
 
     #[tokio::test]
     async fn hashes_and_limits() {
-        let h = hash("rahasia-sekali".into()).await.unwrap();
-        assert!(verify("rahasia-sekali".into(), Some(h.clone())).await.unwrap());
-        assert!(!verify("salah-sekali".into(), Some(h)).await.unwrap());
-        assert!(!verify("rahasia-sekali".into(), None).await.unwrap());
+        let h = hash("very-secret".into()).await.unwrap();
+        assert!(verify("very-secret".into(), Some(h.clone())).await.unwrap());
+        assert!(!verify("very-wrong".into(), Some(h)).await.unwrap());
+        assert!(!verify("very-secret".into(), None).await.unwrap());
         assert_ne!(token().unwrap(), token().unwrap());
         assert_eq!(readable_code().unwrap().len(), 23);
 

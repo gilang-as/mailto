@@ -1,15 +1,15 @@
-// Tes verifikasi dua langkah dan inbox lewat internet.
+// Tests two-step verification and the inbox over the internet.
 import { afterAll, beforeAll, expect, test } from "bun:test"
 import { createHmac } from "node:crypto"
 import { Client, Server } from "./server"
 
-const PASSWORD = "sandi-untuk-tes"
+const PASSWORD = "password-for-tests"
 const HOST = "inbox.domainku.com"
 const server = new Server()
 let boss: Client
 let secret = ""
 let codes: string[] = []
-/** Kode yang sama tidak boleh dipakai dua kali, jadi tiap panggilan memakai langkah berikutnya. */
+/** The same code may not be used twice, so every call uses the next step. */
 let used = 0
 
 function totp(key: string, step: number) {
@@ -22,7 +22,7 @@ function totp(key: string, step: number) {
 }
 const step = () => Math.floor(Date.now() / 30000)
 
-/** Browser yang datang lewat Cloudflare. */
+/** A browser that comes through Cloudflare. */
 class Outside extends Client {
   constructor(readonly ip = "203.0.113.5", readonly proto = "https") {
     super(server.ui)
@@ -45,16 +45,16 @@ class Outside extends Client {
 beforeAll(async () => {
   await server.start()
   boss = new Client(server.ui)
-  await boss.post("/api/setup", { code: server.setupCode(), name: "Bos", email: "bos@luar.net", password: PASSWORD })
-  await boss.post("/api/admin/domains", { name: "satu.com" })
+  await boss.post("/api/setup", { code: server.setupCode(), name: "Boss", email: "boss@outside.net", password: PASSWORD })
+  await boss.post("/api/admin/domains", { name: "shop.com" })
 })
 afterAll(() => server.remove())
 
-test("menyalakan butuh password dan kode yang benar", async () => {
+test("turning it on needs the password and a correct code", async () => {
   expect((await boss.post("/api/totp/enable", { code: "000000" })).status).toBe(400)
-  expect((await boss.post("/api/totp/start", { password: "salah-sekali" })).status).toBe(400)
+  expect((await boss.post("/api/totp/start", { password: "very-wrong" })).status).toBe(400)
   const other = new Client(server.ui)
-  await other.login("bos@luar.net", PASSWORD)
+  await other.login("boss@outside.net", PASSWORD)
   const start = (await boss.post("/api/totp/start", { password: PASSWORD })).body
   secret = start.secret
   expect(start.uri).toContain(secret)
@@ -66,17 +66,17 @@ test("menyalakan butuh password dan kode yang benar", async () => {
   codes = on.body.codes
   expect(codes).toHaveLength(8)
   expect((await boss.get("/api/session")).body.user.totp).toBe(true)
-  expect((await other.get("/api/messages")).status).toBe(401) // perangkat lain dikeluarkan
+  expect((await other.get("/api/messages")).status).toBe(401) // other devices are signed out
   expect((await boss.post("/api/totp/start", { password: PASSWORD })).status).toBe(400)
 })
 
-test("masuk butuh kode, dan tiap kode hanya sekali", async () => {
+test("signing in needs a code, and every code works once", async () => {
   const c = new Client(server.ui)
-  const login = (code?: string) => c.post("/api/login", { login: "bos@luar.net", password: PASSWORD, code })
+  const login = (code?: string) => c.post("/api/login", { login: "boss@outside.net", password: PASSWORD, code })
   expect((await login()).body).toEqual({ code_needed: true })
   expect(c.cookie).toBe("")
-  // Password salah tidak membocorkan bahwa akun ini memakai kode.
-  expect((await c.post("/api/login", { login: "bos@luar.net", password: "salah-sekali", code: codes[0] })).status).toBe(401)
+  // A wrong password does not reveal that this account uses codes.
+  expect((await c.post("/api/login", { login: "boss@outside.net", password: "very-wrong", code: codes[0] })).status).toBe(401)
   expect((await login(totp(secret, used))).status).toBe(422)
   expect((await login(totp(secret, ++used))).status).toBe(204)
   expect((await login(codes[0].replaceAll("-", "").toUpperCase())).status).toBe(204)
@@ -85,10 +85,10 @@ test("masuk butuh kode, dan tiap kode hanya sekali", async () => {
   expect(JSON.stringify(all)).not.toContain(secret)
 })
 
-test("dari internet: cookie aman, https, dan dua langkah wajib untuk admin", async () => {
-  // Alamat apa pun boleh dipakai tanpa didaftarkan.
+test("from the internet: secure cookie, https, and two-step verification required for admins", async () => {
+  // Any address may be used without registering it.
   expect((await new Client(server.ui).call("GET", "/api/health", undefined, { host: "lain.domainku.com" })).status).toBe(200)
-  // Situs lain tetap tidak bisa mengirim perintah.
+  // Other sites still cannot send commands.
   expect((await boss.call("POST", "/api/logout", {}, { "sec-fetch-site": "cross-site" })).status).toBe(403)
 
   const http = await new Outside("203.0.113.5", "http").get("/?a=1")
@@ -99,7 +99,7 @@ test("dari internet: cookie aman, https, dan dua langkah wajib untuk admin", asy
   const page = await c.get("/api/health")
   expect(page.headers.get("strict-transport-security")).toContain("max-age")
   expect(page.headers.get("x-mailto-instance")).toBeTruthy()
-  expect((await c.post("/api/login", { login: "bos@luar.net", password: PASSWORD, code: codes[1] })).status).toBe(204)
+  expect((await c.post("/api/login", { login: "boss@outside.net", password: PASSWORD, code: codes[1] })).status).toBe(204)
   expect(c.setCookie).toStartWith("__Host-mailto_session=")
   for (const part of ["Secure", "HttpOnly", "SameSite=Strict"]) expect(c.setCookie).toContain(part)
   expect((await c.get("/api/messages")).status).toBe(200)
@@ -107,57 +107,57 @@ test("dari internet: cookie aman, https, dan dua langkah wajib untuk admin", asy
   const make = async (login: string, role: string) => {
     const made = await boss.post("/api/admin/users", {
       access: "link",
-      user: { login, name: login, role, manage_domains: role === "admin" ? ["satu.com"] : [], create_domains: [], max_addresses: 0, addresses: [] },
+      user: { login, name: login, role, manage_domains: role === "admin" ? ["shop.com"] : [], create_domains: [], max_addresses: 0, addresses: [] },
     })
     const o = new Outside()
     expect((await o.post("/api/link/accept", { token: made.body.token, password: PASSWORD })).status).toBe(204)
     return o
   }
-  const dina = await make("dina@satu.com", "admin")
+  const dina = await make("dina@shop.com", "admin")
   expect((await dina.get("/api/session")).body.must_totp).toBe(true)
   for (const path of ["/api/messages", "/api/admin", "/api/addresses"]) expect((await dina.get(path)).status).toBe(403)
   const start = (await dina.post("/api/totp/start", { password: PASSWORD })).body
   expect((await dina.post("/api/totp/enable", { code: totp(start.secret, step()) })).status).toBe(200)
   expect((await dina.get("/api/messages")).status).toBe(200)
 
-  const budi = await make("budi@satu.com", "user")
+  const budi = await make("budi@shop.com", "user")
   expect((await budi.get("/api/messages")).status).toBe(200)
-  // Dari jaringan sendiri tetap bisa.
+  // From the own network it still works.
   const home = new Client(server.ui)
-  await home.login("budi@satu.com", PASSWORD)
+  await home.login("budi@shop.com", PASSWORD)
   expect((await home.get("/api/messages")).status).toBe(200)
 })
 
-test("link baru tidak melewati dua langkah, dan admin bisa mematikannya", async () => {
+test("a new link does not skip two-step verification, and an admin can turn it off", async () => {
   const users = (await boss.get("/api/admin")).body.users
   const id = (login: string) => users.find((u: any) => u.login === login).id
   const dina = new Client(server.ui)
-  const link = (await boss.post(`/api/admin/users/${id("dina@satu.com")}/access`, { access: "link" })).body.token
+  const link = (await boss.post(`/api/admin/users/${id("dina@shop.com")}/access`, { access: "link" })).body.token
   expect((await dina.post("/api/link/accept", { token: link, password: PASSWORD + "2" })).status).toBe(204)
   expect(dina.cookie).toBe("")
-  expect((await dina.login("dina@satu.com", PASSWORD + "2")).body).toEqual({ code_needed: true })
+  expect((await dina.login("dina@shop.com", PASSWORD + "2")).body).toEqual({ code_needed: true })
   const budi = new Client(server.ui)
-  await budi.login("budi@satu.com", PASSWORD)
-  expect((await budi.del(`/api/admin/users/${id("dina@satu.com")}/totp`)).status).toBe(403)
-  expect((await boss.del(`/api/admin/users/${id("bos@luar.net")}/totp`)).status).toBe(400)
-  expect((await boss.del(`/api/admin/users/${id("dina@satu.com")}/totp`)).status).toBe(204)
-  expect((await dina.login("dina@satu.com", PASSWORD + "2")).status).toBe(204)
+  await budi.login("budi@shop.com", PASSWORD)
+  expect((await budi.del(`/api/admin/users/${id("dina@shop.com")}/totp`)).status).toBe(403)
+  expect((await boss.del(`/api/admin/users/${id("boss@outside.net")}/totp`)).status).toBe(400)
+  expect((await boss.del(`/api/admin/users/${id("dina@shop.com")}/totp`)).status).toBe(204)
+  expect((await dina.login("dina@shop.com", PASSWORD + "2")).status).toBe(204)
 })
 
-test("tebakan kode dibatasi walaupun dikirim bersamaan dan dari banyak alamat", async () => {
+test("code guesses are limited even when sent at once and from many addresses", async () => {
   const tries = await Promise.all(
-    Array.from({ length: 16 }, (_, i) => new Outside(`203.0.113.${i + 20}`).post("/api/login", { login: "bos@luar.net", password: PASSWORD, code: "zz" + i })),
+    Array.from({ length: 16 }, (_, i) => new Outside(`203.0.113.${i + 20}`).post("/api/login", { login: "boss@outside.net", password: PASSWORD, code: "zz" + i })),
   )
   expect(tries.filter((t) => t.status === 422).length).toBe(10)
   expect(tries.filter((t) => t.status === 429).length).toBe(6)
-  // Sesi yang sudah masuk tidak terganggu.
+  // Sessions that are already signed in are not disturbed.
   expect((await boss.get("/api/messages")).status).toBe(200)
 })
 
-test("reset dari server kalau semua kuncinya hilang", async () => {
-  await server.reset("bos@luar.net")
+test("reset from the server when every key is lost", async () => {
+  await server.reset("boss@outside.net")
   const c = new Client(server.ui)
-  expect((await c.login("bos@luar.net", PASSWORD)).status).toBe(204)
+  expect((await c.login("boss@outside.net", PASSWORD)).status).toBe(204)
   const log = (await c.get("/api/admin/activity")).body
   expect(log[0]).toMatchObject({ actor: "server", action: "totp.reset" })
 })

@@ -11,7 +11,7 @@ worker/wrangler*.jsonc
 !worker/wrangler.example.jsonc
 targets*.json
 HANDOFF.local.md
-# Panduan dan catatan hanya di komputer ini. Gambarnya dipakai README.
+# Guides and notes stay on this computer. The READMEs use the images.
 docs/*
 !docs/images/
-paket/
+packages/

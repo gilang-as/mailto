@@ -1,6 +1,6 @@
 const MIN_VISIBLE_MS = 700
 
-/** Splash ada di index.html supaya tampil sebelum JavaScript aplikasi selesai dimuat. */
+/** The splash is in index.html so it shows before the app's JavaScript has loaded. */
 export function hideSplash() {
   const splash = document.getElementById("splash")
   if (!splash || splash.dataset.done) return

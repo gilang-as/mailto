@@ -50,7 +50,7 @@ type Props = {
   onMail: (filter: Partial<Filter>) => void
 }
 
-/** Membuat apa saja dari satu tombol. */
+/** Create anything from one button. */
 function NewButton() {
   const { owner, manager, data, open, go } = useWorkspace()
   const { setOpenMobile } = useSidebar()
@@ -65,17 +65,17 @@ function NewButton() {
       <DropdownMenuTrigger asChild>
         <Button
           className="h-10 w-full justify-start group-data-[collapsible=icon]:size-8 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0"
-          aria-label={tr("Buat baru")}
+          aria-label={tr("Create new")}
         >
           <PlusIcon />
-          <span className="group-data-[collapsible=icon]:hidden">{tr("Baru")}</span>
+          <span className="group-data-[collapsible=icon]:hidden">{tr("New")}</span>
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-64">
         {[
-          { icon: UserPlusIcon, label: tr("Orang##satu"), hint: tr("Akun beserta emailnya"), show: ready, run: () => open({ kind: "person" }) },
-          { icon: AtSignIcon, label: tr("Grup"), hint: tr("Satu alamat, dibaca bersama"), show: ready, run: () => open({ kind: "address" }) },
-          { icon: GlobeIcon, label: "Domain", hint: tr("Hubungkan dari Cloudflare"), show: owner, run: () => go("connect") },
+          { icon: UserPlusIcon, label: tr("Person"), hint: tr("An account with its own email"), show: ready, run: () => open({ kind: "person" }) },
+          { icon: AtSignIcon, label: tr("Group"), hint: tr("One address, several readers"), show: ready, run: () => open({ kind: "address" }) },
+          { icon: GlobeIcon, label: "Domain", hint: tr("Connect from Cloudflare"), show: owner, run: () => go("connect") },
         ]
           .filter((i) => i.show)
           .map(({ icon: Icon, ...i }) => (
@@ -92,7 +92,7 @@ function NewButton() {
   )
 }
 
-/** Angka belum dibaca menutupi panah di kanan hanya kalau tidak ada anaknya. */
+/** The unread count covers the arrow on the right only if there are no children. */
 function Branch(props: {
   label: string
   icon: ReactNode
@@ -109,7 +109,7 @@ function Branch(props: {
         <button
           type="button"
           aria-expanded={props.open}
-          aria-label={`${props.open ? tr("Tutup") : tr("Buka")} ${props.label}`}
+          aria-label={`${props.open ? tr("Close") : tr("Open")} ${props.label}`}
           onClick={props.onToggle}
           className="absolute top-2 left-0.5 z-10 flex size-6 items-center justify-center rounded-md outline-none group-data-[collapsible=icon]:hidden hover:bg-sidebar-border focus-visible:ring-2 focus-visible:ring-sidebar-ring"
         >
@@ -154,11 +154,11 @@ function MailNav({ filter, domains, onMail }: Props) {
             <SidebarMenuItem>
               <SidebarMenuButton
                 isActive={!filter.spam && filter.domain === null && filter.tag === null}
-                tooltip={tr("Semua email")}
+                tooltip={tr("All mail")}
                 onClick={() => pick({ domain: null, spam: false })}
               >
                 <InboxIcon />
-                <span>{tr("Semua email")}</span>
+                <span>{tr("All mail")}</span>
               </SidebarMenuButton>
               {unread > 0 && <SidebarMenuBadge>{unread}</SidebarMenuBadge>}
             </SidebarMenuItem>
@@ -173,13 +173,13 @@ function MailNav({ filter, domains, onMail }: Props) {
         </SidebarGroup>
         {domains.length > 0 && (
           <SidebarGroup>
-            <SidebarGroupLabel>{tr("Kotak masuk")}</SidebarGroupLabel>
+            <SidebarGroupLabel>{tr("Inboxes")}</SidebarGroupLabel>
             <SidebarGroupContent>
               <SidebarMenu>
                 {domains.map((d) => (
                   <Branch
                     key={d.domain}
-                    label={d.domain || tr("(tanpa domain)")}
+                    label={d.domain || tr("(no domain)")}
                     icon={<GlobeIcon />}
                     count={d.unread}
                     active={!filter.spam && filter.domain === d.domain}
@@ -195,7 +195,7 @@ function MailNav({ filter, domains, onMail }: Props) {
                               {a.unread > 0 && (
                                 <span className="text-xs font-medium tabular-nums">
                                   {a.unread}
-                                  <span className="sr-only">{tr(" belum dibaca")}</span>
+                                  <span className="sr-only">{tr(" unread")}</span>
                                 </span>
                               )}
                             </button>
@@ -211,7 +211,7 @@ function MailNav({ filter, domains, onMail }: Props) {
         )}
         {tags.length > 0 && (
           <SidebarGroup>
-            <SidebarGroupLabel>{tr("Tag")}</SidebarGroupLabel>
+            <SidebarGroupLabel>{tr("Tags")}</SidebarGroupLabel>
             <SidebarGroupContent>
               <SidebarMenu>
                 {tagTree(tags).map(({ tag: t, children }) => {
@@ -233,7 +233,7 @@ function MailNav({ filter, domains, onMail }: Props) {
                                 {c.unread > 0 && (
                                   <span className="text-xs font-medium tabular-nums">
                                     {c.unread}
-                                    <span className="sr-only">{tr(" belum dibaca")}</span>
+                                    <span className="sr-only">{tr(" unread")}</span>
                                   </span>
                                 )}
                               </button>
@@ -262,14 +262,14 @@ function MailNav({ filter, domains, onMail }: Props) {
           <SidebarMenu>
             <SidebarMenuItem>
               <SidebarMenuButton
-                tooltip={tr("Kelola workspace")}
+                tooltip={tr("Manage workspace")}
                 onClick={() => {
                   go(sectionsFor(user, "workspace")[0].id)
                   setOpenMobile(false)
                 }}
               >
                 <SettingsIcon />
-                <span>{tr("Kelola workspace")}</span>
+                <span>{tr("Manage workspace")}</span>
               </SidebarMenuButton>
             </SidebarMenuItem>
           </SidebarMenu>
@@ -284,20 +284,20 @@ function BackToMail({ onMail }: Pick<Props, "onMail">) {
   return (
     <SidebarMenuItem>
       <SidebarMenuButton
-        tooltip={tr("Kembali ke email")}
+        tooltip={tr("Back to mail")}
         onClick={() => {
           onMail({})
           setOpenMobile(false)
         }}
       >
         <ArrowLeftIcon />
-        <span>{tr("Kembali ke email")}</span>
+        <span>{tr("Back to mail")}</span>
       </SidebarMenuButton>
     </SidebarMenuItem>
   )
 }
 
-/** Pengaturan diri sendiri, terpisah dari pengaturan workspace. */
+/** Someone's own settings, separate from the workspace settings. */
 function AccountNav({ route, onMail }: Props) {
   const { user, go } = useWorkspace()
   const { setOpenMobile } = useSidebar()
@@ -309,7 +309,7 @@ function AccountNav({ route, onMail }: Props) {
         </SidebarMenu>
       </SidebarGroup>
       <SidebarGroup>
-        <SidebarGroupLabel>{tr("Akun saya")}</SidebarGroupLabel>
+        <SidebarGroupLabel>{tr("My account")}</SidebarGroupLabel>
         <SidebarMenu>
           {sectionsFor(user, "personal").map(({ icon: Icon, ...s }) => (
             <SidebarMenuItem key={s.id}>
@@ -332,7 +332,7 @@ function AccountNav({ route, onMail }: Props) {
   )
 }
 
-/** Menu kelola: akun Cloudflare membuka domain-domainnya. */
+/** The manage menu: a Cloudflare account opens its domains. */
 function ManageNav({ route, onMail }: Props) {
   const { user, issues, status, summary, data, go } = useWorkspace()
   const { setOpenMobile } = useSidebar()
@@ -379,7 +379,7 @@ function ManageNav({ route, onMail }: Props) {
               {s.id === "overview" && issues.length > 0 && (
                 <SidebarMenuBadge>
                   {issues.length}
-                  <span className="sr-only">{tr(" perlu perhatian")}</span>
+                  <span className="sr-only">{tr(" need attention")}</span>
                 </SidebarMenuBadge>
               )}
             </SidebarMenuItem>
@@ -388,7 +388,7 @@ function ManageNav({ route, onMail }: Props) {
       </SidebarGroup>
       {(sources.length > 0 || domains.length > 0) && (
         <SidebarGroup className="group-data-[collapsible=icon]:hidden">
-          <SidebarGroupLabel>{sources.length > 0 ? tr("Akun Cloudflare") : tr("Domain##banyak")}</SidebarGroupLabel>
+          <SidebarGroupLabel>{sources.length > 0 ? tr("Cloudflare accounts") : tr("Domains")}</SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu>
               {sources.map((s) => {
@@ -425,17 +425,17 @@ function ManageNav({ route, onMail }: Props) {
   )
 }
 
-/** Dua menu dalam satu tempat: kotak masuk, atau kelola workspace. */
+/** Two menus in one place: the inbox, or managing the workspace. */
 export function AppSidebar(props: Props) {
   const { user } = useWorkspace()
   const area = props.route && sectionInfo(user, props.route.section)?.area
   return (
     <Sidebar variant="inset" collapsible="icon">
-      {/* Di HP Sidebar tidak meneruskan className, jadi warnanya dipasang di sini. */}
+      {/* On phones Sidebar does not pass className on, so its colour is set here. */}
       <div
         className={cn(
           "contents [&_[data-sidebar=menu-badge]]:right-3 [&_[data-sidebar=menu-badge]]:justify-end [&_[data-sidebar=menu-badge]]:px-0 [&_[data-sidebar=menu-button]>svg]:text-primary",
-          // Baris lebih tinggi dan berjarak supaya mudah dibaca dan ditekan.
+          // Rows are taller and spaced so they are easy to read and press.
           "[&_[data-sidebar=menu]]:gap-1 [&_[data-sidebar=menu-badge]]:top-2.5! [&_[data-sidebar=menu-button]]:gap-3 [&_[data-sidebar=menu-button][data-size=default]]:h-10 [&_[data-sidebar=menu-button]>svg]:size-4.5",
           "[&_[data-sidebar=group]]:py-3 [&_[data-sidebar=group-label]]:mb-1 [&_[data-sidebar=menu-sub]]:py-1 [&_[data-sidebar=menu-sub-button]]:h-9 [&_[data-sidebar=menu-sub-button]]:px-3"
         )}

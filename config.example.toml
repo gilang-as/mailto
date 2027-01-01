@@ -1,19 +1,19 @@
-# Variabel MAILTO_* (lihat deploy/docker/.env.example) menang dari isi file ini.
-# Dibuat otomatis oleh scripts/init.sh menjadi config.toml dengan kunci acak.
-# Setelah diubah: docker compose restart mailto
-data_dir = "/data" # indeks SQLite, folder ./data di luar container
+# MAILTO_* variables (see deploy/docker/.env.example) win over the content of this file.
+# scripts/init.sh turns this into config.toml with random keys.
+# After a change: docker compose restart mailto
+data_dir = "/data" # SQLite index, the ./data folder outside the container
 
-# Tujuan semua tunnel. Hanya bisa dijangkau dari dalam container, dan tidak pernah menampilkan inbox.
+# Where every tunnel points. Only reachable from inside the container, and it never shows the inbox.
 [ingest]
 listen = "127.0.0.1:8787"
 
-# Web inbox: http://localhost:8788. Akun admin dibuat di sana saat pertama kali dibuka.
+# Web inbox: http://localhost:8788. The admin account is created there the first time it is opened.
 [ui]
 listen = "0.0.0.0:8788"
 
-# Bawaannya SQLite di data_dir. Untuk PostgreSQL (database kosong, UTF-8):
+# The default is SQLite in data_dir. For PostgreSQL (an empty database, UTF-8):
 # [database]
-# url = "postgres://user:password@host:5432/nama?sslmode=require"
+# url = "postgres://user:password@host:5432/name?sslmode=require"
 
 [s3]
 endpoint = "http://rustfs:9000"
@@ -21,5 +21,5 @@ bucket = "mailto"
 access_key = "RUSTFS_ACCESS_KEY"
 secret_key = "RUSTFS_SECRET_KEY"
 
-# Tunnel dan akun Cloudflare diatur di web inbox: Jalur masuk.
-# Jangan mengganti secret_key di atas tanpa alasan: token tunnel dienkripsi dengannya, jadi harus ditempel ulang.
+# Tunnels and Cloudflare accounts are managed in the web inbox: Tunnels.
+# Do not replace the secret_key above without a reason: tunnel tokens are encrypted with it, so they would have to be pasted again.

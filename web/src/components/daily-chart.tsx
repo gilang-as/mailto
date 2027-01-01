@@ -6,7 +6,7 @@ const DAYS = 14
 const label = new Intl.DateTimeFormat(LOCALE, { weekday: "long", day: "numeric", month: "short" })
 const short = new Intl.DateTimeFormat(LOCALE, { day: "numeric", month: "short" })
 
-/** Email masuk per hari, 14 hari terakhir. */
+/** Mail received per day, the last 14 days. */
 export function DailyChart({ days }: { days: Summary["days"] }) {
   const today = new Date()
   const data = Array.from({ length: DAYS }, (_, i) => {
@@ -16,16 +16,16 @@ export function DailyChart({ days }: { days: Summary["days"] }) {
     return { date, mails: found?.mails ?? 0, spam: found?.spam ?? 0 }
   })
   const max = Math.max(...data.map((d) => d.mails))
-  const text = (d: (typeof data)[number]) => tr("{0} email{1}", d.mails, d.spam > 0 ? tr(", {0} di antaranya spam", d.spam) : "")
+  const text = (d: (typeof data)[number]) => tr("{0} email{1}|{0} emails{1}", d.mails, d.spam > 0 ? tr(", {0} of them spam", d.spam) : "")
   return (
     <figure className="flex flex-col gap-2">
       <figcaption className="flex items-baseline justify-between gap-3 text-sm font-medium">
-        {tr("Email masuk, 14 hari terakhir")}
-        {max > 0 && <span className="text-xs font-normal text-muted-foreground tabular-nums">{tr("paling banyak ")}{max}</span>}
+        {tr("Incoming mail, last 14 days")}
+        {max > 0 && <span className="text-xs font-normal text-muted-foreground tabular-nums">{tr("peak ")}{max}</span>}
       </figcaption>
       <div className="relative pt-2">
         {max === 0 && (
-          <p className="pointer-events-none absolute inset-x-0 top-14 text-center text-sm text-muted-foreground">{tr("Belum ada email dalam 14 hari ini.")}</p>
+          <p className="pointer-events-none absolute inset-x-0 top-14 text-center text-sm text-muted-foreground">{tr("No mail in these 14 days.")}</p>
         )}
         <div className="flex h-32 items-stretch border-b">
           {data.map((d) => (
@@ -52,15 +52,15 @@ export function DailyChart({ days }: { days: Summary["days"] }) {
         </div>
         <div className="mt-1 flex justify-between text-xs text-muted-foreground">
           <span>{short.format(data[0].date)}</span>
-          <span>{tr("Hari ini")}</span>
+          <span>{tr("Today")}</span>
         </div>
       </div>
       <details className="text-sm">
-        <summary className="w-fit cursor-pointer text-xs text-muted-foreground hover:text-foreground">{tr("Lihat angkanya")}</summary>
+        <summary className="w-fit cursor-pointer text-xs text-muted-foreground hover:text-foreground">{tr("Show the numbers")}</summary>
         <table className="mt-2 w-full max-w-sm text-left text-xs tabular-nums">
           <thead>
             <tr className="border-b">
-              <th className="py-1 font-medium">{tr("Hari")}</th>
+              <th className="py-1 font-medium">{tr("Day")}</th>
               <th className="py-1 text-right font-medium">Email</th>
               <th className="py-1 text-right font-medium">Spam</th>
             </tr>

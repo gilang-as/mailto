@@ -1,4 +1,4 @@
-//! Parsing .eml, dipakai saat menerima (ringkasan) dan saat membuka email (isi lengkap).
+//! Parsing of .eml, used when receiving (summary) and when opening an email (full content).
 
 use base64::{Engine, prelude::BASE64_STANDARD};
 use mail_parser::{Message, MessageParser, MessagePart};
@@ -25,7 +25,7 @@ pub struct Content {
     pub html: Option<String>,
     pub text: String,
     pub attachments: Vec<AttachmentInfo>,
-    /// Header asli dari yang paling atas, untuk halaman detail.
+    /// The original headers from the top, for the details page.
     pub headers: Vec<(String, String)>,
 }
 
@@ -36,7 +36,7 @@ pub struct AttachmentInfo {
     pub mime: String,
     pub size: usize,
     pub dangerous: bool,
-    /// Gambar yang sudah tampil di dalam isi email.
+    /// An image that is already shown inside the email body.
     pub inline: bool,
 }
 
@@ -132,13 +132,13 @@ fn is_image(mime: &str) -> bool {
     ["image/png", "image/jpeg", "image/jpg", "image/gif", "image/webp"].iter().any(|i| mime.eq_ignore_ascii_case(i))
 }
 
-/// Cara bagian ini dirujuk dari HTML.
+/// How the HTML refers to this part.
 fn needle(part: &MessagePart<'_>) -> Option<String> {
     let cid = part.content_id()?.trim_matches(['<', '>']);
     (!cid.is_empty()).then(|| format!("cid:{cid}"))
 }
 
-/// Gambar `cid:` ada di dalam email itu sendiri, jadi disisipkan sebagai data URI.
+/// `cid:` images are inside the email itself, so they are embedded as data URIs.
 fn inline_images(m: &Message<'_>, mut html: String) -> String {
     for part in m.parts() {
         let mime = mime(&part).to_ascii_lowercase();
@@ -150,7 +150,7 @@ fn inline_images(m: &Message<'_>, mut html: String) -> String {
 }
 
 #[cfg(test)]
-pub const SAMPLE: &str = "From: =?utf-8?q?Budi_Sant=C3=B3so?= <budi@luar.com>\r\nTo: publik@luar.com\r\nSubject: Tagihan Desember\r\nDate: Tue, 29 Dec 2026 10:00:00 +0700\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=\"m\"\r\n\r\n--m\r\nContent-Type: multipart/related; boundary=\"r\"\r\n\r\n--r\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<p>Halo pelanggan</p><img src=\"cid:logo@x\">\r\n--r\r\nContent-Type: image/png\r\nContent-ID: <logo@x>\r\nContent-Disposition: inline\r\nContent-Transfer-Encoding: base64\r\n\r\nAAEC\r\n--r--\r\n--m\r\nContent-Type: application/pdf; name=\"faktur.pdf\"\r\nContent-Disposition: attachment; filename=\"faktur.pdf\"\r\nContent-Transfer-Encoding: base64\r\n\r\nJVBERg==\r\n--m--\r\n";
+pub const SAMPLE: &str = "From: =?utf-8?q?Budi_Sant=C3=B3so?= <budi@outside.com>\r\nTo: public@outside.com\r\nSubject: December invoice\r\nDate: Tue, 29 Dec 2026 10:00:00 +0700\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=\"m\"\r\n\r\n--m\r\nContent-Type: multipart/related; boundary=\"r\"\r\n\r\n--r\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<p>Hello customers</p><img src=\"cid:logo@x\">\r\n--r\r\nContent-Type: image/png\r\nContent-ID: <logo@x>\r\nContent-Disposition: inline\r\nContent-Transfer-Encoding: base64\r\n\r\nAAEC\r\n--r--\r\n--m\r\nContent-Type: application/pdf; name=\"invoice.pdf\"\r\nContent-Disposition: attachment; filename=\"invoice.pdf\"\r\nContent-Transfer-Encoding: base64\r\n\r\nJVBERg==\r\n--m--\r\n";
 
 #[cfg(test)]
 mod tests {
@@ -159,13 +159,13 @@ mod tests {
     #[test]
     fn parses_message() {
         let s = summarize(SAMPLE.as_bytes());
-        assert_eq!((s.from_name.as_str(), s.from_addr.as_str()), ("Budi Santóso", "budi@luar.com"));
-        assert_eq!(s.subject, "Tagihan Desember");
-        assert!(s.snippet.contains("Halo pelanggan"), "{s:?}");
+        assert_eq!((s.from_name.as_str(), s.from_addr.as_str()), ("Budi Santóso", "budi@outside.com"));
+        assert_eq!(s.subject, "December invoice");
+        assert!(s.snippet.contains("Hello customers"), "{s:?}");
 
         let c = content(SAMPLE.as_bytes());
         assert!(c.html.unwrap().contains("data:image/png;base64,AAEC"));
-        let pdf = c.attachments.iter().find(|a| a.name == "faktur.pdf").unwrap();
+        let pdf = c.attachments.iter().find(|a| a.name == "invoice.pdf").unwrap();
         assert_eq!(pdf.mime, "application/pdf");
         assert_eq!(c.attachments.iter().map(|a| a.inline).collect::<Vec<_>>(), [true, false]);
         assert_eq!(attachment(SAMPLE.as_bytes(), pdf.index).unwrap().1, b"%PDF");
@@ -173,7 +173,7 @@ mod tests {
 
     #[test]
     fn lists_invites_and_headers() {
-        let raw = "Received: from a by b;\r\n Tue, 29 Dec 2026 10:00:00 +0700\r\nFrom: a@luar.com\r\nContent-Type: multipart/alternative; boundary=x\r\n\r\n--x\r\nContent-Type: text/plain\r\n\r\nUndangan\r\n--x\r\nContent-Type: text/html\r\n\r\n<p>Undangan</p>\r\n--x\r\nContent-Type: text/calendar; method=REQUEST\r\n\r\nBEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n--x--\r\n";
+        let raw = "Received: from a by b;\r\n Tue, 29 Dec 2026 10:00:00 +0700\r\nFrom: a@outside.com\r\nContent-Type: multipart/alternative; boundary=x\r\n\r\n--x\r\nContent-Type: text/plain\r\n\r\nInvitation\r\n--x\r\nContent-Type: text/html\r\n\r\n<p>Invitation</p>\r\n--x\r\nContent-Type: text/calendar; method=REQUEST\r\n\r\nBEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n--x--\r\n";
         let c = content(raw.as_bytes());
         assert_eq!(c.headers[0], ("Received".into(), "from a by b; Tue, 29 Dec 2026 10:00:00 +0700".into()));
         assert_eq!(c.attachments.iter().map(|a| a.mime.as_str()).collect::<Vec<_>>(), ["text/calendar"]);

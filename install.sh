@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Memasang atau memperbarui Mailto langsung di server Ubuntu/Debian, tanpa Docker.
+# Installs or updates Mailto directly on an Ubuntu/Debian server, without Docker.
 #   curl -fsSL https://github.com/gilang-as/mailto/releases/latest/download/install.sh | sudo bash
-# Dijalankan lagi = memperbarui. Email dan pengaturan tidak disentuh.
+# Running it again updates Mailto. Mail and settings are not touched.
 #
-# Tanpa pertanyaan: isi MAILTO_DB=sqlite|postgres|external, MAILTO_STORAGE=rustfs|s3, MAILTO_LISTEN, MAILTO_LANG, dan untuk yang
-# di luar server MAILTO_DATABASE_URL atau MAILTO_S3_ENDPOINT/_BUCKET/_REGION/_ACCESS_KEY/_SECRET_KEY, lalu tambahkan --yes.
+# Without questions: set MAILTO_DB=sqlite|postgres|external, MAILTO_STORAGE=rustfs|s3, MAILTO_LISTEN, MAILTO_LANG, and for
+# anything outside this server MAILTO_DATABASE_URL or MAILTO_S3_ENDPOINT/_BUCKET/_REGION/_ACCESS_KEY/_SECRET_KEY, then add --yes.
 set -euo pipefail
 
 REPO=https://github.com/gilang-as/mailto
@@ -14,9 +14,9 @@ FROM="" VERSION=latest YES=""
 usage() {
   cat <<'TXT'
 sudo ./install.sh [--yes] [--version v1.2.3] [--from FOLDER]
-  --yes       tanpa pertanyaan, pilihan diambil dari variabel MAILTO_* (lihat awal file ini)
-  --version   versi tertentu, bawaannya yang terbaru
-  --from      pakai paket .tar.gz yang sudah ada di folder itu, tidak mengunduh
+  --yes       no questions, choices come from the MAILTO_* variables (see the top of this file)
+  --version   a specific version, the latest by default
+  --from      use the .tar.gz packages already in that folder, without downloading
 TXT
 }
 while [ $# -gt 0 ]; do
@@ -32,7 +32,7 @@ done
 
 ID=${MAILTO_LANG:-}
 [ -n "$ID" ] || case ${LC_ALL:-${LANG:-}} in id*) ID=id ;; *) ID=en ;; esac
-# t "Indonesia" "English"
+# t "Indonesian" "English"
 t() { if [ "$ID" = id ]; then printf '%s' "$1"; else printf '%s' "$2"; fi; }
 say() { printf '\033[1m==>\033[0m %s\n' "$(t "$1" "$2")"; }
 die() { printf '\n%s\n' "$(t "$1" "$2")" >&2; exit 1; }
@@ -49,7 +49,7 @@ WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 trap 'printf "\n%s (%s)\n" "$(t "Berhenti di tengah jalan. Jalankan lagi, yang sudah beres akan dilewati." "Stopped halfway. Run it again, finished steps are skipped.")" "$LINENO" >&2' ERR
 
-# ---- Pertanyaan: kotak pilihan kalau ada whiptail, kalau tidak teks biasa. Dibaca dari terminal, karena stdin bisa berisi skrip ini.
+# ---- Questions: boxes if whiptail is there, plain text otherwise. Read from the terminal, because stdin can hold this script.
 TITLE=Mailto
 if [ -z "$YES" ]; then
   { : </dev/tty; } 2>/dev/null || die "Tidak ada terminal untuk bertanya. Pakai --yes." "There is no terminal to ask questions. Use --yes."
@@ -57,7 +57,7 @@ fi
 boxes() { command -v whiptail >/dev/null && [ "${TERM:-dumb}" != dumb ]; }
 cancel() { die "Dibatalkan. Tidak ada yang diubah." "Cancelled. Nothing was changed."; }
 
-# choose "pertanyaan" kunci "tulisan" ... -> kunci. Yang pertama adalah bawaan.
+# choose "question" key "label" ... -> key. The first one is the default.
 choose() {
   local ask=$1; shift
   if boxes; then
@@ -76,7 +76,7 @@ choose() {
   done
 }
 
-# enter "pertanyaan" "bawaan" [rahasia] -> jawaban yang tidak kosong
+# enter "question" "default" [secret] -> an answer that is not empty
 enter() {
   local answer="" flag=--inputbox
   [ "${3:-}" ] && flag=--passwordbox
@@ -95,7 +95,7 @@ enter() {
 }
 
 random() { od -An -N"$1" -tx1 /dev/urandom | tr -d ' \n'; }
-# Baris untuk EnvironmentFile systemd.
+# A line for a systemd EnvironmentFile.
 env_line() { local v=${2//\\/\\\\}; printf '%s="%s"\n' "$1" "${v//\"/\\\"}"; }
 current() { [ -f "$1" ] || return 0; sed -n "s/^$2=\"\(.*\)\"\$/\1/p" "$1" 2>/dev/null | sed 's/\\\(.\)/\1/g' | head -1; }
 private_host() { [[ $1 =~ ^(127\.|10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.|100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.|169\.254\.) ]]; }
@@ -182,7 +182,7 @@ packages() {
   { apt-get update -qq -o DPkg::Lock::Timeout=180 && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq -o DPkg::Lock::Timeout=180 "${need[@]}"; } >"$WORK/apt.log" 2>&1 </dev/null || { tail -20 "$WORK/apt.log" >&2; die "apt-get gagal." "apt-get failed."; }
 }
 
-# unpack <paket>: unduh, cocokkan sidik jarinya, lalu buka di $WORK/<paket>.
+# unpack <package>: download it, check its checksum, then extract it to $WORK/<package>.
 unpack() {
   local file=$1-linux-$ARCH.tar.gz dir=${FROM:-$WORK} f url=$REPO/releases/latest/download
   [ "$VERSION" = latest ] || url=$REPO/releases/download/$VERSION
@@ -195,8 +195,8 @@ unpack() {
   (cd "$dir" && sha256sum --status -c "$file.sha256") || die "$file rusak atau tidak lengkap." "$file is damaged or incomplete."
   mkdir -p "$WORK/$1" && tar -xzf "$dir/$file" -C "$WORK/$1" --no-same-owner
 }
-# Diganti sekaligus, jadi program yang sedang jalan tidak terganggu sampai dimulai ulang.
-put() { install -D -m 0755 "$1" "$2.baru" && mv -f "$2.baru" "$2"; }
+# Replaced in one step, so the running program is not disturbed until it restarts.
+put() { install -D -m 0755 "$1" "$2.new" && mv -f "$2.new" "$2"; }
 account() { id "$1" >/dev/null 2>&1 || useradd --system --user-group --home-dir "$2" --shell /usr/sbin/nologin "$1"; }
 
 local_postgres() {
@@ -206,7 +206,7 @@ local_postgres() {
   for i in $(seq 30); do runuser -u postgres -- pg_isready -q && break; sleep 1; done
   password=$(random 24)
   say "Menyiapkan database" "Preparing the database"
-  # Lewat stdin, supaya password tidak terlihat di daftar proses.
+  # Through stdin, so the password does not show in the process list.
   (cd / && runuser -u postgres -- psql -qX -v ON_ERROR_STOP=1) <<SQL >/dev/null
 SELECT 'CREATE ROLE mailto LOGIN' WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'mailto') \gexec
 ALTER ROLE mailto PASSWORD '$password';
@@ -220,12 +220,12 @@ SQL
 configure() {
   DB_URL=${DB_URL:-}
   if [ "$DB" = postgres ]; then local_postgres; fi
-  # Foldernya boleh dilihat, isinya hanya bisa dibaca root (systemd).
+  # The folder is visible, but only root (systemd) can read its files.
   install -d -m 0755 "$ETC"
   install -m 0600 /dev/null "$ETC/mailto.env"
   if [ "$STORAGE" = rustfs ]; then
     S3_ENDPOINT=http://127.0.0.1:9000 S3_REGION=us-east-1 S3_BUCKET=mailto
-    # Kunci dari percobaan sebelumnya dipakai lagi, karena RustFS sudah menyimpannya.
+    # Keys from an earlier attempt are used again, because RustFS has already stored them.
     S3_ACCESS=$(current "$ETC/rustfs.env" RUSTFS_ACCESS_KEY) S3_SECRET=$(current "$ETC/rustfs.env" RUSTFS_SECRET_KEY)
     S3_ACCESS=${S3_ACCESS:-$(random 10)} S3_SECRET=${S3_SECRET:-$(random 32)}
     install -m 0600 /dev/null "$ETC/rustfs.env"
@@ -241,8 +241,8 @@ configure() {
     rm -f "$ETC/rustfs.env"
   fi
   {
-    echo "# Setelah diubah: sudo systemctl restart mailto"
-    echo "# Jangan mengganti MAILTO_S3_SECRET_KEY tanpa alasan: token tunnel dikunci dengannya."
+    echo "# After a change: sudo systemctl restart mailto"
+    echo "# Do not replace MAILTO_S3_SECRET_KEY without a reason: tunnel tokens are locked with it."
     env_line MAILTO_DATA_DIR "$DATA"
     env_line MAILTO_CLOUDFLARED "$BIN/cloudflared"
     env_line MAILTO_UI_LISTEN "$LISTEN"
@@ -279,7 +279,7 @@ services() {
     after="$after mailto-rustfs.service"
     cat >/etc/systemd/system/mailto-rustfs.service <<UNIT
 [Unit]
-Description=RustFS, penyimpanan email Mailto
+Description=RustFS, mail storage for Mailto
 After=network.target
 
 [Service]
@@ -297,7 +297,7 @@ UNIT
   fi
   cat >/etc/systemd/system/mailto.service <<UNIT
 [Unit]
-Description=Mailto, inbox untuk semua domain
+Description=Mailto, one inbox for all your domains
 Wants=network-online.target
 After=$after postgresql.service
 
@@ -312,10 +312,10 @@ $HARDEN
 [Install]
 WantedBy=multi-user.target
 UNIT
-  # sudo mailto reset-2fa nama@domainku.com
+  # sudo mailto reset-2fa name@domainku.com
   cat >/usr/local/bin/mailto <<CMD
 #!/bin/sh
-# Perintah Mailto, dengan pengaturan dan user yang sama dengan layanannya.
+# Mailto commands, with the same settings and user as the service.
 [ \$# -gt 0 ] || { echo "sudo mailto reset-2fa EMAIL | sudo mailto import-sqlite | sudo systemctl status mailto" >&2; exit 2; }
 exec systemd-run --quiet --pipe --wait --collect -p User=mailto -p EnvironmentFile=$ETC/mailto.env $BIN/mailto-server $ETC/config.toml "\$@"
 CMD
@@ -323,7 +323,7 @@ CMD
   systemctl daemon-reload
 }
 
-# start <waktu mulai untuk journalctl>
+# start <start time for journalctl>
 start() {
   local url i since=$1
   say "Menyalakan Mailto" "Starting Mailto"
@@ -333,7 +333,7 @@ start() {
   url=$(current "$ETC/mailto.env" MAILTO_UI_LISTEN)
   url=http://${url/0.0.0.0/127.0.0.1}
   for i in $(seq 45); do
-    if curl -fsS -o /dev/null "$url/api/session" 2>/dev/null && journalctl -u mailto --since "$since" -o cat | grep -q "penyimpanan S3 siap"; then return 0; fi
+    if curl -fsS -o /dev/null "$url/api/session" 2>/dev/null && journalctl -u mailto --since "$since" -o cat | grep -q "S3 storage is ready"; then return 0; fi
     sleep 1
   done
   journalctl -u mailto --since "$since" -o cat -n 8 >&2
@@ -366,7 +366,7 @@ finish() {
 
 packages ca-certificates curl
 if [ -f "$ETC/installed" ]; then
-  # Sudah terpasang: hanya memperbarui program.
+  # Already installed: only update the programs.
   unpack mailto
   [ ! -f "$ETC/rustfs.env" ] || unpack rustfs
   systemctl stop mailto

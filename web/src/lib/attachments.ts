@@ -5,7 +5,7 @@ import { tr } from "@/lib/i18n"
 
 export type Kind = "image" | "video" | "audio" | "pdf" | "text" | "invite" | "contact" | "other"
 
-// Daftar tetap: jenis dari pengirim tidak pernah dipakai apa adanya, jadi lampiran tidak bisa dibuka sebagai halaman web.
+// A fixed list: the type given by the sender is never used as it is, so an attachment cannot open as a web page.
 const TYPES: [RegExp, Kind, string][] = [
   [/\.png$|^image\/png/i, "image", "image/png"],
   [/\.jpe?g$|^image\/jpe?g/i, "image", "image/jpeg"],
@@ -24,7 +24,7 @@ const TYPES: [RegExp, Kind, string][] = [
   [/\.(txt|csv|tsv|json|xml|md|log|ya?ml|ini|html?)$|^text\/|^application\/(json|xml)/i, "text", "text/plain"],
 ]
 
-/** Nama file didahulukan, karena banyak pengirim memakai application/octet-stream. */
+/** The file name comes first, because many senders use application/octet-stream. */
 export function kindOf(a: Attachment): { kind: Kind; type: string } {
   if (a.dangerous) return { kind: "other", type: "application/octet-stream" }
   const found = TYPES.find(([r]) => r.test(a.name)) ?? TYPES.find(([r]) => r.test(a.mime))
@@ -35,11 +35,11 @@ export const attachmentUrl = (seq: number, a: Attachment) => `/api/messages/${se
 
 export async function fetchAttachment(seq: number, a: Attachment, signal?: AbortSignal) {
   const res = await fetch(attachmentUrl(seq, a), { signal })
-  if (!res.ok) throw new Error(tr("Lampiran tidak bisa diambil"))
+  if (!res.ok) throw new Error(tr("The attachment could not be loaded"))
   return res.arrayBuffer()
 }
 
-/** Alamat sementara di browser ini, dihapus begitu pratinjaunya ditutup. */
+/** A temporary address in this browser, removed as soon as the preview closes. */
 export function usePreviewUrl(seq: number, a: Attachment) {
   const [state, setState] = useState<{ url: string; error: string }>({ url: "", error: "" })
   useEffect(() => {

@@ -22,7 +22,7 @@ const ICONS: Record<Kind, typeof FileIcon> = {
   contact: UserIcon,
   other: FileIcon,
 }
-/** Gambar besar tidak diambil sebelum diminta. */
+/** Large images are not fetched until asked for. */
 const THUMB_BYTES = 3_000_000
 const THUMBS = 8
 const TEXT_CHARS = 200_000
@@ -41,7 +41,7 @@ function TextPreview({ seq, file }: { seq: number; file: Attachment }) {
   return (
     <pre className="max-h-[70svh] overflow-auto rounded-lg border bg-muted p-3 font-mono text-xs wrap-anywhere whitespace-pre-wrap">
       {text.slice(0, TEXT_CHARS)}
-      {text.length > TEXT_CHARS && `\n\n${tr("Terpotong. Unduh filenya untuk melihat semuanya.")}`}
+      {text.length > TEXT_CHARS && `\n\n${tr("Cut short. Download the file to see all of it.")}`}
     </pre>
   )
 }
@@ -50,7 +50,7 @@ function MediaPreview({ seq, file }: { seq: number; file: Attachment }) {
   const { url, error } = usePreviewUrl(seq, file)
   const { kind } = kindOf(file)
   const [broken, setBroken] = useState(false)
-  if (error || broken) return <p>{error || tr("Browser ini tidak bisa menampilkannya. Unduh filenya untuk membukanya.")}</p>
+  if (error || broken) return <p>{error || tr("This browser cannot show it. Download the file to open it.")}</p>
   if (!url) return <Skeleton className="h-60 w-full" />
   const fail = () => setBroken(true)
   if (kind === "image") return <img src={url} alt={file.name} onError={fail} className="mx-auto max-h-[75svh] max-w-full rounded-lg object-contain" />
@@ -68,7 +68,7 @@ function Preview({ seq, file, onClose }: { seq: number; file: Attachment; onClos
           <DialogTitle className="leading-snug wrap-anywhere">{file.name}</DialogTitle>
           <DialogDescription className="flex flex-wrap items-center gap-3">
             {fileSize(file.size)}
-            <a href={attachmentUrl(seq, file)}>{tr("Unduh")}</a>
+            <a href={attachmentUrl(seq, file)}>{tr("Download")}</a>
           </DialogDescription>
         </DialogHeader>
         {kind === "image" || kind === "video" || kind === "audio" || kind === "pdf" ? <MediaPreview seq={seq} file={file} /> : <TextPreview seq={seq} file={file} />}
@@ -77,11 +77,11 @@ function Preview({ seq, file, onClose }: { seq: number; file: Attachment; onClos
   )
 }
 
-/** Mengambil satu per satu, lalu menyimpannya sebagai satu file ZIP. */
+/** Fetches them one by one, then saves them as one ZIP file. */
 export async function downloadAll(seq: number, files: Attachment[]) {
   const all = []
   for (const f of files) all.push({ name: f.name, data: new Uint8Array(await fetchAttachment(seq, f)) })
-  saveBlob(zip(all), tr("lampiran-{0}.zip", seq))
+  saveBlob(zip(all), tr("attachments-{0}.zip", seq))
 }
 
 export function Attachments({ seq, files }: { seq: number; files: Attachment[] }) {
@@ -94,12 +94,12 @@ export function Attachments({ seq, files }: { seq: number; files: Attachment[] }
   return (
     <Panel
       boxed
-      title={tr("Lampiran")}
-      description={tr("{0} file, {1}", files.length, fileSize(files.reduce((n, f) => n + f.size, 0)))}
+      title={tr("Attachments")}
+      description={tr("{0} file, {1}|{0} files, {1}", files.length, fileSize(files.reduce((n, f) => n + f.size, 0)))}
       action={
         files.length > 1 && (
           <Button variant="outline" size="sm" disabled={save.busy} onClick={() => void save.submit()}>
-            <FileArchiveIcon /> {save.busy ? tr("Menyiapkan...") : tr("Unduh semua")}
+            <FileArchiveIcon /> {save.busy ? tr("Preparing...") : tr("Download all")}
           </Button>
         )
       }
@@ -118,7 +118,7 @@ export function Attachments({ seq, files }: { seq: number; files: Attachment[] }
                   {f.name}
                 </span>
                 <span className="block text-xs text-muted-foreground">
-                  {f.dangerous && <span className="text-destructive">{tr("Berisiko, jangan dibuka")} · </span>}
+                  {f.dangerous && <span className="text-destructive">{tr("Risky, do not open")} · </span>}
                   {fileSize(f.size)}
                 </span>
               </span>
@@ -130,7 +130,7 @@ export function Attachments({ seq, files }: { seq: number; files: Attachment[] }
                 <button
                   type="button"
                   className="group flex min-w-0 flex-1 items-center gap-3 rounded-lg text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
-                  aria-label={tr("Lihat {0}", f.name)}
+                  aria-label={tr("View {0}", f.name)}
                   onClick={() => setOpen(f)}
                 >
                   {info}
@@ -140,7 +140,7 @@ export function Attachments({ seq, files }: { seq: number; files: Attachment[] }
                 <span className="flex min-w-0 flex-1 items-center gap-3">{info}</span>
               )}
               <Button variant="ghost" size="icon" asChild>
-                <a href={attachmentUrl(seq, f)} aria-label={tr("Unduh {0}", f.name)} title={tr("Unduh")}>
+                <a href={attachmentUrl(seq, f)} aria-label={tr("Download {0}", f.name)} title={tr("Download")}>
                   <DownloadIcon />
                 </a>
               </Button>
@@ -150,7 +150,7 @@ export function Attachments({ seq, files }: { seq: number; files: Attachment[] }
       </ul>
       {inline.length > 0 && !showInline && (
         <Button variant="ghost" size="sm" className="w-fit" onClick={() => setShowInline(true)}>
-          <ImageIcon /> {tr("Tampilkan {0} gambar dari isi email", inline.length)}
+          <ImageIcon /> {tr("Show {0} image from the message|Show {0} images from the message", inline.length)}
         </Button>
       )}
       {open && <Preview seq={seq} file={open} onClose={() => setOpen(null)} />}

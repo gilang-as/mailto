@@ -13,11 +13,11 @@ import { tr } from "@/lib/i18n"
 type Node = { key: string; label: string; sub: string; tone?: Tone; avatar?: boolean; actions: ReactNode }
 type Edge = [from: string, to: string]
 
-// Tinggi baris tetap, jadi letak garis bisa dihitung tanpa mengukur halaman.
+// The row height is fixed, so the position of the lines can be computed without measuring the page.
 const ROW = 56
 const LINK = 48
 
-/** Semua yang terhubung ke satu titik, ke kiri dan ke kanan. */
+/** Everything connected to one point, to the left and to the right. */
 function related(start: string, edges: Edge[]) {
   const out = new Set([start])
   for (const [a, b] of [[0, 1], [1, 0]] as const) {
@@ -32,7 +32,7 @@ function related(start: string, edges: Edge[]) {
   return out
 }
 
-/** Akun, domain, alamat, dan orang dalam empat kolom. Menyorot satu titik menunjukkan semua hubungannya. */
+/** Accounts, domains, addresses and people in four columns. Highlighting one point shows all its connections. */
 export function WorkspaceMap({ data }: { data: Overview }) {
   const { owner, summary, status, open, go } = useWorkspace()
   const [hover, setHover] = useState<string | null>(null)
@@ -41,7 +41,7 @@ export function WorkspaceMap({ data }: { data: Overview }) {
   const edges: Edge[] = []
   const sources = owner ? (status?.sources ?? []) : []
   const info = new Map(summary?.domains.map((d) => [d.name, d]))
-  // Urutan mengikuti akunnya supaya garisnya jarang bersilangan.
+  // The order follows the accounts so the lines rarely cross.
   const order = (d: string) => {
     const i = sources.findIndex((s) => s.id === info.get(d)?.source)
     return i < 0 ? sources.length : i
@@ -55,12 +55,12 @@ export function WorkspaceMap({ data }: { data: Overview }) {
     return {
       key: `s:${s.id}`,
       label: s.name,
-      sub: state.tone === "ok" ? tr("Terhubung") : tr("Belum selesai"),
+      sub: state.tone === "ok" ? tr("Connected##linked") : tr("Not finished"),
       tone: state.tone,
       actions: (
         <>
           <Button size="sm" variant="outline" onClick={() => open({ kind: "account", source: s })}>
-            {tr("Ubah")}
+            {tr("Edit")}
           </Button>
           <Button size="sm" onClick={() => go("connect", `account:${s.id}`)}>
             <PlusIcon /> Domain
@@ -76,15 +76,15 @@ export function WorkspaceMap({ data }: { data: Overview }) {
     return {
       key: `d:${d}`,
       label: d,
-      sub: tr("{0} alamat", count),
+      sub: tr("{0} address|{0} addresses", count),
       tone: found && domainState(found).tone,
       actions: (
         <>
           <Button size="sm" variant="outline" onClick={() => open({ kind: "address", domain: d })}>
-            <PlusIcon />{tr(" Alamat")}
+            <PlusIcon />{tr(" Address")}
           </Button>
           <Button size="sm" onClick={() => open({ kind: "person", domain: d })}>
-            <UserPlusIcon />{tr(" Orang")}
+            <UserPlusIcon />{tr(" People")}
           </Button>
         </>
       ),
@@ -98,10 +98,10 @@ export function WorkspaceMap({ data }: { data: Overview }) {
       sub: `@${a.domain}`,
       tone: a.users.length === 0 ? "todo" : undefined,
       actions: a.primary ? (
-        <span className="text-sm text-muted-foreground">{tr("Email utama, hanya untuk ")}{a.users.map((u) => nameOf(data, u)).join("")}</span>
+        <span className="text-sm text-muted-foreground">{tr("Primary email, only for ")}{a.users.map((u) => nameOf(data, u)).join("")}</span>
       ) : (
         <Button size="sm" onClick={() => open({ kind: "address", address: a.address })}>
-          {tr("Atur pembaca")}
+          {tr("Set readers")}
         </Button>
       ),
     }
@@ -115,17 +115,17 @@ export function WorkspaceMap({ data }: { data: Overview }) {
       avatar: true,
       actions: member && (
         <Button size="sm" onClick={() => open({ kind: "person", member })}>
-          {tr("Ubah")}
+          {tr("Edit")}
         </Button>
       ),
     }
   })
 
   const columns = [
-    ...(owner ? [{ title: tr("Akun Cloudflare"), nodes: accountNodes }] : []),
-    { title: tr("Domain##banyak"), nodes: domainNodes },
-    { title: tr("Alamat##banyak"), nodes: addressNodes },
-    { title: tr("Orang"), nodes: peopleNodes },
+    ...(owner ? [{ title: tr("Cloudflare accounts"), nodes: accountNodes }] : []),
+    { title: tr("Domains"), nodes: domainNodes },
+    { title: tr("Addresses"), nodes: addressNodes },
+    { title: tr("People"), nodes: peopleNodes },
   ]
   const active = hover ?? picked
   const lit = active ? related(active, edges) : null
@@ -141,7 +141,7 @@ export function WorkspaceMap({ data }: { data: Overview }) {
             {selected.actions}
           </>
         ) : (
-          <p className="text-sm text-muted-foreground">{tr("Belum ada yang dipilih. Tombol untuk mengubahnya muncul di sini.")}</p>
+          <p className="text-sm text-muted-foreground">{tr("Nothing selected. The buttons to edit it appear here.")}</p>
         )}
       </div>
       <div className="overflow-x-auto rounded-xl border p-3">
@@ -186,7 +186,7 @@ export function WorkspaceMap({ data }: { data: Overview }) {
                       </li>
                     ))}
                   </ul>
-                  {c.nodes.length === 0 && <p className="text-sm text-muted-foreground">{tr("Belum ada")}</p>}
+                  {c.nodes.length === 0 && <p className="text-sm text-muted-foreground">{tr("None yet")}</p>}
                 </div>
                 {next && (
                   <svg className="mt-8" width={LINK} height={height} aria-hidden>

@@ -12,11 +12,11 @@ pub struct Config {
     pub ingest: Ingest,
     #[serde(default)]
     pub ui: Ui,
-    /// Kosong berarti SQLite di data_dir.
+    /// Empty means SQLite in data_dir.
     #[serde(default)]
     pub database: Database,
     pub s3: S3,
-    /// Cara lama. Sekali diimpor ke database, setelah itu diatur dari Pengaturan.
+    /// The old way. Imported into the database once, and managed in Settings after that.
     #[serde(default)]
     pub sources: Vec<Source>,
     #[serde(default)]
@@ -28,13 +28,13 @@ pub struct Config {
 #[derive(Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Database {
-    /// postgres://user:password@host:5432/nama
+    /// postgres://user:password@host:5432/name
     pub url: Option<String>,
-    /// Sertifikat CA tambahan (PEM), untuk Postgres yang memakai CA sendiri.
+    /// Extra CA certificate (PEM), for a Postgres that uses its own CA.
     pub ca: Option<PathBuf>,
 }
 
-/// Port yang dituju tunnel. Hanya menerima email, tidak pernah menampilkan inbox.
+/// The port the tunnel points to. It only receives mail and never shows the inbox.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Ingest {
@@ -46,7 +46,7 @@ pub struct Ingest {
 pub struct Ui {
     #[serde(default = "default_ui")]
     pub listen: SocketAddr,
-    /// Sisa versi lama, diabaikan. Login sekarang memakai akun user.
+    /// Left over from an old version, ignored. Sign-in now uses user accounts.
     #[serde(default, rename = "password")]
     pub _password: Option<String>,
     #[serde(default, rename = "allowed_hosts")]
@@ -64,7 +64,7 @@ pub struct S3 {
     pub secret_key: String,
 }
 
-/// Satu Worker pengirim, biasanya satu per akun Cloudflare.
+/// One sending Worker, usually one per Cloudflare account.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Source {
@@ -72,7 +72,7 @@ pub struct Source {
     pub secret: String,
 }
 
-/// Tunnel yang dijalankan oleh server ini lewat cloudflared.
+/// A tunnel this server runs through cloudflared.
 #[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Tunnel {
@@ -92,7 +92,7 @@ impl Default for Ui {
     }
 }
 
-/// Variabel lingkungan menggantikan isi file. Yang kosong diabaikan.
+/// Environment variables replace the content of the file. Empty ones are ignored.
 const ENV: [(&str, &str, &str); 11] = [
     ("MAILTO_DATA_DIR", "", "data_dir"),
     ("MAILTO_CLOUDFLARED", "", "cloudflared"),
@@ -122,12 +122,12 @@ fn default_region() -> String {
 
 impl Config {
     pub fn load(path: &str) -> Result<Self> {
-        // Tanpa file, semuanya dari variabel lingkungan.
+        // Without a file, everything comes from environment variables.
         let text = match std::fs::read_to_string(path) {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
-            text => text.with_context(|| format!("tidak bisa membaca {path}"))?,
+            text => text.with_context(|| format!("cannot read {path}"))?,
         };
-        Self::parse(&text, |name| std::env::var(name).ok()).with_context(|| format!("konfigurasi {path} atau variabel MAILTO_ tidak valid"))
+        Self::parse(&text, |name| std::env::var(name).ok()).with_context(|| format!("the configuration {path} or a MAILTO_ variable is not valid"))
     }
 
     pub fn parse(text: &str, env: impl Fn(&str) -> Option<String>) -> Result<Self> {
@@ -138,26 +138,26 @@ impl Config {
                 &mut table
             } else {
                 let entry = table.entry(section).or_insert_with(|| toml::Table::new().into());
-                entry.as_table_mut().with_context(|| format!("{section} harus berupa tabel"))?
+                entry.as_table_mut().with_context(|| format!("{section} must be a table"))?
             };
             target.insert(key.into(), value.into());
         }
-        ensure!(table.contains_key("s3"), "penyimpanan S3 belum diisi. Isi [s3] di file konfigurasi, atau MAILTO_S3_ENDPOINT dan teman-temannya");
+        ensure!(table.contains_key("s3"), "S3 storage is not set. Fill in [s3] in the configuration file, or MAILTO_S3_ENDPOINT and the other MAILTO_S3_ variables");
         let config: Self = table.try_into()?;
-        ensure!(config.ui.listen != config.ingest.listen, "port ui dan ingest harus berbeda");
+        ensure!(config.ui.listen != config.ingest.listen, "the ui and ingest ports must be different");
         let (mut ids, mut secrets, mut names) = (HashSet::new(), HashSet::new(), HashSet::new());
         for s in &config.sources {
             ensure!(
                 !s.id.is_empty() && s.id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_'),
-                "sources.id hanya boleh huruf, angka, - dan _"
+                "sources.id may only contain letters, digits, - and _"
             );
-            ensure!(s.secret.len() >= 32, "secret source {} minimal 32 karakter", s.id);
-            ensure!(ids.insert(&s.id), "sources.id {} dobel", s.id);
-            ensure!(secrets.insert(&s.secret), "secret source {} sama dengan source lain", s.id);
+            ensure!(s.secret.len() >= 32, "secret source {} needs at least 32 characters", s.id);
+            ensure!(ids.insert(&s.id), "sources.id {} is used twice", s.id);
+            ensure!(secrets.insert(&s.secret), "the secret of source {} is the same as another source's", s.id);
         }
         for t in &config.tunnels {
-            ensure!(names.insert(&t.name), "nama tunnel {} dobel", t.name);
-            ensure!(!t.token.is_empty(), "token tunnel {} kosong", t.name);
+            ensure!(names.insert(&t.name), "the tunnel name {} is used twice", t.name);
+            ensure!(!t.token.is_empty(), "the token of tunnel {} is empty", t.name);
         }
         Ok(config)
     }
@@ -203,7 +203,7 @@ mod tests {
         let env = |name: &str| {
             Some(match name {
                 "MAILTO_DATABASE_URL" => "postgres://a@b/c",
-                "MAILTO_S3_ENDPOINT" => "https://s3.contoh.com",
+                "MAILTO_S3_ENDPOINT" => "https://s3.example.com",
                 "MAILTO_S3_BUCKET" | "MAILTO_S3_ACCESS_KEY" | "MAILTO_S3_SECRET_KEY" => "x",
                 "MAILTO_S3_REGION" => " ",
                 _ => return None,
@@ -212,8 +212,8 @@ mod tests {
         };
         let c = super::Config::parse("", env).unwrap();
         assert_eq!((c.ui.listen.port(), c.s3.region.as_str()), (8788, "us-east-1"));
-        let c = super::Config::parse("[ui]\nlisten = \"0.0.0.0:1\"\n[s3]\nendpoint = \"lama\"", env).unwrap();
-        assert_eq!((c.ui.listen.port(), c.s3.endpoint.as_str(), c.database.url.as_deref()), (1, "https://s3.contoh.com", Some("postgres://a@b/c")));
+        let c = super::Config::parse("[ui]\nlisten = \"0.0.0.0:1\"\n[s3]\nendpoint = \"old\"", env).unwrap();
+        assert_eq!((c.ui.listen.port(), c.s3.endpoint.as_str(), c.database.url.as_deref()), (1, "https://s3.example.com", Some("postgres://a@b/c")));
         assert!(super::Config::parse("", |_| None).is_err());
     }
 }

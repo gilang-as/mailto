@@ -1,4 +1,4 @@
-//! Wizard setup, login, undangan, dan console admin.
+//! Setup wizard, login, invitations and the admin console.
 
 use std::sync::Arc;
 
@@ -21,13 +21,13 @@ use crate::{
 };
 
 const COOKIE: &str = "mailto_session";
-/// Awalan ini dijaga browser: hanya lewat HTTPS, dan tidak bisa ditimpa subdomain lain.
+/// Browsers protect this prefix: HTTPS only, and other subdomains cannot overwrite it.
 const SECURE_COOKIE: &str = "__Host-mailto_session";
 pub const MAX_FAILS: u32 = 10;
-/// Batas dari semua alamat IP, kalau penebak berganti-ganti IP.
+/// The limit across all IP addresses, in case a guesser keeps changing IPs.
 const MAX_FAILS_TOTAL: u32 = 200;
 
-/// Bisa dibuka tanpa login.
+/// Can be opened without signing in.
 pub fn public() -> Router<Arc<Ui>> {
     Router::new()
         .route("/api/session", get(session))
@@ -55,7 +55,7 @@ pub fn admin() -> Router<Arc<Ui>> {
         .route("/api/admin/addresses/{address}", put(set_readers).delete(delete_address))
 }
 
-/// Hanya super admin.
+/// Super admins only.
 pub fn owner() -> Router<Arc<Ui>> {
     Router::new()
         .route("/api/admin/domains", post(add_domain))
@@ -94,22 +94,22 @@ fn cookie(origin: Origin, token: &str, age: i64) -> Response {
     let secure = if origin.https { "; Secure" } else { "" };
     let value = format!("{}={token}; Path=/; HttpOnly; SameSite=Strict; Max-Age={age}{secure}", cookie_name(origin));
     let mut res = StatusCode::NO_CONTENT.into_response();
-    res.headers_mut().insert(header::SET_COOKIE, HeaderValue::from_str(&value).expect("token berupa hex"));
+    res.headers_mut().insert(header::SET_COOKIE, HeaderValue::from_str(&value).expect("the token is hex"));
     res
 }
 
 fn check_password(p: &str) -> Result<()> {
-    if auth::valid_password(p) { Ok(()) } else { Err(bad("Password 10 sampai 256 karakter")) }
+    if auth::valid_password(p) { Ok(()) } else { Err(bad("The password must have 10 to 256 characters")) }
 }
 
-/// Kunci pembatas untuk satu pengirim. Lewat Cloudflare header ini tidak bisa dipalsukan pengunjung.
+/// The rate limit key for one sender. Through Cloudflare, visitors cannot forge this header.
 pub fn client(headers: &HeaderMap) -> &str {
     headers.get("cf-connecting-ip").and_then(|h| h.to_str().ok()).unwrap_or("lokal")
 }
 
 async fn session(State(ui): App, Extension(origin): Extension<Origin>, headers: HeaderMap) -> Result<Response> {
     let user = current_user(&ui, &headers, origin).await?.map(|(u, _)| u);
-    // Versi hanya untuk yang sudah masuk, supaya orang luar tidak tahu celah mana yang mungkin ada.
+    // The version is only for people who are signed in, so outsiders do not learn which weaknesses there may be.
     let version = user.as_ref().map(|_| env!("CARGO_PKG_VERSION"));
     let must_totp = user.as_ref().is_some_and(|u| origin.must_enroll(u));
     let setup = user.is_none() && !ui.db.setup_done().await?;
@@ -126,21 +126,21 @@ struct SetupBody {
 
 async fn setup(State(ui): App, Extension(origin): Extension<Origin>, Json(b): Json<SetupBody>) -> Result<Response> {
     if ui.db.setup_done().await? {
-        return Err(Error(StatusCode::FORBIDDEN, "Setup sudah selesai".into()));
+        return Err(Error(StatusCode::FORBIDDEN, "Setup is already finished".into()));
     }
     if !ui.limiter.take("setup", 30) {
         return Err(too_many());
     }
     let code = tokio::fs::read_to_string(&ui.setup_code).await?;
     if !bool::from(code.trim().as_bytes().ct_eq(b.code.trim().to_lowercase().as_bytes())) {
-        return Err(bad("Kode setup salah"));
+        return Err(bad("Wrong setup code"));
     }
     let (email, name) = (b.email.trim().to_lowercase(), b.name.trim().to_owned());
     if !valid_email(&email) {
-        return Err(bad("Email tidak valid"));
+        return Err(bad("This email is not valid"));
     }
     if name.is_empty() || name.len() > 100 {
-        return Err(bad("Nama wajib diisi"));
+        return Err(bad("Enter a name"));
     }
     check_password(&b.password)?;
     let token = auth::token()?;
@@ -151,14 +151,14 @@ async fn setup(State(ui): App, Extension(origin): Extension<Origin>, Json(b): Js
 }
 
 pub fn too_many() -> Error {
-    Error(StatusCode::TOO_MANY_REQUESTS, "Terlalu banyak percobaan. Coba lagi 15 menit lagi.".into())
+    Error(StatusCode::TOO_MANY_REQUESTS, "Too many attempts. Try again in 15 minutes.".into())
 }
 
 #[derive(Deserialize)]
 struct LoginBody {
     login: String,
     password: String,
-    /// Dari aplikasi autentikator, atau kode pemulihan.
+    /// From an authenticator app, or a backup code.
     #[serde(default)]
     code: Option<String>,
 }
@@ -172,7 +172,7 @@ async fn login(State(ui): App, Extension(origin): Extension<Origin>, headers: He
     let (found, stored) = ui.db.credentials(name).await?.map(|c| ((c.id, c.totp), c.password)).unzip();
     let correct = auth::verify(b.password, stored).await?;
     let Some((id, totp)) = found.filter(|_| correct) else {
-        return Err(Error(StatusCode::UNAUTHORIZED, "Email atau password salah".into()));
+        return Err(Error(StatusCode::UNAUTHORIZED, "Wrong email or password".into()));
     };
     ui.limiter.refund(&one);
     ui.limiter.refund(&all);
@@ -200,7 +200,7 @@ struct LinkBody {
     token: String,
 }
 
-const DEAD_LINK: &str = "Link sudah dipakai atau kedaluwarsa. Minta link baru ke admin.";
+const DEAD_LINK: &str = "This link was already used or has expired. Ask your admin for a new one.";
 
 async fn link_info(State(ui): App, Json(b): Json<LinkBody>) -> Result<Response> {
     let (_, login) = ui.db.link_user(auth::digest(&b.token)).await?.ok_or_else(|| bad(DEAD_LINK))?;
@@ -216,7 +216,7 @@ struct AcceptBody {
 async fn accept_link(State(ui): App, Extension(origin): Extension<Origin>, Json(b): Json<AcceptBody>) -> Result<Response> {
     check_password(&b.password)?;
     let link = auth::digest(&b.token);
-    // Dicek dulu supaya link palsu tidak bisa dipakai membebani server dengan hashing.
+    // Checked first, so a fake link cannot be used to load the server with hashing.
     ui.db.link_user(link.clone()).await?.ok_or_else(|| bad(DEAD_LINK))?;
     let token = auth::token()?;
     let hash = auth::hash(b.password).await?;
@@ -241,11 +241,11 @@ async fn change_password(State(ui): App, Extension(user): Extension<User>, Exten
     let same = b.current == b.password;
     let stored = ui.db.credentials(user.login).await?.map(|c| c.password);
     if !auth::verify(b.current, stored).await? {
-        return Err(bad("Password sekarang salah"));
+        return Err(bad("Your current password is wrong"));
     }
     ui.limiter.clear(&key);
     if same {
-        return Err(bad("Password baru harus berbeda"));
+        return Err(bad("The new password must be different"));
     }
     let token = auth::token()?;
     let hash = auth::hash(b.password).await?;
@@ -253,10 +253,10 @@ async fn change_password(State(ui): App, Extension(user): Extension<User>, Exten
     Ok(cookie(origin, &token, SESSION_SECS))
 }
 
-/// `null` kembali ke wajah bawaan. Setiap orang hanya mengubah wajahnya sendiri.
+/// `null` goes back to the default face. Everyone changes only their own face.
 async fn set_face(State(ui): App, Extension(user): Extension<User>, Json(face): Json<Option<Face>>) -> Result<StatusCode> {
     if face.as_ref().is_some_and(|f| !f.valid()) {
-        return Err(bad("Wajah ini tidak dikenal"));
+        return Err(bad("This face is not recognized"));
     }
     done(ui.db.set_face(user.id, face).await?)
 }
@@ -268,7 +268,7 @@ async fn my_addresses(State(ui): App, Extension(user): Extension<User>) -> Resul
 #[derive(Deserialize)]
 struct AddressBody {
     address: String,
-    /// Siapa yang membacanya. Hanya dipakai route admin.
+    /// Who reads it. Only used by the admin routes.
     #[serde(default)]
     users: Vec<i64>,
     #[serde(default)]
@@ -290,8 +290,8 @@ enum Mode {
     Password,
 }
 
-/// Rahasianya hanya dikirim sekali, dan yang disimpan hanya hash-nya. Link disusun browser dari alamat yang sedang
-/// dibuka admin.
+/// The secret is sent only once, and only its hash is stored. The browser builds the link from the address that is
+/// open in the admin's browser.
 async fn new_access(mode: Mode) -> anyhow::Result<(Access, Response)> {
     Ok(match mode {
         Mode::Link => {
@@ -353,7 +353,7 @@ async fn activity(State(ui): App, Query(p): Query<ActivityParams>) -> Result<Res
 #[derive(Deserialize)]
 struct DomainBody {
     name: String,
-    /// Akun Cloudflare tempat domain ini berada.
+    /// The Cloudflare account this domain is in.
     #[serde(default)]
     source: Option<String>,
 }
@@ -366,7 +366,7 @@ struct MoveBody {
 #[derive(Deserialize)]
 struct ReadersBody {
     users: Vec<i64>,
-    /// Alamat dan nama baru. Kosong kalau hanya pembacanya yang diubah.
+    /// New address and name. Empty if only the readers change.
     address: Option<String>,
     name: Option<String>,
 }

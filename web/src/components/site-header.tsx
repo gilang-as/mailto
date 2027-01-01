@@ -11,11 +11,11 @@ const SEARCH_KEY = /Mac|iP/.test(navigator.platform) ? "⌘K" : "Ctrl K"
 
 type Crumb = { label: string; onClick?: () => void }
 
-/** Yang terakhir adalah tempat sekarang. */
+/** The last one is the current place. */
 export function SiteHeader({ path, onSearch }: { path: Crumb[]; onSearch: () => void }) {
   return (
     <header className="flex h-(--header-height) shrink-0 items-center gap-2 border-b px-4">
-      <SidebarTrigger className="-ml-1" aria-label={tr("Buka atau tutup menu")} />
+      <SidebarTrigger className="-ml-1" aria-label={tr("Open or close the menu")} />
       <Separator orientation="vertical" className="mr-2 data-[orientation=vertical]:h-4 data-[orientation=vertical]:self-center" />
       <Breadcrumb className="min-w-0 flex-1">
         <BreadcrumbList className="flex-nowrap">
@@ -39,9 +39,9 @@ export function SiteHeader({ path, onSearch }: { path: Crumb[]; onSearch: () => 
           )}
         </BreadcrumbList>
       </Breadcrumb>
-      <Button variant="outline" className="h-9 w-9 shrink-0 justify-start gap-2 px-2.5 font-normal text-muted-foreground md:w-64" aria-label={tr("Cari apa saja")} onClick={onSearch}>
+      <Button variant="outline" className="h-9 w-9 shrink-0 justify-start gap-2 px-2.5 font-normal text-muted-foreground md:w-64" aria-label={tr("Search anything")} onClick={onSearch}>
         <SearchIcon />
-        <span className="hidden flex-1 text-left md:inline">{tr("Cari apa saja")}</span>
+        <span className="hidden flex-1 text-left md:inline">{tr("Search anything")}</span>
         <kbd className="hidden rounded border bg-muted px-1.5 font-sans text-xs md:inline">{SEARCH_KEY}</kbd>
       </Button>
       <StatusMenu />

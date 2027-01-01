@@ -1,4 +1,4 @@
-//! Jalur masuk (tunnel) dan akun Cloudflare (source), diatur super admin dari Pengaturan.
+//! Tunnels and Cloudflare accounts (sources), managed by the super admin in Settings.
 
 use std::{sync::Arc, time::Duration};
 
@@ -30,9 +30,9 @@ use crate::{account,
 
 pub const SCHEMA_4: &str = "
     BEGIN;
-    -- token dienkripsi, lihat Vault
+    -- the token is encrypted, see Vault
     CREATE TABLE tunnels (id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE, hostname TEXT NOT NULL DEFAULT '', token BLOB NOT NULL);
-    -- secret hanya hash. next_secret menggantikan secret begitu pertama kali dipakai.
+    -- secret is only a hash. next_secret replaces secret the first time it is used.
     CREATE TABLE sources (
       id TEXT PRIMARY KEY,
       name TEXT NOT NULL UNIQUE,
@@ -44,7 +44,7 @@ pub const SCHEMA_4: &str = "
     PRAGMA user_version = 4;
     COMMIT;";
 
-/// Domain berada di satu akun Cloudflare, dan akun memakai satu jalur.
+/// A domain lives in one Cloudflare account, and an account uses one tunnel.
 pub const SCHEMA_5: &str = "
     BEGIN;
     ALTER TABLE domains ADD COLUMN source TEXT REFERENCES sources ON DELETE SET NULL;
@@ -52,25 +52,25 @@ pub const SCHEMA_5: &str = "
     PRAGMA user_version = 5;
     COMMIT;";
 
-/// Mengenkripsi token tunnel. Kuncinya diturunkan dari kunci S3 di config.toml, jadi salinan folder data/ saja
-/// tidak cukup untuk membacanya.
+/// Encrypts tunnel tokens. The key is derived from the S3 keys in config.toml, so a copy of the data/ folder alone
+/// is not enough to read them.
 #[derive(Clone)]
 pub struct Vault(ChaCha20Poly1305);
 
 impl Vault {
     pub fn new(s3_secret: &str) -> Self {
         let key = Sha256::new().chain_update(b"mailto token tunnel v1\0").chain_update(s3_secret).finalize();
-        Self(ChaCha20Poly1305::new_from_slice(&key).expect("kunci 32 byte"))
+        Self(ChaCha20Poly1305::new_from_slice(&key).expect("32-byte key"))
     }
 
     pub fn seal(&self, text: &str) -> Result<Vec<u8>> {
         let nonce = Nonce::generate();
         let mut out = nonce.to_vec();
-        out.extend(self.0.encrypt(&nonce, text.as_bytes()).map_err(|_| anyhow!("enkripsi gagal"))?);
+        out.extend(self.0.encrypt(&nonce, text.as_bytes()).map_err(|_| anyhow!("encryption failed"))?);
         Ok(out)
     }
 
-    /// `None` kalau kunci S3 sudah diganti atau datanya rusak.
+    /// `None` if the S3 keys were replaced or the data is damaged.
     pub fn open(&self, data: &[u8]) -> Option<String> {
         let (nonce, text) = data.split_at_checked(12)?;
         String::from_utf8(self.0.decrypt(&Nonce::try_from(nonce).ok()?, text).ok()?).ok()
@@ -87,7 +87,7 @@ struct Token {
     _secret: String,
 }
 
-/// Menerima token saja atau seluruh perintah pemasangan yang disalin dari Cloudflare.
+/// Accepts the token alone or the whole install command copied from Cloudflare.
 fn find_token(text: &str) -> Option<&str> {
     text.split_whitespace()
         .map(|w| w.trim_matches(['"', '\'', '`']))
@@ -99,9 +99,9 @@ pub struct Tunnel {
     pub id: i64,
     pub name: String,
     pub hostname: String,
-    /// `None` kalau tidak bisa didekripsi.
+    /// `None` if it cannot be decrypted.
     pub token: Option<String>,
-    /// Mati kalau sengaja dihentikan.
+    /// Off when it was stopped on purpose.
     pub enabled: bool,
 }
 
@@ -109,11 +109,11 @@ pub struct Tunnel {
 pub struct Source {
     pub id: String,
     pub name: String,
-    /// Kapan Worker akun ini terakhir menghubungi server.
+    /// When the Worker of this account last contacted the server.
     pub last_seen: Option<i64>,
-    /// Secret baru sudah dibuat, tetapi belum dipakai Worker.
+    /// A new secret exists, but the Worker does not use it yet.
     pub renewing: bool,
-    /// Jalur yang dipakai akun ini. Kosong berarti jalur pertama.
+    /// The tunnel this account uses. Empty means the first tunnel.
     pub tunnel: Option<i64>,
 }
 
@@ -127,7 +127,7 @@ pub struct Day {
 #[derive(Serialize)]
 pub struct DomainInfo {
     pub name: String,
-    /// Akun Cloudflare tempat domain ini berada.
+    /// The Cloudflare account this domain is in.
     pub source: Option<String>,
     pub mails: i64,
     pub last_mail: Option<String>,
@@ -138,11 +138,11 @@ pub struct Overview {
     pub mails: i64,
     pub bytes: i64,
     pub last_mail: Option<String>,
-    /// Hanya hari yang ada emailnya.
+    /// Only the days that have mail.
     pub days: Vec<Day>,
     pub domains: Vec<DomainInfo>,
     pub users: i64,
-    /// User yang belum pernah masuk.
+    /// People who have never signed in.
     pub waiting: i64,
     pub server: Server,
 }
@@ -150,7 +150,7 @@ pub struct Overview {
 #[derive(Serialize)]
 pub struct Server {
     pub version: &'static str,
-    /// Detik sejak 1970 saat server ini dinyalakan.
+    /// Seconds since 1970 when this server was started.
     pub started: i64,
     pub database: &'static str,
     pub database_bytes: i64,
@@ -160,9 +160,9 @@ fn valid_name(name: &str) -> bool {
     !name.is_empty() && name.chars().count() <= 50 && !name.chars().any(char::is_control)
 }
 
-const BAD_NAME: &str = "Nama harus 1 sampai 50 karakter";
-const BAD_HOST: &str = "Alamat jalur tidak valid. Contoh: mail-in.domainku.com";
-const BAD_TOKEN: &str = "Token tidak dikenali. Salin perintah dari halaman tunnel di Cloudflare, lalu tempel semuanya di sini.";
+const BAD_NAME: &str = "The name must have 1 to 50 characters";
+const BAD_HOST: &str = "This tunnel address is not valid. Example: mail-in.example.com";
+const BAD_TOKEN: &str = "Token not recognized. Copy the command from the tunnel page in Cloudflare, then paste all of it here.";
 
 pub fn valid_host(host: &str) -> bool {
     host.is_empty() || (valid_domain(host) && !host.rsplit('.').next().is_some_and(|t| t.bytes().all(|b| b.is_ascii_digit())))
@@ -182,8 +182,8 @@ fn tunnel_exists(tx: &Transaction, id: Option<i64>) -> sql::Result<bool> {
 }
 
 impl Db {
-    /// Memindahkan [[tunnels]] dan [[sources]] dari config.toml, sekali saja. Setelah itu database yang dipakai, supaya
-    /// yang dihapus dari Pengaturan tidak muncul lagi.
+    /// Moves [[tunnels]] and [[sources]] out of config.toml, once only. After that the database is used, so
+    /// anything deleted in Settings does not come back.
     pub async fn import_config(&self, vault: &Vault, config: &Config) -> Result<bool> {
         let tunnels = config.tunnels.iter().map(|t| Ok((t.name.clone(), vault.seal(&t.token)?))).collect::<Result<Vec<_>>>()?;
         let sources: Vec<_> = config.sources.iter().map(|s| (s.id.clone(), auth::digest(&s.secret))).collect();
@@ -219,7 +219,7 @@ impl Db {
         .await
     }
 
-    /// `id` kosong berarti tunnel baru; `token` kosong berarti tidak diganti.
+    /// An empty `id` means a new tunnel; an empty `token` means it is not replaced.
     async fn save_tunnel(&self, by: i64, id: Option<i64>, name: String, hostname: String, token: Option<Vec<u8>>) -> Result<Checked<i64>> {
         self.write(move |tx| {
             let by = match owner(tx, by)? {
@@ -233,7 +233,7 @@ impl Db {
                 return Ok(Err(BAD_HOST));
             }
             if taken(tx, "tunnels", &name, &id)? {
-                return Ok(Err("Nama jalur ini sudah dipakai"));
+                return Ok(Err("This tunnel name is already in use"));
             }
             let Some(id) = id else {
                 let Some(token) = token else { return Ok(Err(BAD_TOKEN)) };
@@ -243,15 +243,15 @@ impl Db {
                 return Ok(Ok(id));
             };
             if tx.execute("UPDATE tunnels SET name = ?, hostname = ?, enabled = CASE WHEN ? = 1 THEN 1 ELSE enabled END, token = coalesce(?, token) WHERE id = ?", params![name, hostname, token.is_some(), token, id])? == 0 {
-                return Ok(Err("Jalur tidak ditemukan"));
+                return Ok(Err("Tunnel not found"));
             }
-            log(tx, &by.login, "tunnel.edit", &name, if token.is_some() { "token diganti" } else { "" })?;
+            log(tx, &by.login, "tunnel.edit", &name, if token.is_some() { "token replaced" } else { "" })?;
             Ok(Ok(id))
         })
         .await
     }
 
-    /// `action`: tunnel.start, tunnel.restart, atau tunnel.stop.
+    /// `action`: tunnel.start, tunnel.restart or tunnel.stop.
     async fn enable_tunnel(&self, by: i64, id: i64, action: &'static str) -> Result<Checked<()>> {
         self.write(move |tx| {
             let by = match owner(tx, by)? {
@@ -261,7 +261,7 @@ impl Db {
             let name: Option<String> = tx
                 .query_row("UPDATE tunnels SET enabled = ? WHERE id = ? RETURNING name", params![action != "tunnel.stop", id], |r| r.get(0))
                 .optional()?;
-            let Some(name) = name else { return Ok(Err("Jalur tidak ditemukan")) };
+            let Some(name) = name else { return Ok(Err("Tunnel not found")) };
             log(tx, &by.login, action, &name, "")?;
             Ok(Ok(()))
         })
@@ -292,8 +292,8 @@ impl Db {
         .await
     }
 
-    /// Mengenali akun dari secret-nya. Secret lama berlaku sampai yang baru dipakai, supaya email tidak tertahan
-    /// selama TARGETS di Cloudflare belum diganti.
+    /// Recognizes an account by its secret. The old secret works until the new one is used, so mail is not held up
+    /// while TARGETS in Cloudflare has not been replaced yet.
     pub async fn source_by_secret(&self, secret: &str) -> Result<Option<String>> {
         let hash = auth::digest(secret);
         self.call(move |c| {
@@ -315,14 +315,14 @@ impl Db {
         .await
     }
 
-    /// Email yang benar-benar datang menentukan akun sebuah domain, jadi domain lama terhubung sendiri dan yang
-    /// pindah akun ikut pindah.
+    /// The mail that really arrives decides the account of a domain, so old domains connect by themselves and those that
+    /// change accounts follow along.
     pub async fn link_domain(&self, source: &str, rcpt: &str) -> Result<()> {
         let (source, domain) = (source.to_owned(), rcpt.rsplit_once('@').map_or("", |(_, d)| d).to_lowercase());
         self.call(move |c| c.execute("UPDATE domains SET source = ?1 WHERE name = ?2 AND source IS DISTINCT FROM ?1", [source, domain]).map(|_| ())).await
     }
 
-    /// Domain yang belum punya akun dihubungkan menurut email terakhirnya.
+    /// Domains without an account are linked according to their latest mail.
     pub async fn link_old_domains(&self) -> Result<()> {
         self.call(|c| {
             c.execute(
@@ -345,10 +345,10 @@ impl Db {
                 return Ok(Err(BAD_NAME));
             }
             if taken(tx, "sources", &b.name, None::<String>)? {
-                return Ok(Err("Nama akun ini sudah dipakai"));
+                return Ok(Err("This account name is already in use"));
             }
             if !tunnel_exists(tx, b.tunnel)? {
-                return Ok(Err("Jalur tidak ditemukan"));
+                return Ok(Err("Tunnel not found"));
             }
             tx.execute("INSERT INTO sources (id, name, secret, tunnel) VALUES (?, ?, ?, ?)", params![id, b.name, secret, b.tunnel])?;
             log(tx, &by.login, "source.add", &b.name, &b.domains.join(" "))?;
@@ -372,13 +372,13 @@ impl Db {
                 return Ok(Err(BAD_NAME));
             }
             if taken(tx, "sources", &b.name, &id)? {
-                return Ok(Err("Nama akun ini sudah dipakai"));
+                return Ok(Err("This account name is already in use"));
             }
             if !tunnel_exists(tx, b.tunnel)? {
-                return Ok(Err("Jalur tidak ditemukan"));
+                return Ok(Err("Tunnel not found"));
             }
             if tx.execute("UPDATE sources SET name = ?, tunnel = ? WHERE id = ?", params![b.name, b.tunnel, id])? == 0 {
-                return Ok(Err("Akun tidak ditemukan"));
+                return Ok(Err("Account not found"));
             }
             log(tx, &by.login, "source.edit", &b.name, "")?;
             Ok(Ok(()))
@@ -394,14 +394,14 @@ impl Db {
             };
             let name: Option<String> =
                 tx.query_row("UPDATE sources SET next_secret = ? WHERE id = ? RETURNING name", [&secret, &id], |r| r.get(0)).optional()?;
-            let Some(name) = name else { return Ok(Err("Akun tidak ditemukan")) };
+            let Some(name) = name else { return Ok(Err("Account not found")) };
             log(tx, &by.login, "source.renew", &name, "")?;
             Ok(Ok(()))
         })
         .await
     }
 
-    /// Email yang sudah diterima dari akun ini tetap ada.
+    /// Mail already received from this account stays.
     async fn delete_source(&self, by: i64, id: String) -> Result<Checked<()>> {
         self.write(move |tx| {
             let by = match owner(tx, by)? {
@@ -417,13 +417,13 @@ impl Db {
         .await
     }
 
-    /// Angka untuk halaman Ringkasan, tanpa isi atau pengirim email. `offset`: selisih menit zona waktu dari UTC.
+    /// Figures for the Overview page, without the content or senders of mail. `offset`: minutes between the time zone and UTC.
     async fn summary(&self, offset: i32, started: i64) -> Result<Overview> {
         let offset = i64::from(offset.clamp(-900, 900));
         self.call(move |c| {
             let (mails, bytes, last_mail) =
                 c.query_row("SELECT count(*), CAST(coalesce(sum(size), 0) AS BIGINT), max(received_at) FROM messages", (), |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
-            // Tanggal dari Worker selalu ISO 8601. Yang bentuknya lain tidak dihitung, bukan menggagalkan seluruh halaman.
+            // Dates from the Worker are always ISO 8601. Any other form is not counted, instead of failing the whole page.
             let (day, start) = if c.is_postgres() {
                 (
                     r"CASE WHEN received_at ~ '^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z$' THEN to_char(CAST(received_at AS timestamptz) AT TIME ZONE 'UTC' + make_interval(mins => CAST(?1 AS INT)), 'YYYY-MM-DD') END",
@@ -462,7 +462,7 @@ impl Db {
     }
 }
 
-/// Hanya super admin.
+/// Super admins only.
 pub fn routes() -> Router<Arc<Ui>> {
     Router::new()
         .route("/api/admin/overview", get(overview))
@@ -530,16 +530,16 @@ async fn remove_tunnel(State(ui): App, Extension(me): Extension<User>, Path(id):
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// Juga menyalakan jalur yang sedang dihentikan.
+/// Also starts a tunnel that is stopped.
 async fn restart_tunnel(State(ui): App, Extension(me): Extension<User>, Path(id): Path<i64>) -> ui::Result<StatusCode> {
-    let tunnel = ui.db.tunnels(&ui.vault).await?.into_iter().find(|t| t.id == id).ok_or_else(|| account::bad("Jalur tidak ditemukan"))?;
-    let token = tunnel.token.ok_or_else(|| account::bad("Token jalur ini tidak bisa dibuka lagi. Tempel ulang tokennya."))?;
+    let tunnel = ui.db.tunnels(&ui.vault).await?.into_iter().find(|t| t.id == id).ok_or_else(|| account::bad("Tunnel not found"))?;
+    let token = tunnel.token.ok_or_else(|| account::bad("This tunnel's token can no longer be opened. Paste the token again."))?;
     checked(ui.db.enable_tunnel(me.id, id, if tunnel.enabled { "tunnel.restart" } else { "tunnel.start" }).await?)?;
     ui.tunnels.start(id, tunnel.name, token).await;
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// Tetap berhenti setelah server dimulai ulang, sampai dijalankan lagi.
+/// Stays stopped after the server restarts, until it is started again.
 async fn stop_tunnel(State(ui): App, Extension(me): Extension<User>, Path(id): Path<i64>) -> ui::Result<StatusCode> {
     checked(ui.db.enable_tunnel(me.id, id, "tunnel.stop").await?)?;
     ui.tunnels.stop(id).await;
@@ -551,11 +551,11 @@ async fn tunnel_log(State(ui): App, Path(id): Path<i64>) -> ui::Result<Response>
     Ok(Json(json!({ "lines": lines })).into_response())
 }
 
-/// Memanggil server ini lewat internet, jadi DNS, Cloudflare, dan tunnel ikut teruji.
+/// Calls this server over the internet, so DNS, Cloudflare and the tunnel are tested too.
 async fn test_tunnel(State(ui): App, Path(id): Path<i64>) -> ui::Result<Response> {
     let host = ui.db.tunnels(&ui.vault).await?.into_iter().find(|t| t.id == id).map(|t| t.hostname).unwrap_or_default();
     if host.is_empty() {
-        return Err(Error(StatusCode::BAD_REQUEST, "Isi dulu alamat jalurnya".into()));
+        return Err(Error(StatusCode::BAD_REQUEST, "Enter the tunnel address first".into()));
     }
     let problem = match probe(&format!("https://{host}/health"), &ui.instance).await {
         Ok(()) => None,
@@ -571,19 +571,19 @@ async fn probe(url: &str, instance: &str) -> std::result::Result<(), String> {
         .timeout(Duration::from_secs(10))
         .redirect(reqwest::redirect::Policy::none())
         .build()
-        .map_err(|_| "Tes tidak bisa dijalankan di server ini.".to_owned())?;
+        .map_err(|_| "The test cannot run on this server.".to_owned())?;
     let res = client.get(url).send().await.map_err(|e| {
-        tracing::info!(url, "tes jalur gagal: {e:#}");
-        "Alamat ini tidak bisa dihubungi. Periksa ejaannya. Kalau baru dibuat, tunggu beberapa menit.".to_owned()
+        tracing::info!(url, "tunnel test failed: {e:#}");
+        "This address cannot be reached. Check the spelling. If you just created it, wait a few minutes.".to_owned()
     })?;
     match res.headers().get(INSTANCE_HEADER) {
         Some(v) if v.as_bytes() == instance.as_bytes() => Ok(()),
-        Some(_) => Err("Alamat ini menuju Mailto lain, bukan yang ini.".into()),
-        None if res.status().as_u16() == 530 => Err("Alamatnya ada, tetapi jalurnya tidak tersambung.".into()),
+        Some(_) => Err("This address leads to a different Mailto, not this one.".into()),
+        None if res.status().as_u16() == 530 => Err("The address exists, but its tunnel is not connected.".into()),
         None if res.status().is_redirection() || res.status() == StatusCode::FORBIDDEN => {
-            Err("Alamat ini dijaga Cloudflare Access, jadi tidak bisa dites dari sini. Pastikan TARGETS berisi token Access-nya.".into())
+            Err("This address is protected by Cloudflare Access, so it cannot be tested from here. Make sure TARGETS contains the Access token.".into())
         }
-        None => Err("Alamat ini tidak sampai ke Mailto. Di Cloudflare, Service URL harus http://127.0.0.1:8787.".into()),
+        None => Err("This address does not lead to Mailto. In Cloudflare, the Service URL must be http://127.0.0.1:8787.".into()),
     }
 }
 
@@ -592,7 +592,7 @@ struct SourceBody {
     name: String,
     #[serde(default)]
     tunnel: Option<i64>,
-    /// Hanya saat membuat akun: domain yang ada di dalamnya.
+    /// Only when creating an account: the domains in it.
     #[serde(default)]
     domains: Vec<String>,
 }
@@ -605,9 +605,9 @@ impl SourceBody {
     }
 }
 
-/// Secret hanya dijawab sekali; database hanya menyimpan hash-nya.
+/// The secret is returned only once; the database only stores its hash.
 async fn add_source(State(ui): App, Extension(me): Extension<User>, Json(b): Json<SourceBody>) -> ui::Result<Response> {
-    let (id, secret) = (format!("akun-{}", &auth::token()?[..8]), auth::token()?);
+    let (id, secret) = (format!("account-{}", &auth::token()?[..8]), auth::token()?);
     checked(ui.db.add_source(me.id, b.clean(), id.clone(), auth::digest(&secret)).await?)?;
     Ok(Json(json!({ "id": id, "secret": secret })).into_response())
 }
@@ -628,7 +628,7 @@ async fn renew_source(State(ui): App, Extension(me): Extension<User>, Path(id): 
     Ok(Json(json!({ "id": id, "secret": secret })).into_response())
 }
 
-/// Isi config.toml yang belum ada di database, misalnya ditambahkan setelah impor.
+/// What config.toml has and the database does not, for example added after the import.
 pub fn ignored(config: &Config, tunnels: &[Tunnel], sources: &[Source]) -> Vec<String> {
     let t = config.tunnels.iter().filter(|c: &&config::Tunnel| !tunnels.iter().any(|t| t.name == c.name)).map(|c| format!("tunnel {}", c.name));
     let s = config.sources.iter().filter(|c| !sources.iter().any(|s| s.id == c.id)).map(|c| format!("source {}", c.id));
@@ -641,15 +641,15 @@ mod tests {
 
     #[test]
     fn seals_and_finds_tokens() {
-        let (a, b) = (Vault::new("satu"), Vault::new("dua"));
-        let sealed = a.seal("rahasia").unwrap();
-        assert_ne!(sealed, a.seal("rahasia").unwrap());
-        assert!(!sealed.windows(7).any(|w| w == b"rahasia"));
-        assert_eq!(a.open(&sealed).as_deref(), Some("rahasia"));
+        let (a, b) = (Vault::new("one"), Vault::new("two"));
+        let sealed = a.seal("my-secret").unwrap();
+        assert_ne!(sealed, a.seal("my-secret").unwrap());
+        assert!(!sealed.windows(9).any(|w| w == b"my-secret"));
+        assert_eq!(a.open(&sealed).as_deref(), Some("my-secret"));
         assert_eq!(b.open(&sealed), None);
-        assert_eq!(a.open(b"pendek"), None);
+        assert_eq!(a.open(b"short"), None);
 
-        let token = BASE64_STANDARD.encode(r#"{"a":"akun","t":"id","s":"kunci"}"#);
+        let token = BASE64_STANDARD.encode(r#"{"a":"account","t":"id","s":"key"}"#);
         for text in [token.clone(), format!("sudo cloudflared service install {token}"), format!("cloudflared tunnel run --token={token}\n")] {
             assert_eq!(find_token(&text), Some(token.as_str()), "{text}");
         }

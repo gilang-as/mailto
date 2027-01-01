@@ -16,7 +16,7 @@ import { api, SIGNED_OUT } from "@/lib/api"
 import { tr } from "@/lib/i18n"
 import { sectionsFor } from "@/lib/sections"
 
-/** Profil di kiri bawah. Menunya terbuka ke atas. */
+/** The profile at the bottom left. Its menu opens upwards. */
 export function AccountMenu() {
   const { user, go } = useWorkspace()
   const { setOpenMobile } = useSidebar()
@@ -30,7 +30,7 @@ export function AccountMenu() {
         <SidebarMenuItem>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <SidebarMenuButton size="lg" aria-label={`${tr("Akun")}: ${user.name}`} title={user.login}>
+              <SidebarMenuButton size="lg" aria-label={`${tr("Account")}: ${user.name}`} title={user.login}>
                 <FaceAvatar user={user} size={36} live className="pointer-events-none" />
                 <span className="grid min-w-0 flex-1 leading-tight group-data-[collapsible=icon]:hidden">
                   <span className="truncate font-medium">{user.name}</span>
@@ -60,7 +60,7 @@ export function AccountMenu() {
               <DropdownMenuSeparator />
               <DropdownMenuItem onSelect={() => void logout.submit()}>
                 <LogOutIcon />
-                {tr("Keluar")}
+                {tr("Sign out")}
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>

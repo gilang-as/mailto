@@ -1,5 +1,5 @@
-# Mailto dengan Docker, semua pengaturan di .env:  sh init.sh && docker compose up -d
-# JANGAN menjalankan "docker compose down -v": perintah itu menghapus semua email.
+# Mailto with Docker, every setting is in .env:  sh init.sh && docker compose up -d
+# NEVER run "docker compose down -v": it deletes every email.
 name: mailto
 services:
   mailto:
@@ -24,11 +24,11 @@ services:
       MAILTO_S3_ENDPOINT: ${MAILTO_S3_ENDPOINT:-http://rustfs:9000}
       MAILTO_S3_REGION:
       MAILTO_S3_BUCKET: ${MAILTO_S3_BUCKET:-mailto}
-      MAILTO_S3_ACCESS_KEY: ${MAILTO_S3_ACCESS_KEY:?jalankan dulu sh init.sh}
-      MAILTO_S3_SECRET_KEY: ${MAILTO_S3_SECRET_KEY:?jalankan dulu sh init.sh}
+      MAILTO_S3_ACCESS_KEY: ${MAILTO_S3_ACCESS_KEY:?run sh init.sh first}
+      MAILTO_S3_SECRET_KEY: ${MAILTO_S3_SECRET_KEY:?run sh init.sh first}
     volumes: ["mailto_data:/data"]
 
-  # Penyimpanan email bawaan. Tidak dijalankan kalau "rustfs" dihapus dari COMPOSE_PROFILES.
+  # The default mail storage. Not started if "rustfs" is removed from COMPOSE_PROFILES.
   rustfs:
     image: rustfs/rustfs:1.1.0
     profiles: [rustfs]
@@ -41,7 +41,7 @@ services:
       RUSTFS_SECRET_KEY: ${MAILTO_S3_SECRET_KEY}
     volumes: ["rustfs_data:/data"]
 
-  # Hanya dijalankan kalau "postgres" ada di COMPOSE_PROFILES.
+  # Only started if "postgres" is in COMPOSE_PROFILES.
   postgres:
     image: postgres:17-alpine
     profiles: [postgres]

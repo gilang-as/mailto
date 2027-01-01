@@ -7,8 +7,8 @@ import { api, SIGNED_OUT, type Session } from "@/lib/api"
 import { hideSplash } from "@/lib/splash"
 import { tr } from "@/lib/i18n"
 
-// Token ada di bagian setelah "#", jadi tidak pernah terkirim di URL ke server atau tercatat di log.
-/** Link dari versi lama memakai "undangan". */
+// The token is in the part after "#", so it is never sent to the server in a URL or written to a log.
+/** Links from old versions use "undangan". */
 const readInvite = () => location.hash.match(/^#(?:invite|undangan)=([0-9a-f]{64})$/)?.[1] ?? null
 
 export function Root() {
@@ -21,7 +21,7 @@ export function Root() {
       const s = await api.session()
       setSession(s)
       setError(null)
-      if (!s.user || s.user.must_change || s.must_totp) hideSplash() // selain itu ditutup setelah daftar email siap
+      if (!s.user || s.user.must_change || s.must_totp) hideSplash() // otherwise it closes once the email list is ready
     } catch (e) {
       setError((e as Error).message)
       hideSplash()
@@ -54,9 +54,9 @@ export function Root() {
     return (
       <main className="flex min-h-svh flex-col items-center justify-center gap-4 p-6 text-center">
         <p role="alert">
-          {tr("Gagal menghubungi server:")} {error}
+          {tr("Could not reach the server:")} {error}
         </p>
-        <Button onClick={() => void load()}>{tr("Coba lagi")}</Button>
+        <Button onClick={() => void load()}>{tr("Try again")}</Button>
       </main>
     )
   }

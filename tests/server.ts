@@ -1,4 +1,4 @@
-// Server sungguhan dengan folder data sementara, dipakai semua tes di folder ini.
+// A real server with a temporary data folder, used by every test in this folder.
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { createServer } from "node:net"
 import { tmpdir } from "node:os"
@@ -17,23 +17,23 @@ const freePort = () =>
 export class Server {
   readonly dir = mkdtempSync(join(tmpdir(), "mailto-"))
   ui = ""
-  /** Ganti dengan `fakeStorage()` kalau tesnya menyimpan email. */
+  /** Replace it with `fakeStorage()` if the test stores mail. */
   storage = "http://127.0.0.1:1"
   ingest = ""
   private process?: Bun.Subprocess
-  /** Kalau MAILTO_TEST_POSTGRES berisi alamat Postgres, tiap server memakai skema kosongnya sendiri di sana. */
+  /** If MAILTO_TEST_POSTGRES holds a Postgres address, every server uses its own empty schema there. */
   private env: Record<string, string | undefined> = { ...process.env }
 
   get schema() {
     return this.env.MAILTO_DATABASE_URL?.split("%3D")[1]
   }
 
-  /** `same`: memakai database Postgres yang sama. */
+  /** `same`: use the same Postgres database. */
   constructor(same?: Server) {
     if (same) this.env.MAILTO_DATABASE_URL = same.env.MAILTO_DATABASE_URL
   }
 
-  /** `extra`: baris tambahan di config.toml. */
+  /** `extra`: additional lines in config.toml. */
   async start(extra = "", tries = 100) {
     const postgres = process.env.MAILTO_TEST_POSTGRES
     if (postgres && !this.env.MAILTO_DATABASE_URL) {
@@ -59,7 +59,7 @@ ${extra}`
       if (await fetch(this.ui + "/api/session").then((r) => r.ok, () => false)) return
       await Bun.sleep(50)
     }
-    throw new Error("server tidak menyala")
+    throw new Error("the server did not start")
   }
 
   async stop() {
@@ -72,21 +72,21 @@ ${extra}`
     rmSync(this.dir, { recursive: true, force: true })
   }
 
-  /** Perintah darurat yang dijalankan di server. */
+  /** The emergency command that runs on the server. */
   async reset(login: string) {
     const p = Bun.spawn([binary, join(this.dir, "config.toml"), "reset-2fa", login], { env: this.env, stdout: "ignore", stderr: "ignore" })
-    if ((await p.exited) !== 0) throw new Error("reset-2fa gagal")
+    if ((await p.exited) !== 0) throw new Error("reset-2fa failed")
   }
 
   setupCode = () => readFileSync(join(this.dir, "data/setup-code.txt"), "utf8").trim()
 
-  /** Bertanya seperti Worker. */
+  /** Asks the way the Worker does. */
   check = async (secret: string, to: string) => {
     const res = await fetch(this.ingest + "/check", { method: "POST", headers: { authorization: `Bearer ${secret}` }, body: JSON.stringify({ to }) })
     return { status: res.status, body: await res.json() }
   }
 
-  /** Mengirim satu email seperti Worker. */
+  /** Sends one email the way the Worker does. */
   send = async (secret: string, to: string, mail: { from: string; subject: string; text: string; at?: Date; headers?: string }) => {
     const body = `From: ${mail.from}\r\nTo: ${to}\r\nSubject: ${mail.subject}\r\n${mail.headers ?? ""}\r\n${mail.text}`
     const size = new TextEncoder().encode(body).length
@@ -100,7 +100,7 @@ ${extra}`
   }
 }
 
-/** S3 tiruan di memori. */
+/** A fake S3 in memory. */
 export function fakeStorage() {
   const files = new Map<string, ArrayBuffer>()
   return Bun.serve({
@@ -115,7 +115,7 @@ export function fakeStorage() {
   })
 }
 
-/** Satu browser: menyimpan cookie-nya sendiri. */
+/** One browser: keeps its own cookies. */
 export class Client {
   constructor(public base: string) {}
   cookie = ""

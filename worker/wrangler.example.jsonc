@@ -1,4 +1,4 @@
-// Salin menjadi wrangler.jsonc (tidak ikut git), lalu isi database_id.
+// Copy this to wrangler.jsonc (not in git), then fill in database_id.
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "mailto-inbound",
@@ -6,28 +6,28 @@
   "compatibility_date": "2026-12-01",
   "workers_dev": false,
   "observability": { "enabled": true },
-  // Tiap menit: kirim ulang antrean. Menit ke-17 tiap jam: cari file R2 tanpa baris antrean.
+  // Every minute: deliver the queue again. Minute 17 of every hour: look for R2 files without a queue row.
   "triggers": { "crons": ["* * * * *", "17 * * * *"] },
   "r2_buckets": [{ "binding": "BUCKET", "bucket_name": "mailto-pending" }],
   "d1_databases": [
     {
       "binding": "DB",
       "database_name": "mailto-queue",
-      // Isi dari hasil `wrangler d1 create mailto-queue`
+      // From the output of `wrangler d1 create mailto-queue`
       "database_id": "ISI_DATABASE_ID"
     }
   ],
-  // Jumlah email per menit saat mengosongkan antrean. Aman untuk batas subrequest paket gratis.
+  // Emails per minute while emptying the queue. Safe for the subrequest limit of the free plan.
   "vars": {
     "BATCH_SIZE": "5",
-    // Ditolak permanen kalau lebih besar (satu email utuh, termasuk lampiran)
+    // Rejected permanently if larger (one whole email, including attachments)
     "MAX_MESSAGE_MB": "25",
-    // Ditolak sementara kalau tercapai; tidak ada yang ditulis ke R2 atau D1
+    // Rejected temporarily when reached; nothing is written to R2 or D1
     "MAX_PENDING_MB": "5000",
     "MAX_PENDING_EMAILS": "20000",
     "MAX_EMAILS_PER_DAY": "3000",
     "MAX_PER_DOMAIN_PER_DAY": "1000",
     "MAX_PER_SENDER_PER_DAY": "200"
   }
-  // Secret: TARGETS, lihat README
+  // Secret: TARGETS, see README
 }

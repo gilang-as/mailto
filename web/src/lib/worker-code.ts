@@ -1,4 +1,4 @@
-// File yang sama dengan tutorial di docs/, jadi yang disalin selalu sesuai versi server ini.
+// The same file as the tutorial, so what people copy always matches this server version.
 import code from "../../../worker/manual/worker.js?raw"
 import { fillWorker } from "./cloudflare"
 

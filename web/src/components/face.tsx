@@ -7,11 +7,11 @@ import type { User } from "@/lib/api"
 import { ACTIONS, actionFor, defaultFace, FEEL, SHAPES, type Face, type Moment } from "@/lib/face"
 import { cn } from "@/lib/utils"
 
-/** Kejadian yang berulang cepat tidak memotong ekspresi yang sedang tampil. */
+/** Events that repeat quickly do not cut off the expression that is showing. */
 const QUIET: Partial<Record<Moment, number>> = { click: 2500, scroll: 8000, password: 5000, select: 2500 }
 const LASTS_MS = 2200
 
-/** Menjalankan satu ekspresi, lalu kembali diam. Mengetik dan menunggu tidak berhenti sendiri. */
+/** Plays one expression, then goes back to idle. Typing and waiting do not stop by themselves. */
 export function playFace(el: Element, action: string) {
   const known = ACTIONS.find(([a]) => a === action)?.[0]
   if (!known) return () => undefined
@@ -31,9 +31,9 @@ export function playFace(el: Element, action: string) {
 type Pointer = { x: number; y: number; active: boolean; influence: number; lastMove: number }
 
 /**
- * BoopFace hanya mengikuti kursor sampai 2,55 kali ukurannya, jadi avatar kecil di menu hampir tidak pernah melihat ke sana. Di sini
- * arahnya dihitung dari mana pun di layar. Memakai bagian dalam pustakanya, yang versinya dikunci di package.json: kalau
- * bentuknya berubah, perilaku aslinya yang dipakai.
+ * BoopFace only follows the cursor up to 2.55 times its size, so the small avatar in the menu hardly ever looks at it. Here
+ * the direction is computed from anywhere on the screen. This uses an internal part of the library, whose version is pinned in
+ * package.json: if its shape changes, the original behaviour is used.
  */
 function followAnywhere(el: Element) {
   const inner = el as unknown as { _pointer?: Pointer; _pointerFollowEnabled?: boolean; _boredRoutine?: unknown; _resumeFrames?: () => void; _onPointerMove?: (e: PointerEvent) => void }
@@ -45,19 +45,19 @@ function followAnywhere(el: Element) {
     const dx = e.clientX - r.left - r.width / 2
     const dy = e.clientY - r.top - r.height / 2
     const far = Math.max(Math.hypot(dx, dy), 200)
-    // 48 dan 34 adalah lirikan terjauh matanya.
+    // 48 and 34 are the furthest the eyes can look.
     pointer.x = (dx / far) * 48
     pointer.y = (dy / far) * 34
     pointer.active = true
     pointer.influence = 1
-    // Pustakanya berhenti melihat 0,9 detik setelah waktu ini; ditambah supaya tidak langsung berpaling saat kursor diam.
+    // The library stops looking 0.9 seconds after this time; extended so it does not turn away as soon as the cursor is still.
     pointer.lastMove = performance.now() + 4000
     inner._boredRoutine = null
     inner._resumeFrames?.()
   }
 }
 
-/** Wajah yang mengikuti kursor. Dengan `live`, ia juga bereaksi pada yang terjadi di halaman. */
+/** A face that follows the cursor. With `live` it also reacts to what happens on the page. */
 export function FaceView({ face, size, live, className, onReady }: { face: Face; size: number; live?: boolean; className?: string; onReady?: (el: Element) => void }) {
   const [el, setEl] = useState<Element | null>(null)
   const latest = useRef(face)
@@ -72,7 +72,7 @@ export function FaceView({ face, size, live, className, onReady }: { face: Face;
       const moment = (e as CustomEvent<Moment>).detail
       if (!latest.current.react || document.hidden) return
       const now = performance.now()
-      // Klik biasa kalah dari kejadian yang ditimbulkannya, misalnya membuka spam atau menyimpan.
+      // A plain click loses to the event it causes, for example opening spam or saving.
       if (moment === "click" && [...last].some(([m, at]) => m !== "click" && now - at < 1200)) return
       if (now - (last.get(moment) ?? -Infinity) < (QUIET[moment] ?? 0)) return
       last.set(moment, now)
@@ -109,7 +109,7 @@ export function FaceView({ face, size, live, className, onReady }: { face: Face;
   )
 }
 
-/** Avatar seseorang: wajahnya, atau huruf depan kalau itu yang dipilihnya. */
+/** Someone's avatar: their face, or an initial if that is what they chose. */
 export function FaceAvatar({ user, size, live, className }: { user: Pick<User, "name" | "login" | "face">; size: number; live?: boolean; className?: string }) {
   const face = user.face ?? defaultFace(user.login)
   return (

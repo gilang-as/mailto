@@ -28,10 +28,10 @@ const ZONE = new Intl.DateTimeFormat(LOCALE, { timeZoneName: "short" })
 const zone = (d: Date) => ZONE.formatToParts(d).find((p) => p.type === "timeZoneName")?.value ?? ""
 
 function period(start: When, end: When | null) {
-  // Hari terakhir acara sehari penuh ditulis sebagai hari sesudahnya.
+  // The last day of an all-day event is written as the day after it.
   const last = end && start.allDay ? new Date(end.at.getTime() - 1) : end?.at
   const same = !last || last.toDateString() === start.at.toDateString()
-  if (start.allDay) return same ? tr("{0}, sehari penuh", DATE.format(start.at)) : `${DATE.format(start.at)} - ${DATE.format(last)}`
+  if (start.allDay) return same ? tr("{0}, all day", DATE.format(start.at)) : `${DATE.format(start.at)} - ${DATE.format(last)}`
   const label = start.wall ?? zone(start.at)
   if (same) return `${DATE.format(start.at)}, ${TIME.format(start.at)}${last && last > start.at ? ` - ${TIME.format(last)}` : ""} ${label}`
   return `${DATE.format(start.at)}, ${TIME.format(start.at)} - ${DATE.format(last)}, ${TIME.format(last)} ${label}`
@@ -42,7 +42,7 @@ function Event({ invite: i, href }: { invite: Invite; href: string }) {
   const month = new Intl.DateTimeFormat(LOCALE, { month: "short" }).format(i.start.at)
   const link = i.url || i.description.match(/https?:\/\/[^\s<>"]*(?:meet\.google|zoom\.us|teams\.(?:microsoft|live)|webex)[^\s<>"]*/i)?.[0] || (/^https?:\/\/\S+$/i.test(i.location) ? i.location : "")
   return (
-    <section className="flex gap-4 rounded-xl border p-4 text-sm" aria-label={tr("Undangan acara")}>
+    <section className="flex gap-4 rounded-xl border p-4 text-sm" aria-label={tr("Event invitation")}>
       <div className="flex h-fit w-14 shrink-0 flex-col overflow-hidden rounded-lg border text-center" aria-hidden>
         <span className="bg-primary py-0.5 text-xs font-medium text-primary-foreground">{month}</span>
         <span className="py-1 text-xl font-semibold tabular-nums">{i.start.at.getDate()}</span>
@@ -50,21 +50,21 @@ function Event({ invite: i, href }: { invite: Invite; href: string }) {
       <div className="flex min-w-0 flex-1 flex-col gap-3">
         <div>
           <p className="flex flex-wrap items-center gap-2">
-            <span className={cancelled ? "font-semibold line-through" : "font-semibold"}>{i.title || tr("(tanpa judul)")}</span>
-            {cancelled && <Badge variant="destructive">{tr("Dibatalkan")}</Badge>}
-            {i.method === "REPLY" && <Badge variant="secondary">{tr("Jawaban undangan")}</Badge>}
-            {i.repeats && <Badge variant="secondary">{tr("Berulang")}</Badge>}
+            <span className={cancelled ? "font-semibold line-through" : "font-semibold"}>{i.title || tr("(no title)")}</span>
+            {cancelled && <Badge variant="destructive">{tr("Cancelled")}</Badge>}
+            {i.method === "REPLY" && <Badge variant="secondary">{tr("Reply to an invitation")}</Badge>}
+            {i.repeats && <Badge variant="secondary">{tr("Repeats")}</Badge>}
           </p>
           <p>{period(i.start, i.end)}</p>
         </div>
         <ul className="flex flex-col gap-1.5">
           {i.location && <Row icon={MapPinIcon}>{/^https?:\/\/\S+$/i.test(i.location) ? <Out href={i.location}>{i.location}</Out> : i.location}</Row>}
-          {i.organizer && <Row icon={UserIcon}>{tr("Diadakan oleh {0}", i.organizer)}</Row>}
-          {i.people.length > 0 && <Row icon={UsersIcon}>{i.people.slice(0, 8).join(", ")}{i.people.length > 8 && tr(" dan {0} lainnya", i.people.length - 8)}</Row>}
+          {i.organizer && <Row icon={UserIcon}>{tr("Organized by {0}", i.organizer)}</Row>}
+          {i.people.length > 0 && <Row icon={UsersIcon}>{i.people.slice(0, 8).join(", ")}{i.people.length > 8 && tr(" and {0} more", i.people.length - 8)}</Row>}
         </ul>
         {i.description && (
           <details>
-            <summary className="w-fit cursor-pointer text-muted-foreground hover:text-foreground">{tr("Keterangan acara")}</summary>
+            <summary className="w-fit cursor-pointer text-muted-foreground hover:text-foreground">{tr("Event description")}</summary>
             <p className="mt-1 max-h-60 overflow-y-auto wrap-anywhere whitespace-pre-wrap">{i.description}</p>
           </details>
         )}
@@ -73,13 +73,13 @@ function Event({ invite: i, href }: { invite: Invite; href: string }) {
             {link && (
               <Button size="sm" asChild>
                 <a href={link} target="_blank" rel="noopener noreferrer">
-                  <ExternalLinkIcon /> {tr("Buka link acara")}
+                  <ExternalLinkIcon /> {tr("Open event link")}
                 </a>
               </Button>
             )}
             <Button variant="outline" size="sm" asChild>
               <a href={href}>
-                <CalendarPlusIcon /> {tr("Simpan ke kalender (.ics)")}
+                <CalendarPlusIcon /> {tr("Save to calendar (.ics)")}
               </a>
             </Button>
             {!i.start.wall && (
@@ -106,7 +106,7 @@ export function ContactCards({ seq, file }: { seq: number; file: Attachment }) {
   const { text } = useAttachmentText(seq, file)
   const contacts = useMemo(() => parseContacts(text ?? "").slice(0, 10), [text])
   return contacts.map((c, n) => (
-    <section key={n} className="flex gap-4 rounded-xl border p-4 text-sm" aria-label={tr("Kontak")}>
+    <section key={n} className="flex gap-4 rounded-xl border p-4 text-sm" aria-label={tr("Contact")}>
       <Avatar name={c.name || c.emails[0] || "?"} className="size-12 text-lg" />
       <div className="flex min-w-0 flex-1 flex-col gap-3">
         <div>
@@ -121,7 +121,7 @@ export function ContactCards({ seq, file }: { seq: number; file: Attachment }) {
         </ul>
         <Button variant="outline" size="sm" className="w-fit" asChild>
           <a href={attachmentUrl(seq, file)}>
-            <UserIcon /> {tr("Simpan kontak (.vcf)")}
+            <UserIcon /> {tr("Save contact (.vcf)")}
           </a>
         </Button>
       </div>
@@ -129,34 +129,34 @@ export function ContactCards({ seq, file }: { seq: number; file: Attachment }) {
   ))
 }
 
-/** Tidak ada yang dimuat dari situs videonya sebelum diputar. */
+/** Nothing is loaded from the video site before it is played. */
 export function VideoCard({ video }: { video: Video }) {
   const [playing, setPlaying] = useState(false)
   if (playing)
     return (
       <iframe
         src={video.embed}
-        title={tr("Video {0}", video.site)}
+        title={tr("{0} video", video.site)}
         className="aspect-video w-full rounded-xl border bg-black"
         allow="autoplay; fullscreen; encrypted-media; picture-in-picture"
         sandbox="allow-scripts allow-same-origin allow-popups allow-presentation"
-        // YouTube menolak memutar tanpa asal halaman. Hanya nama hostnya yang dikirim.
+        // YouTube refuses to play without the origin of the page. Only the host name is sent.
         referrerPolicy="strict-origin"
       />
     )
   return (
-    <section className="flex flex-wrap items-center gap-3 rounded-xl border p-4 text-sm" aria-label={tr("Video {0}", video.site)}>
+    <section className="flex flex-wrap items-center gap-3 rounded-xl border p-4 text-sm" aria-label={tr("{0} video", video.site)}>
       <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-muted" aria-hidden>
         <PlayIcon className="size-5" />
       </span>
       <div className="min-w-40 flex-1">
-        <p className="font-medium">{tr("Video {0}", video.site)}</p>
+        <p className="font-medium">{tr("{0} video", video.site)}</p>
         <p className="truncate text-xs text-muted-foreground">
           <Out href={video.url}>{video.url}</Out>
         </p>
       </div>
       <Button variant="outline" size="sm" onClick={() => setPlaying(true)}>
-        <PlayIcon /> {tr("Putar di sini")}
+        <PlayIcon /> {tr("Play here")}
       </Button>
     </section>
   )

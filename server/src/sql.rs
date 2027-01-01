@@ -1,4 +1,4 @@
-//! Satu cara memakai SQLite dan Postgres. Query ditulis sekali dengan `?`, `?1`, atau `:nama`; bedanya diurus di sini.
+//! One way to use SQLite and Postgres. Queries are written once with `?`, `?1` or `:name`; the differences are handled here.
 
 use std::{cell::RefCell, ops::Deref, path::Path, time::{Duration, Instant}};
 
@@ -10,7 +10,7 @@ pub enum Error {
     NoRows,
     Sqlite(rusqlite::Error),
     Postgres(postgres::Error),
-    /// Tipe kolom tidak sesuai dengan yang diminta kode.
+    /// The column type does not match what the code asked for.
     Column(usize),
     Other(String),
 }
@@ -19,13 +19,13 @@ pub type Result<T> = std::result::Result<T, Error>;
 impl std::fmt::Display for Error {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::NoRows => f.write_str("tidak ada baris"),
+            Self::NoRows => f.write_str("no rows"),
             Self::Sqlite(e) => write!(f, "SQLite: {e}"),
             Self::Postgres(e) => match e.as_db_error() {
                 Some(d) => write!(f, "Postgres: {} ({})", d.message(), d.code().code()),
                 None => write!(f, "Postgres: {e}"),
             },
-            Self::Column(i) => write!(f, "isi kolom {i} tidak terduga"),
+            Self::Column(i) => write!(f, "unexpected content in column {i}"),
             Self::Other(e) => f.write_str(e),
         }
     }
@@ -62,7 +62,7 @@ impl<T> OptionalExtension<T> for Result<T> {
     }
 }
 
-/// `Null` menyimpan tipenya, karena Postgres perlu tahu tipe setiap isian.
+/// `Null` keeps its type, because Postgres has to know the type of every parameter.
 #[derive(Clone, Debug)]
 pub enum Value {
     Null(Type),
@@ -87,7 +87,7 @@ impl ToSql for Value {
         match self {
             Self::Null(_) => Ok(IsNull::Yes),
             Self::Int(n) => n.to_sql(ty, out),
-            // Postgres menolak karakter nol. Email boleh berisi apa saja, dan satu karakter tidak boleh menahannya.
+            // Postgres refuses the null character. Mail may contain anything, and one character must not hold it up.
             Self::Text(s) if s.contains('\0') => s.replace('\0', "").to_sql(ty, out),
             Self::Text(s) => s.to_sql(ty, out),
             Self::Blob(b) => b.to_sql(ty, out),
@@ -208,7 +208,7 @@ impl<T: FromValue> FromValue for Option<T> {
     }
 }
 
-/// Menyeragamkan penanda isian menjadi `{mark}1`, `{mark}2`, dan seterusnya. Teks di dalam kutip tidak disentuh.
+/// Turns the parameter marks into `{mark}1`, `{mark}2` and so on. Text inside quotes is not touched.
 fn number_params(sql: &str, names: &[&str], mark: char) -> String {
     let mut out = String::with_capacity(sql.len() + 16);
     let (mut rest, mut next, mut quoted) = (sql, 0, false);
@@ -246,22 +246,22 @@ fn number_params(sql: &str, names: &[&str], mark: char) -> String {
 pub struct PgOptions {
     config: postgres::Config,
     tls: tokio_postgres_rustls::MakeRustlsConnect,
-    /// Hanya satu server Mailto per database. Perintah sekali jalan seperti reset-2fa tidak perlu mengunci.
+    /// Only one Mailto server per database. One-off commands such as reset-2fa do not need the lock.
     exclusive: bool,
 }
 
 impl PgOptions {
     pub fn new(url: &str, ca: Option<&Path>, exclusive: bool) -> anyhow::Result<Self> {
         use anyhow::Context;
-        // Pesan kesalahannya tidak menyertakan URL, karena di dalamnya ada password.
-        let mut config: postgres::Config = url.parse().map_err(|_| anyhow::anyhow!("alamat Postgres tidak valid. Contoh: postgres://user:password@host:5432/mailto"))?;
+        // The error message leaves out the URL, because it contains the password.
+        let mut config: postgres::Config = url.parse().map_err(|_| anyhow::anyhow!("invalid Postgres address. Example: postgres://user:password@host:5432/mailto"))?;
         config.application_name("mailto").connect_timeout(Duration::from_secs(10)).keepalives_idle(Duration::from_secs(30)).tcp_user_timeout(Duration::from_secs(30));
         let mut roots = rustls::RootCertStore::empty();
         roots.add_parsable_certificates(rustls_native_certs::load_native_certs().certs);
         if let Some(path) = ca {
             use rustls::pki_types::{CertificateDer, pem::PemObject};
-            for cert in CertificateDer::pem_file_iter(path).context("tidak bisa membaca sertifikat Postgres")? {
-                roots.add(cert.context("sertifikat Postgres tidak valid")?)?;
+            for cert in CertificateDer::pem_file_iter(path).context("cannot read the Postgres certificate")? {
+                roots.add(cert.context("invalid Postgres certificate")?)?;
             }
         }
         let tls = rustls::ClientConfig::builder_with_provider(rustls::crypto::aws_lc_rs::default_provider().into())
@@ -273,12 +273,12 @@ impl PgOptions {
 
     fn connect(&self) -> Result<postgres::Client> {
         let mut client = self.config.connect(self.tls.clone())?;
-        // ACK ke Worker hanya boleh dikirim setelah transaksi benar-benar di disk.
+        // The ACK to the Worker may only be sent once the transaction is really on disk.
         client.batch_execute("SET synchronous_commit = on; SET TIME ZONE 'UTC'; SET client_min_messages = warning")?;
         if self.exclusive {
             let free: bool = client.query_one("SELECT pg_try_advisory_lock(72617, hashtext(current_schema()))", &[])?.get(0);
             if !free {
-                return Err(Error::Other("database Postgres ini sedang dipakai server Mailto lain".into()));
+                return Err(Error::Other("another Mailto server is using this Postgres database".into()));
             }
         }
         Ok(client)
@@ -292,7 +292,7 @@ pub struct Postgres {
 }
 
 impl Drop for Postgres {
-    /// Klien Postgres punya runtime sendiri, yang tidak boleh ditutup dari dalam tokio.
+    /// The Postgres client has its own runtime, which must not be closed from inside tokio.
     fn drop(&mut self) {
         let client = self.client.get_mut().take();
         let _ = std::thread::spawn(move || drop(client)).join();
@@ -309,7 +309,7 @@ impl Connection {
         Self::Sqlite(conn)
     }
 
-    /// Harus dipanggil dari thread yang boleh menunggu.
+    /// Must be called from a thread that may block.
     pub fn postgres(options: PgOptions) -> Result<Self> {
         let client = options.connect()?;
         Ok(Self::Postgres(Box::new(Postgres { options, client: RefCell::new(Some(client)), used: Instant::now() })))
@@ -319,17 +319,17 @@ impl Connection {
         matches!(self, Self::Postgres(_))
     }
 
-    /// Menyambung ulang setelah Postgres dimulai ulang atau jaringannya putus.
+    /// Reconnects after Postgres restarts or the network drops.
     pub fn ready(&mut self) -> Result<()> {
         let Self::Postgres(pg) = self else { return Ok(()) };
         let idle = pg.used.elapsed() > Duration::from_secs(5);
         let client = pg.client.get_mut();
         let alive = client.as_mut().is_some_and(|c| !c.is_closed() && (!idle || c.is_valid(Duration::from_secs(5)).is_ok()));
         if !alive {
-            // Yang lama dilepas dulu, karena ia memegang kuncinya.
+            // The old one is released first, because it holds the lock.
             *client = None;
             *client = Some(pg.options.connect()?);
-            tracing::info!("tersambung lagi ke Postgres");
+            tracing::info!("reconnected to Postgres");
         }
         pg.used = Instant::now();
         Ok(())
@@ -380,7 +380,7 @@ impl Connection {
         Ok(Statement { conn: self, sql })
     }
 
-    /// Nomor baris yang baru saja ditambahkan.
+    /// The number of the row that was just added.
     pub fn last_id(&self) -> Result<i64> {
         match self {
             Self::Sqlite(c) => Ok(c.last_insert_rowid()),
@@ -389,7 +389,7 @@ impl Connection {
     }
 
     pub fn transaction(&mut self) -> Result<Transaction<'_>> {
-        // Di SQLite kunci tulis diambil sejak awal.
+        // In SQLite the write lock is taken from the start.
         self.execute_batch(if self.is_postgres() { "BEGIN" } else { "BEGIN IMMEDIATE" })?;
         Ok(Transaction { conn: self, open: true })
     }
@@ -400,7 +400,7 @@ pub struct Statement<'a> {
     sql: &'a str,
 }
 impl Statement<'_> {
-    /// Semua baris diambil sekaligus, jadi daftar panjang harus dibatasi di query-nya.
+    /// All rows are fetched at once, so long lists must be limited in the query.
     pub fn query_map<T>(&self, params: impl Into<Params>, f: impl FnMut(&Row) -> Result<T>) -> Result<std::vec::IntoIter<Result<T>>> {
         Ok(self.conn.query(self.sql, params)?.iter().map(f).collect::<Vec<_>>().into_iter())
     }
@@ -417,7 +417,7 @@ impl Transaction<'_> {
         Ok(())
     }
 
-    /// Bagian yang boleh gagal tanpa membatalkan seluruh transaksi.
+    /// A part that may fail without cancelling the whole transaction.
     pub fn attempt<T>(&self, f: impl FnOnce(&Connection) -> Result<T>) -> Result<T> {
         self.conn.execute_batch("SAVEPOINT attempt")?;
         let out = f(self.conn);
@@ -438,13 +438,13 @@ impl Drop for Transaction<'_> {
         }
         let done = self.conn.execute_batch("ROLLBACK");
         if let Err(e) = done {
-            tracing::warn!("transaksi tidak bisa dibatalkan: {e}");
+            tracing::warn!("could not roll back the transaction: {e}");
         }
     }
 }
 
 fn client(c: &mut Option<postgres::Client>) -> Result<&mut postgres::Client> {
-    c.as_mut().ok_or_else(|| Error::Other("Postgres tidak tersambung".into()))
+    c.as_mut().ok_or_else(|| Error::Other("Postgres is not connected".into()))
 }
 
 fn typed(values: &[Value]) -> Vec<(&(dyn ToSql + Sync), Type)> {

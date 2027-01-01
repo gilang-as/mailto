@@ -13,7 +13,7 @@ import { authentication, header, route } from "@/lib/headers"
 import { fromServer, tr } from "@/lib/i18n"
 
 const RAW_CHARS = 300_000
-/** Jam dengan detik dan zona, karena keterlambatan dihitung dari sini. */
+/** The time with seconds and zone, because delays are worked out from it. */
 const exact = (d: Date) => d.toISOString().replace("T", " ").replace(/\.\d+Z$/, " UTC")
 
 function Rows({ rows }: { rows: [label: string, value: ReactNode][] }) {
@@ -36,31 +36,31 @@ function Summary({ m, content }: { m: Message; content: Content }) {
   return (
     <Rows
       rows={[
-        [tr("Dari"), content.from.join(", ")],
-        [tr("Pengirim amplop"), m.mail_from || tr("(kosong, biasanya pemberitahuan otomatis)")],
+        [tr("From"), content.from.join(", ")],
+        [tr("Envelope sender"), m.mail_from || tr("(empty, usually an automatic notice)")],
         ["Reply-To", h("reply-to")],
         ["Return-Path", h("return-path")],
-        [tr("Ditujukan ke"), content.to.join(", ")],
+        [tr("Addressed to"), content.to.join(", ")],
         ["Cc", content.cc.join(", ")],
-        [tr("Masuk ke"), m.rcpt_to],
-        [tr("Subjek"), m.subject],
-        [tr("Ditulis"), content.date ? `${fullDate(content.date)} (${exact(new Date(content.date))})` : ""],
-        [tr("Diterima"), `${fullDate(m.received_at)} (${exact(new Date(m.received_at))})`],
+        [tr("Delivered to"), m.rcpt_to],
+        [tr("Subject"), m.subject],
+        [tr("Written"), content.date ? `${fullDate(content.date)} (${exact(new Date(content.date))})` : ""],
+        [tr("Received"), `${fullDate(m.received_at)} (${exact(new Date(m.received_at))})`],
         ["Message-ID", h("message-id")],
-        [tr("Dikirim dengan"), h("x-mailer") || h("user-agent")],
-        [tr("Jenis isi"), h("content-type")],
-        [tr("Ukuran"), `${fileSize(m.size)} (${m.size} byte)`],
-        [tr("Akun Cloudflare"), m.source],
-        [tr("Nomor di Mailto"), String(m.seq)],
+        [tr("Sent with"), h("x-mailer") || h("user-agent")],
+        [tr("Content type"), h("content-type")],
+        [tr("Size"), `${fileSize(m.size)} (${m.size} byte)`],
+        [tr("Cloudflare accounts"), m.source],
+        [tr("Number in Mailto"), String(m.seq)],
       ]}
     />
   )
 }
 
 const MEANING = {
-  SPF: tr("Server pengirimnya diizinkan oleh domainnya"),
-  DKIM: tr("Isinya ditandatangani dan tidak berubah di jalan"),
-  DMARC: tr("Alamat Dari yang kamu lihat memang milik pengirimnya"),
+  SPF: tr("The sending server is allowed by its domain"),
+  DKIM: tr("The content is signed and was not changed on the way"),
+  DMARC: tr("The From address you see really belongs to the sender"),
 }
 
 function Trust({ m, content }: { m: Message; content: Content }) {
@@ -69,7 +69,7 @@ function Trust({ m, content }: { m: Message; content: Content }) {
   return (
     <div className="flex flex-col gap-5">
       {checks.length === 0 ? (
-        <p>{tr("Cloudflare tidak mencatat hasil pemeriksaan untuk email ini.")}</p>
+        <p>{tr("Cloudflare recorded no check results for this email.")}</p>
       ) : (
         <ul className="flex flex-col gap-3">
           {checks.map((c, i) => (
@@ -77,7 +77,7 @@ function Trust({ m, content }: { m: Message; content: Content }) {
               <StatusIcon tone={c.result === "pass" ? "ok" : c.result === "fail" ? "bad" : "off"} />
               <div className="min-w-0 flex-1">
                 <p>
-                  <strong className="font-semibold">{c.method}</strong> {c.result === "pass" ? tr("lolos") : c.result === "fail" ? tr("gagal") : c.result}
+                  <strong className="font-semibold">{c.method}</strong> {c.result === "pass" ? tr("passed") : c.result === "fail" ? tr("failed") : c.result}
                 </p>
                 <p className="text-muted-foreground">{MEANING[c.method]}</p>
                 {c.detail && <code className="mt-1 block font-mono text-xs wrap-anywhere">{c.detail}</code>}
@@ -88,9 +88,9 @@ function Trust({ m, content }: { m: Message; content: Content }) {
       )}
       <Rows
         rows={[
-          [tr("Nilai spam"), tr("{0} (masuk Spam mulai 5)", m.spam_score)],
-          [tr("Nilai Cloudflare"), header(content.headers, "x-cf-spamh-score")],
-          [tr("Alasannya"), reasons.length > 0 ? reasons.join(", ") : tr("Tidak ada yang mencurigakan")],
+          [tr("Spam score"), tr("{0} (goes to Spam from 5)", m.spam_score)],
+          [tr("Cloudflare score"), header(content.headers, "x-cf-spamh-score")],
+          [tr("Reasons"), reasons.length > 0 ? reasons.join(", ") : tr("Nothing suspicious")],
         ]}
       />
     </div>
@@ -103,8 +103,8 @@ function Journey({ m, content }: { m: Message; content: Content }) {
   const wait = last ? (new Date(m.received_at).getTime() - last.getTime()) / 1000 : null
   return (
     <div className="flex flex-col gap-4">
-      <p className="text-muted-foreground">{tr("Dari server pengirim sampai Cloudflare. Jamnya ditulis oleh tiap server, jadi selisih kecil bisa saja minus.")}</p>
-      {hops.length === 0 && <p>{tr("Tidak ada catatan perjalanan di email ini.")}</p>}
+      <p className="text-muted-foreground">{tr("From the sender's server to Cloudflare. Each server writes its own clock, so small differences can be negative.")}</p>
+      {hops.length === 0 && <p>{tr("This email has no route records.")}</p>}
       <ol className="flex flex-col">
         {hops.map((h, i) => (
           <li key={i} className="relative flex gap-3 pb-4 last:pb-0">
@@ -113,10 +113,10 @@ function Journey({ m, content }: { m: Message; content: Content }) {
             <div className="min-w-0 flex-1">
               <p className="wrap-anywhere">
                 {h.from && <>{h.from} → </>}
-                <strong className="font-medium">{h.by || tr("(tidak ditulis)")}</strong>
+                <strong className="font-medium">{h.by || tr("(not stated)")}</strong>
               </p>
               <p className="text-xs text-muted-foreground">
-                {[h.at && exact(h.at), h.with, h.delay !== null && (h.delay < 60 ? tr("{0} detik", h.delay) : duration(h.delay))].filter(Boolean).join(" · ")}
+                {[h.at && exact(h.at), h.with, h.delay !== null && (h.delay < 60 ? tr("{0} second|{0} seconds", h.delay) : duration(h.delay))].filter(Boolean).join(" · ")}
               </p>
             </div>
           </li>
@@ -124,7 +124,7 @@ function Journey({ m, content }: { m: Message; content: Content }) {
         <li className="flex gap-3">
           <StatusIcon tone="ok" className="size-6" />
           <div className="min-w-0 flex-1">
-            <p>{tr("Diterima Mailto di Cloudflare")}</p>
+            <p>{tr("Received by Mailto in Cloudflare")}</p>
             <p className="text-xs text-muted-foreground">
               {[exact(new Date(m.received_at)), wait !== null && wait >= 0 && duration(Math.round(wait))].filter(Boolean).join(" · ")}
             </p>
@@ -142,10 +142,10 @@ function Headers({ content }: { content: Content }) {
   return (
     <div className="flex flex-col gap-3">
       <div className="flex gap-2">
-        <Input value={find} onChange={(e) => setFind(e.target.value)} placeholder={tr("Cari di header")} aria-label={tr("Cari di header")} />
+        <Input value={find} onChange={(e) => setFind(e.target.value)} placeholder={tr("Search headers")} aria-label={tr("Search headers")} />
         <CopyButton text={shown.map(([k, v]) => `${k}: ${v}`).join("\n")} />
       </div>
-      {shown.length === 0 && <p>{tr("Tidak ada yang cocok")}</p>}
+      {shown.length === 0 && <p>{tr("No matches")}</p>}
       <dl className="divide-y rounded-lg border font-mono text-xs">
         {shown.map(([k, v], i) => (
           <div key={i} className="grid gap-x-4 gap-y-0.5 px-3 py-2 sm:grid-cols-[12rem_1fr]">
@@ -164,8 +164,8 @@ function Raw({ seq }: { seq: number }) {
   useEffect(() => {
     const stop = new AbortController()
     fetch(`/api/messages/${seq}/raw`, { signal: stop.signal })
-      .then(async (r) => (r.ok ? setText(await r.text()) : setError(tr("Email tidak bisa dibuka"))))
-      .catch(() => !stop.signal.aborted && setError(tr("Email tidak bisa dibuka")))
+      .then(async (r) => (r.ok ? setText(await r.text()) : setError(tr("This email cannot be opened"))))
+      .catch(() => !stop.signal.aborted && setError(tr("This email cannot be opened")))
     return () => stop.abort()
   }, [seq])
   if (error) return <p className="text-destructive">{error}</p>
@@ -176,37 +176,37 @@ function Raw({ seq }: { seq: number }) {
         <CopyButton text={text} />
         <Button variant="outline" asChild>
           <a href={`/api/messages/${seq}/raw`}>
-            <DownloadIcon /> {tr("Unduh email asli (.eml)")}
+            <DownloadIcon /> {tr("Download the original (.eml)")}
           </a>
         </Button>
       </div>
       <pre className="overflow-x-auto rounded-lg border bg-muted p-3 font-mono text-xs wrap-anywhere whitespace-pre-wrap">
         {text.slice(0, RAW_CHARS)}
-        {text.length > RAW_CHARS && `\n\n${tr("Terpotong. Unduh filenya untuk melihat semuanya.")}`}
+        {text.length > RAW_CHARS && `\n\n${tr("Cut short. Download the file to see all of it.")}`}
       </pre>
     </div>
   )
 }
 
 const TABS = [
-  ["summary", tr("Ringkasan##email")],
-  ["trust", tr("Keaslian")],
-  ["route", tr("Perjalanan")],
-  ["headers", tr("Semua header")],
-  ["raw", tr("Kode asli")],
+  ["summary", tr("Summary")],
+  ["trust", tr("Authenticity")],
+  ["route", tr("Route")],
+  ["headers", tr("All headers")],
+  ["raw", tr("Source")],
 ] as const
 
-/** Semua yang tercatat tentang satu email, untuk mencari masalah. */
+/** Everything recorded about one email, for finding problems. */
 export function MessageDetails({ message: m, content, onClose }: { message: Message; content: Content; onClose: () => void }) {
   const [tab, setTab] = useState<(typeof TABS)[number][0]>("summary")
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="flex h-[85svh] flex-col sm:max-w-3xl">
         <DialogHeader className="pr-10">
-          <DialogTitle>{tr("Detail email")}</DialogTitle>
-          <DialogDescription className="truncate">{m.subject || tr("(tanpa subjek)")}</DialogDescription>
+          <DialogTitle>{tr("Email details")}</DialogTitle>
+          <DialogDescription className="truncate">{m.subject || tr("(no subject)")}</DialogDescription>
         </DialogHeader>
-        <div className="flex max-w-full shrink-0 self-start overflow-x-auto rounded-lg border p-0.5" role="group" aria-label={tr("Bagian detail")}>
+        <div className="flex max-w-full shrink-0 self-start overflow-x-auto rounded-lg border p-0.5" role="group" aria-label={tr("Detail sections")}>
           {TABS.map(([id, label]) => (
             <button
               key={id}

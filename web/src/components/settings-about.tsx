@@ -7,10 +7,10 @@ import { api } from "@/lib/api"
 import { tr } from "@/lib/i18n"
 
 const LINKS: [label: string, text: string, href: string][] = [
-  [tr("Kode sumber"), "github.com/gilang-as/mailto", GITHUB],
-  [tr("Laporkan masalah"), tr("Tulis di GitHub Issues. Jangan sertakan isi email atau password."), `${GITHUB}/issues`],
-  [tr("Lisensi"), tr("MIT: bebas dipakai, diubah, dan dibagikan"), `${GITHUB}/blob/main/LICENSE`],
-  [tr("Aplikasi lain dari pembuatnya"), "apps.gilang.dev", SITE],
+  [tr("Source code"), "github.com/gilang-as/mailto", GITHUB],
+  [tr("Report a problem"), tr("Write it in GitHub Issues. Do not include email contents or passwords."), `${GITHUB}/issues`],
+  [tr("License"), tr("MIT: free to use, change and share"), `${GITHUB}/blob/main/LICENSE`],
+  [tr("More apps by the author"), "apps.gilang.dev", SITE],
 ]
 
 export function SettingsAbout() {
@@ -26,8 +26,8 @@ export function SettingsAbout() {
             <use href="#logo" />
           </svg>
           <div className="min-w-0 text-sm">
-            <p>{tr("Inbox terima-saja untuk semua domainmu, di server sendiri.")}</p>
-            <p className="text-muted-foreground">{version ? tr("Versi {0}", version) : "\u00a0"}</p>
+            <p>{tr("A self-hosted, receive-only inbox for all your domains.")}</p>
+            <p className="text-muted-foreground">{version ? tr("Version {0}", version) : "\u00a0"}</p>
           </div>
         </div>
       </Panel>
@@ -44,7 +44,7 @@ export function SettingsAbout() {
                 <span className="block font-medium">{label}</span>
                 <span className="block wrap-anywhere text-muted-foreground">{text}</span>
               </span>
-              <ArrowUpRightIcon className="size-4 shrink-0 text-muted-foreground" aria-label={tr("Link terbuka di tab baru")} />
+              <ArrowUpRightIcon className="size-4 shrink-0 text-muted-foreground" aria-label={tr("Links open in a new tab")} />
             </a>
           </li>
         ))}

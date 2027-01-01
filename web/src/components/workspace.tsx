@@ -29,17 +29,17 @@ function Card({ data, card }: { data: Overview; card: DomainCard }) {
   const people = new Set(addresses.flatMap((a) => a.users)).size
   const [mails, spam, rejected] = [sum(card, "mails"), sum(card, "spam"), sum(card, "rejected")]
   const facts = [
-    [tr("Hari ini"), number(card.days.at(-1)?.mails ?? 0)],
-    [tr("14 hari"), number(mails)],
+    [tr("Today"), number(card.days.at(-1)?.mails ?? 0)],
+    [tr("14 days"), number(mails)],
     ["Spam", mails > 0 ? `${Math.round((spam / mails) * 100)}%` : "0%"],
-    [tr("Penyimpanan"), fileSize(card.bytes)],
+    [tr("Storage"), fileSize(card.bytes)],
   ]
   return (
     <li className="group relative flex flex-col gap-4 rounded-2xl border p-4 transition-colors hover:border-primary/50 hover:bg-muted/40 sm:p-5">
       <div className="flex items-start gap-3">
         <StatusIcon tone={state.tone} className="mt-0.5 size-6" />
         <div className="min-w-0 flex-1">
-          {/* Seluruh kartu bisa diklik, tetapi pembaca layar hanya menemukan satu tombol. */}
+          {/* The whole card can be clicked, but screen readers find only one button. */}
           <button
             type="button"
             onClick={() => go("workspace", card.name)}
@@ -51,7 +51,7 @@ function Card({ data, card }: { data: Overview; card: DomainCard }) {
         </div>
         <ArrowRightIcon className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 motion-reduce:transition-none" aria-hidden />
       </div>
-      <Spark values={card.days.map((d) => d.mails)} label={tr("{0} email dalam 14 hari terakhir", mails)} />
+      <Spark values={card.days.map((d) => d.mails)} label={tr("{0} email in the last 14 days|{0} emails in the last 14 days", mails)} />
       <dl className="grid grid-cols-4 gap-2">
         {facts.map(([label, value]) => (
           <div key={label} className="min-w-0">
@@ -61,13 +61,13 @@ function Card({ data, card }: { data: Overview; card: DomainCard }) {
         ))}
       </dl>
       <p className="mt-auto flex flex-wrap items-center gap-x-3 gap-y-1 border-t pt-3 text-xs text-muted-foreground">
-        <span>{tr("{0} alamat", addresses.length)}</span>
-        <span>{tr("{0} orang", people)}</span>
-        {rejected > 0 && <span>{tr("{0} ditolak", number(rejected))}</span>}
+        <span>{tr("{0} address|{0} addresses", addresses.length)}</span>
+        <span>{tr("{0} person|{0} people", people)}</span>
+        {rejected > 0 && <span>{tr("{0} rejected", number(rejected))}</span>}
         {owner && (
           <span className="ml-auto flex min-w-0 items-center gap-1.5">
             {tunnel && <StatusIcon tone={tunnelState(tunnel).tone} className="size-3.5" />}
-            <span className="truncate">{source ? source.name : tr("Belum punya akun")}</span>
+            <span className="truncate">{source ? source.name : tr("No account yet")}</span>
           </span>
         )}
       </p>
@@ -76,15 +76,15 @@ function Card({ data, card }: { data: Overview; card: DomainCard }) {
 }
 
 const SORTS = {
-  name: { label: tr("Urut nama"), by: (a: DomainCard, b: DomainCard) => a.name.localeCompare(b.name) },
-  mails: { label: tr("Paling ramai"), by: (a: DomainCard, b: DomainCard) => sum(b, "mails") - sum(a, "mails") },
-  spam: { label: tr("Spam terbanyak"), by: (a: DomainCard, b: DomainCard) => sum(b, "spam") - sum(a, "spam") },
-  bytes: { label: tr("Penyimpanan terbesar"), by: (a: DomainCard, b: DomainCard) => b.bytes - a.bytes },
+  name: { label: tr("By name"), by: (a: DomainCard, b: DomainCard) => a.name.localeCompare(b.name) },
+  mails: { label: tr("Busiest"), by: (a: DomainCard, b: DomainCard) => sum(b, "mails") - sum(a, "mails") },
+  spam: { label: tr("Most spam"), by: (a: DomainCard, b: DomainCard) => sum(b, "spam") - sum(a, "spam") },
+  bytes: { label: tr("Most storage"), by: (a: DomainCard, b: DomainCard) => b.bytes - a.bytes },
 }
 
 const VIEWS = [
-  { id: "grid", label: tr("Kartu"), icon: LayoutGridIcon },
-  { id: "map", label: tr("Peta"), icon: NetworkIcon },
+  { id: "grid", label: tr("Cards"), icon: LayoutGridIcon },
+  { id: "map", label: tr("Map"), icon: NetworkIcon },
 ] as const
 
 export function WorkspacePage({ data }: { data: Overview }) {
@@ -108,10 +108,10 @@ export function WorkspacePage({ data }: { data: Overview }) {
               className="basis-full @2xl:flex-1 @2xl:basis-40"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder={tr("Cari domain, alamat, atau orang")}
-              aria-label={tr("Cari di workspace")}
+              placeholder={tr("Search domains, addresses or people")}
+              aria-label={tr("Search the workspace")}
             />
-            <select className={cn(SELECT, "w-auto")} aria-label={tr("Urutan")} value={sort} onChange={(e) => setSort(e.target.value as keyof typeof SORTS)}>
+            <select className={cn(SELECT, "w-auto")} aria-label={tr("Sort")} value={sort} onChange={(e) => setSort(e.target.value as keyof typeof SORTS)}>
               {Object.entries(SORTS).map(([id, s]) => (
                 <option key={id} value={id}>
                   {s.label}
@@ -121,7 +121,7 @@ export function WorkspacePage({ data }: { data: Overview }) {
           </>
         )}
         {(view === "map" || !many) && <span className="flex-1" />}
-        <div className="flex rounded-lg border p-0.5" role="group" aria-label={tr("Tampilan")}>
+        <div className="flex rounded-lg border p-0.5" role="group" aria-label={tr("View")}>
           {VIEWS.map(({ id, label, icon: Icon }) => (
             <button
               key={id}
@@ -137,10 +137,10 @@ export function WorkspacePage({ data }: { data: Overview }) {
         {owner && (
           <>
             <Button variant="outline" onClick={() => go("tunnels")}>
-              <WaypointsIcon /> {tr("Jalur masuk##menu")}
+              <WaypointsIcon /> {tr("Tunnels")}
             </Button>
             <Button onClick={() => go("connect")}>
-              <PlusIcon /> {tr("Hubungkan domain")}
+              <PlusIcon /> {tr("Connect a domain")}
             </Button>
           </>
         )}
@@ -150,8 +150,8 @@ export function WorkspacePage({ data }: { data: Overview }) {
         <div className="flex gap-3 rounded-xl border border-destructive p-3 text-sm">
           <StatusIcon tone="bad" className="size-6" />
           <div>
-            <h2 className="font-medium">{tr("Penyimpanan email tidak menyala")}</h2>
-            <p className="text-muted-foreground">{tr("Jalankan perintah ini di folder Mailto pada server. Email yang tertahan masuk sendiri setelahnya.")}</p>
+            <h2 className="font-medium">{tr("Email storage is not running")}</h2>
+            <p className="text-muted-foreground">{tr("Run this command in the Mailto folder on your server. Held mail is delivered by itself afterwards.")}</p>
             <code className="mt-2 block rounded bg-muted p-2 font-mono text-xs select-all">docker compose up -d rustfs</code>
           </div>
         </div>
@@ -169,10 +169,10 @@ export function WorkspacePage({ data }: { data: Overview }) {
         <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed p-8 text-center">
           <CloudIcon className="size-8 text-primary" aria-hidden />
           <div>
-            <h2 className="font-semibold">{tr("Mulai dari satu domain")}</h2>
-            <p className="text-sm text-muted-foreground">{tr("Mailto memandu dari Cloudflare sampai email pertamamu masuk.")}</p>
+            <h2 className="font-semibold">{tr("Start with one domain")}</h2>
+            <p className="text-sm text-muted-foreground">{tr("Mailto guides you from Cloudflare to your first email.")}</p>
           </div>
-          {owner && <Button onClick={() => go("connect")}>{tr("Hubungkan domain")}</Button>}
+          {owner && <Button onClick={() => go("connect")}>{tr("Connect a domain")}</Button>}
         </div>
       ) : (
         <ul className="grid gap-4 @3xl:grid-cols-2">
@@ -181,7 +181,7 @@ export function WorkspacePage({ data }: { data: Overview }) {
           ))}
         </ul>
       )}
-      {q && shown.length === 0 && <p className="text-sm text-muted-foreground">{tr("Tidak ada yang cocok.")}</p>}
+      {q && shown.length === 0 && <p className="text-sm text-muted-foreground">{tr("No matches.")}</p>}
     </>
   )
 }

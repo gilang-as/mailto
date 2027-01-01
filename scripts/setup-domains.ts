@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-// Mengarahkan catch-all banyak domain ke Worker. Tanpa --apply hanya menampilkan rencana.
+// Points the catch-all of many domains to the Worker. Without --apply it only shows the plan.
 import { parseArgs } from "node:util";
 
 const { values: opt, positionals } = parseArgs({
@@ -16,11 +16,11 @@ const { values: opt, positionals } = parseArgs({
 const token = process.env.CLOUDFLARE_API_TOKEN;
 if (!token || (!opt.all && positionals.length === 0)) {
   console.error(`Pemakaian: CLOUDFLARE_API_TOKEN=... bun scripts/setup-domains.ts <domain...> | --all
-  --account <id>        batasi ke satu akun
-  --worker <nama>       default mailto-inbound
-  --apply               jalankan perubahan (tanpa ini hanya rencana)
-  --replace-mx          tetap lanjut walau domain memakai layanan email lain
-  --replace-catch-all   ganti catch-all yang sudah mengarah ke tempat lain`);
+  --account <id>        limit to one account
+  --worker <name>       default mailto-inbound
+  --apply               make the changes (without this it only shows the plan)
+  --replace-mx          continue even if the domain uses another mail service
+  --replace-catch-all   replace a catch-all that already points somewhere else`);
   process.exit(2);
 }
 
@@ -53,7 +53,7 @@ const chosen = opt.all ? zones : zones.filter((z) => wanted.has(z.name));
 let failed = 0;
 for (const name of wanted) {
   if (!zones.some((z) => z.name === name)) {
-    console.log(`✗ ${name}: tidak ditemukan atau token tidak punya akses`);
+    console.log(`✗ ${name}: not found, or the token has no access`);
     failed++;
   }
 }
@@ -63,19 +63,19 @@ for (const zone of chosen) {
     const { result: mx } = await cf<{ content: string }[]>(`/zones/${zone.id}/dns_records?type=MX&name=${zone.name}&per_page=100`);
     const foreign = mx.map((r) => r.content).filter((c) => !c.toLowerCase().replace(/\.$/, "").endsWith(".mx.cloudflare.net"));
     if (foreign.length && !opt["replace-mx"]) {
-      console.log(`- ${zone.name}: DILEWATI, masih memakai layanan email lain (${foreign.join(", ")})`);
+      console.log(`- ${zone.name}: SKIPPED, still uses another mail service (${foreign.join(", ")})`);
       continue;
     }
-    // Zona yang belum memakai Email Routing bisa menjawab error di sini.
+    // Zones that do not use Email Routing yet can answer with an error here.
     const rule = await cf<CatchAll>(`/zones/${zone.id}/email/routing/rules/catch_all`).then((r) => r.result, () => null);
     const action = rule?.enabled ? rule.actions[0] : undefined;
     const ours = action?.type === "worker" && action.value?.[0] === opt.worker;
     if (action && !ours && !opt["replace-catch-all"]) {
-      console.log(`- ${zone.name}: DILEWATI, catch-all sudah aktif (${action.type} ${action.value?.join(", ") ?? ""})`);
+      console.log(`- ${zone.name}: SKIPPED, the catch-all is already active (${action.type} ${action.value?.join(", ") ?? ""})`);
       continue;
     }
     if (!opt.apply) {
-      console.log(`→ ${zone.name} [${zone.account.name}]: aktifkan Email Routing, catch-all → ${opt.worker}`);
+      console.log(`→ ${zone.name} [${zone.account.name}]: turn on Email Routing, catch-all → ${opt.worker}`);
       continue;
     }
     const { result: routing } = await cf<{ enabled: boolean }>(`/zones/${zone.id}/email/routing`);
@@ -95,5 +95,5 @@ for (const zone of chosen) {
     console.log(`✗ ${zone.name}: ${(e as Error).message}`);
   }
 }
-if (!opt.apply) console.log("\nBaru rencana. Tambahkan --apply untuk menjalankan.");
+if (!opt.apply) console.log("\nThis is only the plan. Add --apply to make the changes.");
 process.exit(failed ? 1 : 0);

@@ -11,7 +11,6 @@ atau membuka port. Kalau servermu mati, email menunggu di Cloudflare dan masuk s
 Mailto **tidak bisa mengirim atau membalas**. Pakai untuk alamat yang cukup dibaca: `sales@`, `support@`, pendaftaran, tagihan, proyek sampingan.
 
 > Aplikasinya tersedia dalam bahasa Inggris dan Indonesia. Bahasanya mengikuti browser, dan bisa diganti di **Akun saya > Bahasa & tampilan** atau di halaman masuk.
-> Log server berbahasa Indonesia.
 
 ## Fitur
 

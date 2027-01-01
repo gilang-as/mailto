@@ -1,4 +1,4 @@
-//! API dan web inbox, di port terpisah dari penerima email.
+//! The inbox API and web app, on a separate port from the mail receiver.
 
 use std::{path::PathBuf, sync::Arc};
 
@@ -24,32 +24,32 @@ struct Assets;
 pub struct Ui {
     pub db: Db,
     pub store: Store,
-    /// Detik sejak 1970 saat server dinyalakan.
+    /// Seconds since 1970 when the server was started.
     pub started: i64,
     pub tunnels: Tunnels,
     pub vault: Vault,
     pub instance: String,
     pub limiter: Limiter,
-    /// File berisi kode untuk wizard, dihapus setelah admin pertama dibuat.
+    /// The file with the wizard code, deleted after the first admin is created.
     pub setup_code: PathBuf,
 }
 
-/// Dari mana permintaan ini datang. Ditentukan sekali di `guard`.
+/// Where this request comes from. Decided once in `guard`.
 #[derive(Clone, Copy)]
 pub struct Origin {
-    /// Lewat internet, bukan dari jaringan sendiri.
+    /// Over the internet, not from the own network.
     pub public: bool,
     pub https: bool,
 }
 
 impl Origin {
-    /// Dari internet, password saja tidak cukup untuk admin.
+    /// From the internet, a password alone is not enough for admins.
     pub fn must_enroll(self, user: &User) -> bool {
         self.public && !user.totp && user.role != Role::User
     }
 }
 
-/// Hash token sesi yang sedang dipakai.
+/// Hash of the session token in use.
 #[derive(Clone)]
 pub struct SessionId(pub String);
 
@@ -63,7 +63,7 @@ impl<E: Into<anyhow::Error>> From<E> for Error {
     fn from(e: E) -> Self {
         let e = e.into();
         tracing::error!("{e:#}");
-        Self(StatusCode::INTERNAL_SERVER_ERROR, "Terjadi kesalahan di server, lihat log".into())
+        Self(StatusCode::INTERNAL_SERVER_ERROR, "Something went wrong on the server, see its log".into())
     }
 }
 pub type Result<T> = std::result::Result<T, Error>;
@@ -101,7 +101,7 @@ pub fn router(state: Arc<Ui>) -> Router {
         .with_state(state)
 }
 
-/// Untuk pemantauan dari luar dan healthcheck.
+/// For monitoring from outside and the healthcheck.
 async fn health(State(ui): App) -> Response {
     ([(INSTANCE_HEADER, ui.instance.clone())], Json(json!({ "ok": true }))).into_response()
 }
@@ -109,13 +109,13 @@ async fn health(State(ui): App) -> Response {
 async fn require_user(State(ui): App, Extension(origin): Extension<Origin>, mut req: Request, next: Next) -> Result<Response> {
     let (user, session) = account::current_user(&ui, req.headers(), origin)
         .await?
-        .ok_or_else(|| Error(StatusCode::UNAUTHORIZED, "Silakan masuk dulu".into()))?;
+        .ok_or_else(|| Error(StatusCode::UNAUTHORIZED, "Please sign in first".into()))?;
     let path = req.uri().path();
     if user.must_change && path != "/api/password" {
-        return Err(Error(StatusCode::FORBIDDEN, "Ganti password sementaramu dulu".into()));
+        return Err(Error(StatusCode::FORBIDDEN, "Change your temporary password first".into()));
     }
     if path != "/api/password" && !totp::ENROLL.contains(&path) && origin.must_enroll(&user) {
-        return Err(Error(StatusCode::FORBIDDEN, "Nyalakan dulu verifikasi dua langkah".into()));
+        return Err(Error(StatusCode::FORBIDDEN, "Turn on two-step verification first".into()));
     }
     req.extensions_mut().insert(user);
     req.extensions_mut().insert(session);
@@ -124,14 +124,14 @@ async fn require_user(State(ui): App, Extension(origin): Extension<Origin>, mut 
 
 async fn require_admin(Extension(user): Extension<User>, req: Request, next: Next) -> Result<Response> {
     if user.role == Role::User {
-        return Err(Error(StatusCode::FORBIDDEN, "Hanya untuk admin".into()));
+        return Err(Error(StatusCode::FORBIDDEN, "Admins only".into()));
     }
     Ok(next.run(req).await)
 }
 
 async fn require_super(Extension(user): Extension<User>, req: Request, next: Next) -> Result<Response> {
     if user.role != Role::Super {
-        return Err(Error(StatusCode::FORBIDDEN, "Hanya untuk super admin".into()));
+        return Err(Error(StatusCode::FORBIDDEN, "Super admins only".into()));
     }
     Ok(next.run(req).await)
 }
@@ -140,33 +140,33 @@ fn text<'a>(headers: &'a HeaderMap, name: &str) -> &'a str {
     headers.get(name).and_then(|h| h.to_str().ok()).unwrap_or_default()
 }
 
-/// Berlaku untuk semua halaman, termasuk sebelum login.
+/// Applies to every page, also before signing in.
 async fn guard(mut req: Request, next: Next) -> Response {
-    // Inbox boleh dibuka dari alamat mana pun. Situs lain yang mengarahkan alamatnya ke sini tidak mendapat apa-apa: cookie
-    // sesi milik alamat aslinya, dan percobaan login dibatasi.
+    // The inbox may be opened at any address. Another site that points its address here gains nothing: the session
+    // cookie belongs to the original address, and login attempts are limited.
     let public = req.headers().contains_key("cf-connecting-ip");
     let proto = text(req.headers(), "x-forwarded-proto");
     if public && proto == "http" {
         if req.method() != Method::GET {
-            return (StatusCode::FORBIDDEN, "Pakai https").into_response();
+            return (StatusCode::FORBIDDEN, "Use https").into_response();
         }
         let path = req.uri().path_and_query().map_or("/", |p| p.as_str());
         return Redirect::permanent(&format!("https://{}{path}", text(req.headers(), "host"))).into_response();
     }
     let origin = Origin { public, https: proto == "https" };
     req.extensions_mut().insert(origin);
-    // Subdomain lain dianggap satu situs oleh cookie SameSite, jadi asal permintaan diperiksa juga.
+    // SameSite cookies treat other subdomains as the same site, so the origin of the request is checked too.
     let foreign = req.headers().get("sec-fetch-site").is_some_and(|v| v != "same-origin" && v != "none");
     if foreign && req.method() != Method::GET {
-        return (StatusCode::FORBIDDEN, "Permintaan dari situs lain ditolak").into_response();
+        return (StatusCode::FORBIDDEN, "Requests from other sites are refused").into_response();
     }
     let api = req.uri().path().starts_with("/api/") || req.uri().path() == "/mcp";
     let mut res = next.run(req).await;
     let h = res.headers_mut();
     h.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
     h.insert(header::REFERRER_POLICY, HeaderValue::from_static("no-referrer"));
-    // img-src dan media-src longgar karena iframe email mewarisi aturan ini; iframe punya CSP sendiri yang lebih ketat.
-    // blob: untuk pratinjau lampiran, yang jenisnya dipilih dari daftar tetap di web. frame-src: video yang diputar setelah diklik.
+    // img-src and media-src are loose because the email iframe inherits these rules; the iframe has its own, stricter CSP.
+    // blob: for attachment previews, whose types come from a fixed list in the web app. frame-src: videos that play after a click.
     h.insert(
         header::CONTENT_SECURITY_POLICY,
         HeaderValue::from_static("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' blob: https:; frame-src 'self' blob: https://www.youtube-nocookie.com https://player.vimeo.com; font-src 'self' data:; object-src 'none'; form-action 'none'; base-uri 'self'; frame-ancestors 'none'"),
@@ -217,10 +217,10 @@ async fn list(State(ui): App, Extension(user): Extension<User>, Query(p): Query<
 }
 
 pub async fn load(ui: &Ui, user: i64, seq: i64) -> Result<(Row, Vec<u8>)> {
-    let row = ui.db.get(user, seq).await?.ok_or_else(|| Error(StatusCode::NOT_FOUND, "Email tidak ditemukan".into()))?;
+    let row = ui.db.get(user, seq).await?.ok_or_else(|| Error(StatusCode::NOT_FOUND, "Email not found".into()))?;
     let raw = ui.store.get(&row.s3_key).await.map_err(|e| {
         tracing::error!("{e:#}");
-        Error(StatusCode::BAD_GATEWAY, "File email tidak bisa diambil dari penyimpanan S3".into())
+        Error(StatusCode::BAD_GATEWAY, "The email file could not be read from storage".into())
     })?;
     Ok((row, raw))
 }
@@ -243,17 +243,17 @@ async fn set_read(State(ui): App, Extension(user): Extension<User>, Path(seq): P
 }
 
 pub async fn find(ui: &Ui, user: i64, seq: i64) -> Result<Row> {
-    ui.db.get(user, seq).await?.ok_or_else(|| Error(StatusCode::NOT_FOUND, "Email tidak ditemukan".into()))
+    ui.db.get(user, seq).await?.ok_or_else(|| Error(StatusCode::NOT_FOUND, "Email not found".into()))
 }
 
 fn sender(row: &Row) -> &str {
     if row.from_addr.is_empty() { &row.mail_from } else { &row.from_addr }
 }
 
-/// Blokir dari super admin berlaku untuk semua dan ditolak di Cloudflare; dari yang lain hanya memindahkan ke Spam miliknya.
+/// A block by a super admin applies to everyone and is rejected in Cloudflare; anyone else's only moves mail to their own Spam.
 async fn save_block(ui: &Ui, user: &User, value: String) -> Result<()> {
     if !db::valid_rule(&value) {
-        return Err(Error(StatusCode::BAD_REQUEST, "Alamat tidak valid".into()));
+        return Err(Error(StatusCode::BAD_REQUEST, "This address is not valid".into()));
     }
     if user.role == Role::Super {
         ui.db.set_rule(value.clone(), "block").await?;
@@ -269,7 +269,7 @@ struct SpamBody {
     spam: bool,
 }
 
-/// Memindahkan email sekaligus mengingat pengirimnya untuk email berikutnya.
+/// Moves an email and remembers its sender for the next ones.
 async fn set_spam(State(ui): App, Extension(user): Extension<User>, Path(seq): Path<i64>, Json(b): Json<SpamBody>) -> Result<StatusCode> {
     let row = find(&ui, user.id, seq).await?;
     let (folder, action) = if b.spam { ("spam", "spam") } else { ("inbox", "allow") };
@@ -299,7 +299,7 @@ async fn block(State(ui): App, Extension(user): Extension<User>, Path(seq): Path
     let value = match b.scope {
         Scope::Sender => format!("from:{}", sender(&row)),
         Scope::Domain => format!("from:@{}", sender(&row).rsplit_once('@').map(|(_, d)| d).unwrap_or_default()),
-        Scope::Recipient if user.role != Role::Super => return Err(Error(StatusCode::FORBIDDEN, "Hanya super admin yang bisa menutup alamat".into())),
+        Scope::Recipient if user.role != Role::Super => return Err(Error(StatusCode::FORBIDDEN, "Only the super admin can close an address".into())),
         Scope::Recipient => format!("to:{}", row.address),
     };
     save_block(&ui, &user, value).await?;
@@ -334,12 +334,12 @@ async fn remove_rule(State(ui): App, Extension(user): Extension<User>, Json(b): 
         ui.db.set_rule(b.value.clone(), "none").await?;
         ui.db.note(user.login, "rule.delete", b.value).await?;
     } else {
-        return Err(Error(StatusCode::FORBIDDEN, "Hanya super admin yang bisa menghapus aturan ini".into()));
+        return Err(Error(StatusCode::FORBIDDEN, "Only the super admin can delete this rule".into()));
     }
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// Selalu diunduh sebagai file biner, supaya lampiran HTML/SVG tidak pernah dijalankan browser.
+/// Always downloaded as a binary file, so the browser never runs HTML/SVG attachments.
 fn download(name: &str, body: Vec<u8>) -> Response {
     let disposition = format!("attachment; filename*=UTF-8''{}", utf8_percent_encode(name, NON_ALPHANUMERIC));
     ([(header::CONTENT_TYPE, "application/octet-stream".to_owned()), (header::CONTENT_DISPOSITION, disposition)], body)
@@ -355,7 +355,7 @@ async fn attachment(State(ui): App, Extension(user): Extension<User>, Path((seq,
     let (_, raw) = load(&ui, user.id, seq).await?;
     let (name, body) = tokio::task::spawn_blocking(move || mail::attachment(&raw, index))
         .await?
-        .ok_or_else(|| Error(StatusCode::NOT_FOUND, "Lampiran tidak ditemukan".into()))?;
+        .ok_or_else(|| Error(StatusCode::NOT_FOUND, "Attachment not found".into()))?;
     Ok(download(&name, body))
 }
 

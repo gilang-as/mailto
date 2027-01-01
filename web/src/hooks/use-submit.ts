@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react"
 
-/** Menjalankan aksi formulir sekali saja dan menampung pesan kesalahannya. */
+/** Runs a form action only once and holds its error message. */
 export function useSubmit(action: () => Promise<unknown>) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)

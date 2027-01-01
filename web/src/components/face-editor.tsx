@@ -14,11 +14,11 @@ import { tr } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 
 const TABS = [
-  ["shape", tr("Bentuk")],
-  ["color", tr("Warna")],
-  ["skin", tr("Motif")],
-  ["play", tr("Ekspresi")],
-  ["react", tr("Reaksi")],
+  ["shape", tr("Shape")],
+  ["color", tr("Color")],
+  ["skin", tr("Skin")],
+  ["play", tr("Expressions")],
+  ["react", tr("Reactions")],
 ] as const
 type Skins = { series: readonly BoopFaceSkinSeries[]; info: Record<string, { titleEn: string; base: readonly string[] }> }
 
@@ -36,7 +36,7 @@ function Check({ checked, onChange, children }: { checked: boolean; onChange: (o
   )
 }
 
-/** Mengatur wajah sendiri. Contohnya langsung berubah, tetapi baru berlaku setelah disimpan. */
+/** Setting up your own face. The preview changes right away, but it only applies after saving. */
 export function FaceEditor({ user, onSaved, onClose }: { user: User; onSaved: () => Promise<void>; onClose: () => void }) {
   const [face, setFace] = useState<Face>(user.face ?? defaultFace(user.login))
   const [tab, setTab] = useState<(typeof TABS)[number][0]>("shape")
@@ -61,8 +61,8 @@ export function FaceEditor({ user, onSaved, onClose }: { user: User; onSaved: ()
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="flex max-h-[90svh] flex-col sm:max-w-2xl">
         <DialogHeader className="pr-10">
-          <DialogTitle>{tr("Ubah wajah")}</DialogTitle>
-          <DialogDescription>{tr("Coba elus dahinya, tarik kepalanya, atau tekan agak lama.")}</DialogDescription>
+          <DialogTitle>{tr("Edit face")}</DialogTitle>
+          <DialogDescription>{tr("Try stroking the forehead, dragging the head, or pressing and holding.")}</DialogDescription>
         </DialogHeader>
         <div className="flex flex-wrap items-center justify-center gap-4 rounded-xl border bg-muted/40 p-4">
           <div className="flex size-36 items-center justify-center">
@@ -80,17 +80,17 @@ export function FaceEditor({ user, onSaved, onClose }: { user: User; onSaved: ()
           </div>
           <div className="flex flex-col items-stretch gap-2">
             <Button onClick={() => setFace((f) => randomFace(f, skins.series.flatMap((s) => s.skins.map(Number))))}>
-              <DicesIcon /> {tr("Buatkan acak")}
+              <DicesIcon /> {tr("Generate random")}
             </Button>
             <Button variant="outline" onClick={() => setFace(defaultFace(user.login))}>
-              <RotateCcwIcon /> {tr("Wajah bawaan")}
+              <RotateCcwIcon /> {tr("Default face")}
             </Button>
             <Check checked={face.letter} onChange={(letter) => change({ letter })}>
-              {tr("Pakai huruf saja")}
+              {tr("Use a letter only")}
             </Check>
           </div>
         </div>
-        <div className="flex max-w-full shrink-0 self-start overflow-x-auto rounded-lg border p-0.5" role="group" aria-label={tr("Bagian wajah")}>
+        <div className="flex max-w-full shrink-0 self-start overflow-x-auto rounded-lg border p-0.5" role="group" aria-label={tr("Face sections")}>
           {TABS.map(([id, label]) => (
             <button
               key={id}
@@ -114,7 +114,7 @@ export function FaceEditor({ user, onSaved, onClose }: { user: User; onSaved: ()
                 ))}
               </div>
               <Check checked={face.depth} onChange={(depth) => change({ depth })}>
-                {tr("Tiga dimensi, kepalanya ikut menoleh")}
+                {tr("3D, the head turns too")}
               </Check>
             </div>
           )}
@@ -125,7 +125,7 @@ export function FaceEditor({ user, onSaved, onClose }: { user: User; onSaved: ()
                   <button
                     key={color}
                     type="button"
-                    aria-label={tr("Warna {0}", color)}
+                    aria-label={tr("Color {0}", color)}
                     aria-pressed={!face.letter && face.skin === null && face.color === color}
                     onClick={() => change({ color, eyes, skin: null })}
                     className={cn(SWATCH, "flex items-center justify-center gap-1")}
@@ -140,11 +140,11 @@ export function FaceEditor({ user, onSaved, onClose }: { user: User; onSaved: ()
               <div className="flex flex-wrap gap-4 text-sm">
                 <label className="flex items-center gap-2">
                   <input type="color" className="h-8 w-12 rounded border" value={face.color} onChange={(e) => change({ color: e.target.value, skin: null })} />
-                  {tr("Warna kepala")}
+                  {tr("Head color")}
                 </label>
                 <label className="flex items-center gap-2">
                   <input type="color" className="h-8 w-12 rounded border" value={face.eyes} onChange={(e) => change({ eyes: e.target.value })} />
-                  {tr("Warna mata")}
+                  {tr("Eye color")}
                 </label>
               </div>
             </div>
@@ -152,7 +152,7 @@ export function FaceEditor({ user, onSaved, onClose }: { user: User; onSaved: ()
           {tab === "skin" && (
             <div className="flex flex-col gap-4">
               <button type="button" className={cn(CHIP, "self-start")} aria-pressed={face.skin === null} onClick={() => change({ skin: null })}>
-                {tr("Tanpa motif")}
+                {tr("No skin")}
               </button>
               {skins.series.map((s) => (
                 <section key={s.id} className="flex flex-col gap-2">
@@ -188,10 +188,10 @@ export function FaceEditor({ user, onSaved, onClose }: { user: User; onSaved: ()
             <div className="flex flex-col gap-4">
               <div className="flex flex-wrap gap-x-6 gap-y-2">
                 <Check checked={face.follow} onChange={(follow) => change({ follow })}>
-                  {tr("Mengikuti kursor")}
+                  {tr("Follow the cursor")}
                 </Check>
                 <Check checked={face.react} onChange={(react) => change({ react })}>
-                  {tr("Bereaksi pada yang kamu lakukan")}
+                  {tr("React to what you do")}
                 </Check>
               </div>
               {face.react && (
@@ -208,7 +208,7 @@ export function FaceEditor({ user, onSaved, onClose }: { user: User; onSaved: ()
                           play(e.target.value)
                         }}
                       >
-                        <option value={NONE}>{tr("Tidak bereaksi")}</option>
+                        <option value={NONE}>{tr("No reaction")}</option>
                         {ACTIONS.map(([a, name]) => (
                           <option key={a} value={a}>
                             {name}
@@ -225,10 +225,10 @@ export function FaceEditor({ user, onSaved, onClose }: { user: User; onSaved: ()
         <FormError>{save.error}</FormError>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>
-            {tr("Batal")}
+            {tr("Cancel")}
           </Button>
           <Button disabled={save.busy} onClick={() => void save.submit()}>
-            {tr("Simpan")}
+            {tr("Save")}
           </Button>
         </DialogFooter>
       </DialogContent>

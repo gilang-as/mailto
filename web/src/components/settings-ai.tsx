@@ -11,7 +11,7 @@ import { api } from "@/lib/api"
 import { ago } from "@/lib/format"
 import { tr } from "@/lib/i18n"
 
-/** Kunci untuk asisten AI lewat MCP. Milik akun sendiri, bahkan admin tidak melihatnya. */
+/** Keys for AI assistants through MCP. They belong to the account itself, not even admins see them. */
 export function SettingsAi() {
   const { user, open } = useWorkspace()
   const { value: keys, error, reload } = useLive(api.keys)
@@ -28,54 +28,54 @@ export function SettingsAi() {
   const url = `${location.origin}/mcp`
   return (
     <div className="flex flex-col gap-4">
-      <Panel boxed title={tr("Yang bisa dilakukan AI")}>
+      <Panel boxed title={tr("What the AI can do")}>
         <ul className="flex flex-col gap-2 text-sm">
           <li className="flex gap-2">
-            <StatusIcon tone="ok" /> {tr("Mencari dan membaca email yang bisa kamu baca, termasuk tagmu.")}
+            <StatusIcon tone="ok" /> {tr("Search and read the mail you can read, including your tags.")}
           </li>
           <li className="flex gap-2">
-            <StatusIcon tone="off" /> {tr("Tidak bisa menghapus, menandai, mengubah pengaturan, atau membaca email orang lain.")}
+            <StatusIcon tone="off" /> {tr("It cannot delete, mark, change settings, or read anyone else's mail.")}
           </li>
         </ul>
-        <p className="text-sm text-muted-foreground">{tr("Isi email yang dibaca AI terkirim ke layanan AI yang kamu pakai. Siapa pun yang memegang kuncinya bisa membaca emailmu, jadi jangan dibagikan.")}</p>
+        <p className="text-sm text-muted-foreground">{tr("Mail the AI reads is sent to the AI service you use. Anyone holding the key can read your mail, so do not share it.")}</p>
       </Panel>
 
       {made && (
-        <Panel boxed title={tr("Kunci barumu")} description={tr("Hanya ditampilkan sekali. Simpan sekarang.")}>
-          <CopyField label={tr("Kunci")} value={made} />
-          <CopyField label={tr("Alamat MCP")} value={url} />
-          <CopyField label={tr("Perintah untuk Claude Code")} value={`claude mcp add --transport http mailto ${url} --header "Authorization: Bearer ${made}"`} />
+        <Panel boxed title={tr("Your new key")} description={tr("Shown only once. Save it now.")}>
+          <CopyField label={tr("Key")} value={made} />
+          <CopyField label={tr("MCP address")} value={url} />
+          <CopyField label={tr("Command for Claude Code")} value={`claude mcp add --transport http mailto ${url} --header "Authorization: Bearer ${made}"`} />
           <p className="text-sm text-muted-foreground">
-            {tr("Untuk aplikasi lain, pilih server MCP jenis HTTP, isi alamat di atas, lalu tambahkan header Authorization berisi Bearer dan kuncinya.")}
+            {tr("For other apps, choose an HTTP MCP server, enter the address above, then add an Authorization header with Bearer and the key.")}
           </p>
           <Button variant="outline" className="w-fit" onClick={() => setMade(null)}>
-            {tr("Sudah kusimpan")}
+            {tr("I have saved them")}
           </Button>
         </Panel>
       )}
 
-      <Panel boxed title={tr("Buat kunci")} description={tr("Satu kunci untuk satu aplikasi, supaya bisa dicabut sendiri-sendiri.")}>
+      <Panel boxed title={tr("Create key")} description={tr("One key per app, so you can revoke them separately.")}>
         <form className="flex flex-col gap-4" onSubmit={form.submit}>
           <input type="text" name="username" autoComplete="username" value={user.login} readOnly hidden />
-          <Field label={tr("Nama aplikasi")} placeholder="Claude Code" value={name} onChange={(e) => setName(e.target.value)} maxLength={50} autoComplete="off" required />
-          <Field label={tr("Password sekarang")} type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" required />
+          <Field label={tr("App name")} placeholder="Claude Code" value={name} onChange={(e) => setName(e.target.value)} maxLength={50} autoComplete="off" required />
+          <Field label={tr("Current password")} type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" required />
           <FormError>{form.error}</FormError>
           <Button type="submit" className="w-fit" disabled={form.busy}>
-            <KeyRoundIcon /> {tr("Buat kunci")}
+            <KeyRoundIcon /> {tr("Create key")}
           </Button>
         </form>
       </Panel>
 
       <FormError>{error}</FormError>
       {keys && keys.length > 0 && (
-        <Panel title={tr("Kunci yang aktif")}>
+        <Panel title={tr("Active keys")}>
           <ul className="divide-y rounded-xl border text-sm">
             {keys.map((k) => (
               <li key={k.id} className="flex items-center gap-3 px-4 py-3">
                 <div className="min-w-0 flex-1">
                   <p className="font-medium wrap-anywhere">{k.name}</p>
                   <p className="text-xs text-muted-foreground">
-                    {tr("Dibuat {0}", ago(k.created_at))} · {k.last_used ? tr("terakhir dipakai {0}", ago(k.last_used)) : tr("belum pernah dipakai")}
+                    {tr("Created {0}", ago(k.created_at))} · {k.last_used ? tr("last used {0}", ago(k.last_used)) : tr("never used")}
                   </p>
                 </div>
                 <Button
@@ -85,9 +85,9 @@ export function SettingsAi() {
                     open({
                       kind: "confirm",
                       ask: {
-                        title: tr("Cabut kunci {0}?", k.name),
-                        text: tr("Aplikasi yang memakainya langsung tidak bisa membaca emailmu lagi."),
-                        action: tr("Cabut"),
+                        title: tr("Revoke key {0}?", k.name),
+                        text: tr("The app using it immediately loses access to your mail."),
+                        action: tr("Revoke"),
                         run: async () => {
                           await api.deleteKey(k.id)
                           await reload()
@@ -96,7 +96,7 @@ export function SettingsAi() {
                     })
                   }
                 >
-                  <Trash2Icon /> {tr("Cabut")}
+                  <Trash2Icon /> {tr("Revoke")}
                 </Button>
               </li>
             ))}

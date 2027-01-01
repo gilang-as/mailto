@@ -38,10 +38,10 @@ pub struct Row {
     pub is_read: bool,
     pub folder: String,
     pub spam_score: i64,
-    /// Dipisah baris baru.
+    /// Separated by newlines.
     pub spam_reasons: String,
     pub verified: String,
-    /// ID tag milik user yang bertanya.
+    /// IDs of the tags that belong to the person asking.
     pub tags: Vec<i64>,
     #[serde(skip)]
     pub s3_key: String,
@@ -67,11 +67,11 @@ pub struct Mailbox {
 pub struct Rule {
     pub value: String,
     pub action: String,
-    /// Aturan admin untuk semua user, juga berlaku di Cloudflare.
+    /// An admin rule for everyone, also applied in Cloudflare.
     pub global: bool,
 }
 
-/// Perubahan daftar blokir untuk Worker, sejak versi yang sudah dimilikinya.
+/// Changes to the block list for the Worker, since the version it already has.
 #[derive(Serialize, Debug, PartialEq)]
 pub struct RuleChanges {
     pub version: i64,
@@ -83,17 +83,17 @@ pub struct RuleChanges {
 pub struct Filter {
     pub user: i64,
     pub spam: bool,
-    /// Domain, atau satu alamat kalau mengandung "@".
+    /// A domain, or a single address if it contains "@".
     pub domain: Option<String>,
     pub query: Option<String>,
     pub unread: bool,
     pub tag: Option<i64>,
-    /// Email terakhir dari halaman sebelumnya.
+    /// The last email of the previous page.
     pub before: Option<(String, i64)>,
 }
 
 const PAGE: i64 = 50;
-/// Email yang boleh dilihat user: hanya yang masuk ke alamat miliknya.
+/// The mail a user may see: only what arrived at their own addresses.
 pub const VISIBLE: &str = "m.address IN (SELECT address FROM address_users WHERE user_id = :user)";
 const COLUMNS: &str = "m.seq, m.source, m.mail_from, m.rcpt_to, m.domain, m.from_name, m.from_addr, m.subject, m.snippet, m.size, m.received_at, m.attachments, EXISTS (SELECT 1 FROM reads r WHERE r.user_id = :user AND r.seq = m.seq) AS is_read, m.s3_key, m.folder, m.spam_score, m.spam_reasons, m.verified, m.address, (SELECT string_agg(CAST(mt.tag_id AS TEXT), ',') FROM message_tags mt JOIN tags t ON t.id = mt.tag_id WHERE mt.seq = m.seq AND t.user_id = :user)";
 
@@ -122,18 +122,18 @@ fn row(r: &sql::Row) -> sql::Result<Row> {
     })
 }
 
-/// Setiap kata menjadi pencarian awalan; tanda kutip di-escape agar bukan sintaks FTS.
+/// Every word becomes a prefix search; quotes are escaped so they are not FTS syntax.
 fn fts_query(input: &str) -> String {
     input.split_whitespace().map(|w| format!("\"{}\"*", w.replace('"', "\"\""))).collect::<Vec<_>>().join(" ")
 }
 
-/// Kata untuk pencarian di Postgres: huruf dan angka saja, huruf kecil. Dipecah di sini, bukan oleh Postgres, supaya
-/// "toko" menemukan ann@toko.com dan hasilnya tidak bergantung pada bahasa database.
+/// Words for searching in Postgres: letters and digits only, lowercase. They are split here, not by Postgres, so
+/// "store" finds ann@store.com and the results do not depend on the language of the database.
 fn words(text: &str) -> impl Iterator<Item = String> {
     text.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).map(|w| w.chars().take(60).collect::<String>().to_lowercase())
 }
 
-/// Batas indeks Postgres 1 MB per email. Kata setelah batas ini tidak ikut dicari, tetapi emailnya tetap tersimpan.
+/// The Postgres index limit is 1 MB per email. Words past this limit cannot be searched, but the email is still stored.
 const MAX_WORDS: usize = 500_000;
 
 fn search_words(text: &str) -> String {
@@ -163,7 +163,7 @@ pub fn index(c: &Connection, seq: i64, subject: &str, sender: &str, recipient: &
     Ok(())
 }
 
-/// Versi skema yang dikenal server ini, sama untuk kedua database.
+/// The schema version this server knows, the same for both databases.
 const VERSION: i64 = 8;
 
 impl Db {
@@ -171,7 +171,7 @@ impl Db {
         Self::init(Connection::sqlite(rusqlite::Connection::open(path)?))
     }
 
-    /// Dipanggil dari dalam tokio, jadi koneksinya dibuat di thread yang boleh menunggu.
+    /// Called from inside tokio, so the connection is made in a thread that may block.
     pub async fn open_postgres(options: sql::PgOptions) -> Result<Self> {
         tokio::task::spawn_blocking(move || Self::init_postgres(Connection::postgres(options)?)).await?
     }
@@ -180,7 +180,7 @@ impl Db {
         let tx = conn.transaction()?;
         tx.execute_batch("CREATE TABLE IF NOT EXISTS schema_version (version BIGINT NOT NULL)")?;
         let version: Option<i64> = tx.query_row("SELECT max(version) FROM schema_version", (), |r| r.get(0))?;
-        anyhow::ensure!(version.is_none_or(|v| v <= VERSION), "database ini dibuat oleh Mailto yang lebih baru");
+        anyhow::ensure!(version.is_none_or(|v| v <= VERSION), "this database was created by a newer Mailto");
         if version.is_none() {
             tx.execute_batch(&include_str!("postgres.sql").replace(" TEXT", " TEXT COLLATE \"C\""))?;
             tx.execute("INSERT INTO schema_version (version) VALUES (?)", [VERSION])?;
@@ -190,7 +190,7 @@ impl Db {
     }
 
     fn init(conn: Connection) -> Result<Self> {
-        // FULL: transaksi sudah di disk sebelum ACK dikirim ke Worker.
+        // FULL: the transaction is on disk before the ACK is sent to the Worker.
         conn.execute_batch(
             "PRAGMA journal_mode = WAL;
              PRAGMA foreign_keys = ON;
@@ -218,7 +218,7 @@ impl Db {
              CREATE VIRTUAL TABLE IF NOT EXISTS messages_fts USING fts5(subject, sender, recipient, body);",
         )?;
         let version: i64 = conn.query_row("PRAGMA user_version", (), |r| r.get(0))?;
-        anyhow::ensure!(version <= VERSION, "database ini dibuat oleh Mailto yang lebih baru");
+        anyhow::ensure!(version <= VERSION, "this database was created by a newer Mailto");
         if version < 1 {
             conn.execute_batch(
                 "BEGIN;
@@ -228,7 +228,7 @@ impl Db {
                  ALTER TABLE messages ADD COLUMN verified TEXT NOT NULL DEFAULT 'unknown';
                  ALTER TABLE messages ADD COLUMN cf_score TEXT;
                  CREATE INDEX messages_folder ON messages (folder, received_at DESC, seq DESC);
-                 -- action: block (juga ditolak di Worker), spam, allow, atau none (sudah dihapus)
+                 -- action: block (also rejected in the Worker), spam, allow, or none (deleted)
                  CREATE TABLE rules (value TEXT PRIMARY KEY, action TEXT NOT NULL, version INTEGER NOT NULL);
                  CREATE INDEX rules_version ON rules (version);
                  PRAGMA user_version = 1;
@@ -259,12 +259,12 @@ impl Db {
         Ok(Self(Arc::new(Mutex::new(conn))))
     }
 
-    /// Akses langsung, hanya dari thread yang boleh menunggu.
+    /// Direct access, only from a thread that may block.
     pub fn with<T>(&self, f: impl FnOnce(&mut Connection) -> T) -> T {
         f(&mut self.0.lock().unwrap_or_else(|e| e.into_inner()))
     }
 
-    /// Keduanya bersifat blocking, jadi dijalankan di luar thread async.
+    /// Both are blocking, so they run outside the async threads.
     pub async fn call<T: Send + 'static>(
         &self,
         f: impl FnOnce(&mut Connection) -> sql::Result<T> + Send + 'static,
@@ -277,7 +277,7 @@ impl Db {
         }).await??)
     }
 
-    /// Ukuran email yang sudah tersimpan, untuk mengenali kiriman ulang.
+    /// The size of an email that is already stored, to recognize a redelivery.
     pub async fn stored_size(&self, source: String, id: String) -> Result<Option<u64>> {
         self.call(move |c| {
             c.query_row("SELECT size FROM messages WHERE source = ? AND id = ?", [source, id], |r| r.get::<i64>(0))
@@ -298,14 +298,14 @@ impl Db {
             let address = users::resolve(&tx, &m.rcpt_to)?.unwrap_or_else(|| m.rcpt_to.to_lowercase());
             let folder = match rule_for(&tx, &[sender, &m.mail_from], &address)?.as_deref() {
                 Some("block") => {
-                    reasons.insert(0, "Pengirim atau alamat ini diblokir");
+                    reasons.insert(0, "This sender or address is blocked");
                     "spam"
                 }
                 Some("spam") => {
-                    reasons.insert(0, "Pengirim ini pernah ditandai spam");
+                    reasons.insert(0, "This sender was marked as spam before");
                     "spam"
                 }
-                // Alamat palsu tidak boleh menumpang pada pengirim yang dipercaya.
+                // A forged address must not benefit from a trusted sender.
                 Some("allow") if report.verified != Verdict::Fail => "inbox",
                 _ if report.score >= spam::THRESHOLD => "spam",
                 _ => "inbox",
@@ -320,9 +320,9 @@ impl Db {
                 let seq = tx.last_id()?;
                 let sender = format!("{} {} {}", s.from_name, s.from_addr, m.mail_from);
                 index(&tx, seq, &s.subject, &sender, &m.rcpt_to, &s.text)?;
-                // Tag hanya pelengkap: kegagalannya tidak boleh menahan email.
+                // Tags are only an extra: their failure must not hold up mail.
                 if let Err(e) = tx.attempt(|c| tags::apply(c, Some(seq), None)) {
-                    tracing::error!("filter tag gagal: {e:#}");
+                    tracing::error!("tag filter failed: {e:#}");
                 }
             }
             tx.commit()
@@ -342,7 +342,7 @@ impl Db {
                 if out.last().is_none_or(|d| d.domain != domain) {
                     out.push(Domain { domain, total: 0, unread: 0, addresses: vec![] });
                 }
-                let d = out.last_mut().expect("baru diisi");
+                let d = out.last_mut().expect("just filled");
                 d.total += total;
                 d.unread += unread;
                 d.addresses.push(Mailbox { address: r.get(1)?, unread });
@@ -384,7 +384,7 @@ impl Db {
         .await
     }
 
-    /// `None` juga kalau emailnya ada tetapi bukan milik user ini.
+    /// Also `None` if the email exists but does not belong to this user.
     pub async fn get(&self, user: i64, seq: i64) -> Result<Option<Row>> {
         self.call(move |c| {
             c.query_row(
@@ -411,13 +411,13 @@ impl Db {
     }
 }
 
-/// Aturan paling spesifik: alamat pengirim, lalu domain pengirim, lalu alamat tujuan.
+/// The most specific rule: sender address, then sender domain, then recipient address.
 fn rule_for(c: &Connection, senders: &[&str], rcpt: &str) -> sql::Result<Option<String>> {
     let mut values: Vec<String> = senders.iter().map(|s| format!("from:{}", s.to_lowercase())).collect();
     values.extend(senders.iter().filter_map(|s| Some(format!("from:@{}", s.rsplit_once('@')?.1.to_lowercase()))));
     values.push(format!("to:{}", rcpt.to_lowercase()));
     for value in values {
-        // Aturan pemilik alamat didahulukan dari aturan admin untuk semua.
+        // Rules of the address owner come before the admin rules for everyone.
         let action = c
             .query_row(
                 "SELECT action FROM (
@@ -461,7 +461,7 @@ impl Db {
         Ok(())
     }
 
-    /// Aturan milik user; admin juga mendapat aturan untuk semua.
+    /// The user's own rules; admins also get the rules for everyone.
     pub async fn rules(&self, user: i64, admin: bool) -> Result<Vec<Rule>> {
         self.call(move |c| {
             c.prepare(
@@ -474,7 +474,7 @@ impl Db {
         .await
     }
 
-    /// `None` menghapus aturan.
+    /// `None` deletes the rule.
     pub async fn set_user_rule(&self, user: i64, value: String, action: Option<&'static str>) -> Result<()> {
         self.call(move |c| {
             let value = value.to_lowercase();
@@ -487,9 +487,9 @@ impl Db {
         Ok(())
     }
 
-    /// `action` "none" menghapus aturan, tetapi barisnya disimpan supaya Worker ikut membuka blokir.
+    /// `action` "none" deletes the rule, but its row is kept so the Worker unblocks it too.
     pub async fn set_rule(&self, value: String, action: &'static str) -> Result<()> {
-        // Berbasis waktu, supaya tetap naik walaupun database lokal dibuat ulang.
+        // Based on time, so it keeps rising even when the local database is created again.
         let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?.as_millis() as i64;
         self.call(move |c| {
             let next: i64 = c.query_row("SELECT coalesce(max(version), 0) + 1 FROM rules", (), |r| r.get(0))?;
@@ -527,7 +527,7 @@ mod tests {
             id: id.into(),
             source: "a".into(),
             s3_key: id.into(),
-            mail_from: "bounce@luar.com".into(),
+            mail_from: "bounce@outside.com".into(),
             rcpt_to: rcpt.into(),
             size: 10,
             received_at: at.into(),
@@ -536,7 +536,7 @@ mod tests {
         }
     }
 
-    /// SQLite di memori, atau skema kosong di Postgres kalau MAILTO_TEST_POSTGRES berisi alamatnya.
+    /// SQLite in memory, or an empty schema in Postgres if MAILTO_TEST_POSTGRES holds its address.
     async fn empty() -> Db {
         let Ok(url) = std::env::var("MAILTO_TEST_POSTGRES") else {
             return Db::init(Connection::sqlite(rusqlite::Connection::open_in_memory().unwrap())).unwrap();
@@ -547,11 +547,11 @@ mod tests {
         Db::open_postgres(sql::PgOptions::new(&format!("{url}?options=-csearch_path%3D{schema}"), None, true).unwrap()).await.unwrap()
     }
 
-    /// Super admin dengan id 1, email utamanya di luar Mailto.
+    /// Super admin with id 1, whose primary email is outside Mailto.
     async fn setup() -> Db {
         let db = empty().await;
-        db.create_first_admin("bos@luar.net".into(), "Bos".into(), "x".into(), "sesi".into()).await.unwrap().unwrap();
-        for (d, a) in [("satu.com", "x@satu.com"), ("dua.com", "y@dua.com")] {
+        db.create_first_admin("boss@outside.net".into(), "Boss".into(), "x".into(), "session".into()).await.unwrap().unwrap();
+        for (d, a) in [("shop.com", "x@shop.com"), ("cafe.com", "y@cafe.com")] {
             db.put_domain(1, d.into(), None, true).await.unwrap().unwrap();
             db.create_own_address(1, a.into()).await.unwrap().unwrap();
         }
@@ -583,7 +583,7 @@ mod tests {
         Access::Link(format!("link-{s}"))
     }
 
-    /// Sesi user memakai login-nya sebagai token.
+    /// The user's session uses their login as the token.
     async fn join(db: &Db, i: UserInput) -> users::User {
         let name = i.login.clone();
         db.create_user(1, i, link(&name)).await.unwrap().unwrap();
@@ -594,257 +594,257 @@ mod tests {
     #[tokio::test]
     async fn setup_runs_once_and_inherits_old_mail() {
         let db = empty().await;
-        assert!(db.accepts("siapa@saja.com".into()).await.unwrap());
-        db.insert(message("1", "Lama@Satu.com", "2026-12-01T00:00:00Z")).await.unwrap();
+        assert!(db.accepts("anyone@example.com".into()).await.unwrap());
+        db.insert(message("1", "Old@Shop.com", "2026-12-01T00:00:00Z")).await.unwrap();
         db.call(|c| c.execute("UPDATE messages SET is_read = 1", ())).await.unwrap();
-        db.create_first_admin("a@lama.net".into(), "A".into(), "x".into(), "s".into()).await.unwrap().unwrap();
-        assert!(db.create_first_admin("b@lama.net".into(), "B".into(), "x".into(), "t".into()).await.unwrap().is_err());
+        db.create_first_admin("a@old.net".into(), "A".into(), "x".into(), "s".into()).await.unwrap().unwrap();
+        assert!(db.create_first_admin("b@old.net".into(), "B".into(), "x".into(), "t".into()).await.unwrap().is_err());
         let list = db.list(Filter { user: 1, ..Default::default() }).await.unwrap();
         assert!(list.len() == 1 && list[0].is_read);
-        assert!(db.accepts("LAMA+toko@satu.com".into()).await.unwrap());
-        assert!(!db.accepts("siapa@saja.com".into()).await.unwrap());
+        assert!(db.accepts("OLD+store@shop.com".into()).await.unwrap());
+        assert!(!db.accepts("anyone@example.com".into()).await.unwrap());
     }
 
     #[tokio::test]
     async fn users_only_see_their_addresses() {
         let db = setup().await;
-        db.insert(message("1", "x@satu.com", "2026-12-01T00:00:00Z")).await.unwrap();
-        db.insert(message("2", "y+promo@dua.com", "2026-12-02T00:00:00Z")).await.unwrap();
-        let budi = join(&db, input("budi@dua.com", &[], 0, &["y@dua.com"])).await;
+        db.insert(message("1", "x@shop.com", "2026-12-01T00:00:00Z")).await.unwrap();
+        db.insert(message("2", "y+promo@cafe.com", "2026-12-02T00:00:00Z")).await.unwrap();
+        let budi = join(&db, input("budi@cafe.com", &[], 0, &["y@cafe.com"])).await;
         let of = |user| db.list(Filter { user, ..Default::default() });
         assert_eq!(of(1).await.unwrap().len(), 2);
         let mine = of(budi.id).await.unwrap();
-        assert_eq!(mine.iter().map(|m| m.rcpt_to.as_str()).collect::<Vec<_>>(), ["y+promo@dua.com"]);
+        assert_eq!(mine.iter().map(|m| m.rcpt_to.as_str()).collect::<Vec<_>>(), ["y+promo@cafe.com"]);
         assert!(db.get(budi.id, 1).await.unwrap().is_none() && db.get(budi.id, 2).await.unwrap().is_some());
-        let found = db.list(Filter { user: budi.id, query: Some("x@satu.com".into()), ..Default::default() }).await.unwrap();
+        let found = db.list(Filter { user: budi.id, query: Some("x@shop.com".into()), ..Default::default() }).await.unwrap();
         assert!(found.is_empty());
         assert_eq!(db.domains(budi.id).await.unwrap().len(), 1);
 
-        // Status baca milik masing-masing.
+        // Everyone has their own read status.
         db.set_read(budi.id, 2, true).await.unwrap();
         assert!(db.get(budi.id, 2).await.unwrap().unwrap().is_read && !db.get(1, 2).await.unwrap().unwrap().is_read);
 
-        // Aturan user hanya untuk alamatnya sendiri.
-        db.set_user_rule(budi.id, "from:@luar.com".into(), Some("spam")).await.unwrap();
-        db.insert(message("3", "x@satu.com", "2026-12-03T00:00:00Z")).await.unwrap();
-        db.insert(message("4", "y@dua.com", "2026-12-03T00:00:00Z")).await.unwrap();
+        // User rules apply only to their own addresses.
+        db.set_user_rule(budi.id, "from:@outside.com".into(), Some("spam")).await.unwrap();
+        db.insert(message("3", "x@shop.com", "2026-12-03T00:00:00Z")).await.unwrap();
+        db.insert(message("4", "y@cafe.com", "2026-12-03T00:00:00Z")).await.unwrap();
         assert_eq!(db.get(1, 3).await.unwrap().unwrap().folder, "inbox");
         assert_eq!(db.get(1, 4).await.unwrap().unwrap().folder, "spam");
         assert_eq!(db.rules(1, true).await.unwrap().len(), 0);
 
-        // Akses dicabut dan akun dinonaktifkan.
-        db.update_user(1, budi.id, UserInput { disabled: true, ..input("budi@dua.com", &[], 0, &[]) }).await.unwrap().unwrap();
+        // Access is removed and the account is disabled.
+        db.update_user(1, budi.id, UserInput { disabled: true, ..input("budi@cafe.com", &[], 0, &[]) }).await.unwrap().unwrap();
         assert!(of(budi.id).await.unwrap().is_empty());
-        assert!(db.session_user("budi@dua.com".into()).await.unwrap().is_none());
-        assert!(db.credentials("budi@dua.com".into()).await.unwrap().is_none());
+        assert!(db.session_user("budi@cafe.com".into()).await.unwrap().is_none());
+        assert!(db.credentials("budi@cafe.com".into()).await.unwrap().is_none());
     }
 
     #[tokio::test]
     async fn address_creation_and_admin_limits() {
         let db = setup().await;
-        let siti = join(&db, input("siti@dua.com", &["satu.com"], 1, &[])).await;
+        let siti = join(&db, input("siti@cafe.com", &["shop.com"], 1, &[])).await;
         let make = |id: i64, a: &str| db.create_own_address(id, a.into());
-        for bad in ["a@dua.com", "a@lain.com", "admin@satu.com", "x@satu.com", "a+b@satu.com", "@satu.com", "satu.com"] {
+        for bad in ["a@cafe.com", "a@other.com", "admin@shop.com", "x@shop.com", "a+b@shop.com", "@shop.com", "shop.com"] {
             assert!(make(siti.id, bad).await.unwrap().is_err(), "{bad}");
         }
-        db.insert(message("1", "bekas@satu.com", "2026-12-01T00:00:00Z")).await.unwrap();
-        assert!(make(siti.id, "bekas@satu.com").await.unwrap().is_err());
-        make(siti.id, "toko@satu.com").await.unwrap().unwrap();
-        assert!(make(siti.id, "kedua@satu.com").await.unwrap().is_err()); // batas 1
-        assert!(db.accepts("toko@satu.com".into()).await.unwrap());
+        db.insert(message("1", "former@shop.com", "2026-12-01T00:00:00Z")).await.unwrap();
+        assert!(make(siti.id, "former@shop.com").await.unwrap().is_err());
+        make(siti.id, "store@shop.com").await.unwrap().unwrap();
+        assert!(make(siti.id, "second@shop.com").await.unwrap().is_err()); // limit of 1
+        assert!(db.accepts("store@shop.com".into()).await.unwrap());
 
-        assert!(db.accept_link("link-siti@dua.com".into(), "x".into(), "z".into()).await.unwrap().is_err()); // sekali pakai
-        assert!(db.delete_user(1, 1).await.unwrap().is_err()); // super admin terakhir
-        assert!(db.update_user(1, 1, input("bos@satu.com", &[], 0, &[])).await.unwrap().is_err());
+        assert!(db.accept_link("link-siti@cafe.com".into(), "x".into(), "z".into()).await.unwrap().is_err()); // single use
+        assert!(db.delete_user(1, 1).await.unwrap().is_err()); // the last super admin
+        assert!(db.update_user(1, 1, input("boss@shop.com", &[], 0, &[])).await.unwrap().is_err());
         assert!(db.renew_access(1, 1, Access::Temporary("h".into())).await.unwrap().is_err());
-        assert_eq!(db.session_user("sesi".into()).await.unwrap().unwrap().role, Role::Super);
-        assert!(db.delete_domain(1, "satu.com".into()).await.unwrap().is_err());
+        assert_eq!(db.session_user("session".into()).await.unwrap().unwrap().role, Role::Super);
+        assert!(db.delete_domain(1, "shop.com".into()).await.unwrap().is_err());
         db.delete_user(1, siti.id).await.unwrap().unwrap();
-        db.delete_address(1, "toko@satu.com".into()).await.unwrap().unwrap();
-        assert!(!db.accepts("toko@satu.com".into()).await.unwrap());
+        db.delete_address(1, "store@shop.com".into()).await.unwrap().unwrap();
+        assert!(!db.accepts("store@shop.com".into()).await.unwrap());
     }
 
     #[tokio::test]
     async fn primary_email_is_registered_and_not_shared() {
         let db = setup().await;
         let make = |i: UserInput| db.create_user(1, i, link("z"));
-        assert!(make(input("bukan-email", &[], 0, &[])).await.unwrap().is_err());
-        assert!(make(input("budi@luar.net", &[], 0, &[])).await.unwrap().is_err()); // domain luar hanya untuk super admin
-        assert!(make(input("x@satu.com", &[], 0, &[])).await.unwrap().is_err()); // sudah dipakai super admin
-        assert!(!db.accepts("budi@satu.com".into()).await.unwrap());
-        let budi = join(&db, input("budi@satu.com", &[], 0, &["y@dua.com"])).await;
-        assert!(db.accepts("budi@satu.com".into()).await.unwrap());
-        assert_eq!(db.my_addresses(budi.id).await.unwrap(), ["budi@satu.com", "y@dua.com"]);
-        assert!(make(input("budi@satu.com", &[], 0, &[])).await.unwrap().is_err());
-        assert!(make(input("ani@satu.com", &[], 0, &["budi@satu.com"])).await.unwrap().is_err()); // email utama orang lain
-        assert!(!db.accepts("ani@satu.com".into()).await.unwrap()); // gagal di tengah tidak meninggalkan alamat
-        assert!(db.delete_address(1, "budi@satu.com".into()).await.unwrap().is_err());
+        assert!(make(input("not-an-email", &[], 0, &[])).await.unwrap().is_err());
+        assert!(make(input("budi@outside.net", &[], 0, &[])).await.unwrap().is_err()); // outside domains are only for super admins
+        assert!(make(input("x@shop.com", &[], 0, &[])).await.unwrap().is_err()); // already used by the super admin
+        assert!(!db.accepts("budi@shop.com".into()).await.unwrap());
+        let budi = join(&db, input("budi@shop.com", &[], 0, &["y@cafe.com"])).await;
+        assert!(db.accepts("budi@shop.com".into()).await.unwrap());
+        assert_eq!(db.my_addresses(budi.id).await.unwrap(), ["budi@shop.com", "y@cafe.com"]);
+        assert!(make(input("budi@shop.com", &[], 0, &[])).await.unwrap().is_err());
+        assert!(make(input("ani@shop.com", &[], 0, &["budi@shop.com"])).await.unwrap().is_err()); // someone else's primary email
+        assert!(!db.accepts("ani@shop.com".into()).await.unwrap()); // failing halfway leaves no address behind
+        assert!(db.delete_address(1, "budi@shop.com".into()).await.unwrap().is_err());
 
-        // Email utama diganti: yang lama menjadi alamat biasa, login ikut pindah.
-        db.update_user(1, budi.id, input("budi@dua.com", &[], 0, &["budi@satu.com"])).await.unwrap().unwrap();
-        assert!(db.credentials("budi@satu.com".into()).await.unwrap().is_none() && db.credentials("budi@dua.com".into()).await.unwrap().is_some());
-        db.delete_address(1, "budi@satu.com".into()).await.unwrap().unwrap();
+        // The primary email changes: the old one becomes an ordinary address, and the login moves along.
+        db.update_user(1, budi.id, input("budi@cafe.com", &[], 0, &["budi@shop.com"])).await.unwrap().unwrap();
+        assert!(db.credentials("budi@shop.com".into()).await.unwrap().is_none() && db.credentials("budi@cafe.com".into()).await.unwrap().is_some());
+        db.delete_address(1, "budi@shop.com".into()).await.unwrap().unwrap();
 
-        // Super admin dengan email di domain yang baru ditambahkan langsung menerima email di sana.
-        db.put_domain(1, "luar.net".into(), None, true).await.unwrap().unwrap();
-        assert!(db.accepts("bos@luar.net".into()).await.unwrap());
-        assert!(db.my_addresses(1).await.unwrap().contains(&"bos@luar.net".to_owned()));
+        // A super admin with an email in a newly added domain receives mail there right away.
+        db.put_domain(1, "outside.net".into(), None, true).await.unwrap().unwrap();
+        assert!(db.accepts("boss@outside.net".into()).await.unwrap());
+        assert!(db.my_addresses(1).await.unwrap().contains(&"boss@outside.net".to_owned()));
     }
 
     #[tokio::test]
     async fn domain_admin_stays_in_own_domains() {
         let db = setup().await;
-        assert!(db.create_user(1, admin_input("dina@satu.com", &[]), link("z")).await.unwrap().is_err());
-        let dina = join(&db, admin_input("dina@satu.com", &["satu.com"])).await;
-        let other = join(&db, admin_input("eko@satu.com", &["satu.com"])).await;
-        let mixed = join(&db, input("campur@satu.com", &[], 0, &["y@dua.com"])).await;
-        let creator = join(&db, input("pembuat@satu.com", &["dua.com"], 3, &[])).await;
-        let far = join(&db, input("jauh@dua.com", &[], 0, &[])).await;
-        let near = join(&db, input("dekat@satu.com", &[], 0, &[])).await;
+        assert!(db.create_user(1, admin_input("dina@shop.com", &[]), link("z")).await.unwrap().is_err());
+        let dina = join(&db, admin_input("dina@shop.com", &["shop.com"])).await;
+        let other = join(&db, admin_input("eko@shop.com", &["shop.com"])).await;
+        let mixed = join(&db, input("mixed@shop.com", &[], 0, &["y@cafe.com"])).await;
+        let creator = join(&db, input("creator@shop.com", &["cafe.com"], 3, &[])).await;
+        let far = join(&db, input("far@cafe.com", &[], 0, &[])).await;
+        let near = join(&db, input("near@shop.com", &[], 0, &[])).await;
         let id = dina.id;
 
-        // Yang di luar jangkauannya tidak terlihat dan tidak bisa diubah, dihapus, atau direset.
+        // Anything outside their reach is invisible and cannot be changed, deleted or reset.
         let seen = db.overview(id).await.unwrap();
         assert_eq!(seen.users.iter().map(|m| m.user.id).collect::<Vec<_>>(), [near.id]);
-        assert_eq!(seen.domains, ["satu.com"]);
-        assert!(seen.addresses.iter().all(|a| a.domain == "satu.com"));
+        assert_eq!(seen.domains, ["shop.com"]);
+        assert!(seen.addresses.iter().all(|a| a.domain == "shop.com"));
         for target in [1, id, other.id, mixed.id, creator.id, far.id] {
-            assert!(db.renew_access(id, target, link("curi")).await.unwrap().is_err(), "{target}");
+            assert!(db.renew_access(id, target, link("steal")).await.unwrap().is_err(), "{target}");
             assert!(db.renew_access(id, target, Access::Temporary("h".into())).await.unwrap().is_err(), "{target}");
             assert!(db.delete_user(id, target).await.unwrap().is_err(), "{target}");
-            assert!(db.update_user(id, target, input("baru@satu.com", &[], 0, &[])).await.unwrap().is_err(), "{target}");
+            assert!(db.update_user(id, target, input("new@shop.com", &[], 0, &[])).await.unwrap().is_err(), "{target}");
         }
 
-        // Tidak bisa memberi lebih dari yang ia punya.
+        // They cannot give more than they have.
         for bad in [
-            input("a@dua.com", &[], 0, &[]),
-            input("a@satu.com", &[], 0, &["y@dua.com"]),
-            input("a@satu.com", &["dua.com"], 1, &[]),
-            admin_input("a@satu.com", &["satu.com"]),
-            UserInput { role: Role::Super, ..input("a@satu.com", &[], 0, &[]) },
+            input("a@cafe.com", &[], 0, &[]),
+            input("a@shop.com", &[], 0, &["y@cafe.com"]),
+            input("a@shop.com", &["cafe.com"], 1, &[]),
+            admin_input("a@shop.com", &["shop.com"]),
+            UserInput { role: Role::Super, ..input("a@shop.com", &[], 0, &[]) },
         ] {
             assert!(db.create_user(id, bad.clone(), link("z")).await.unwrap().is_err());
             assert!(db.update_user(id, near.id, bad).await.unwrap().is_err());
         }
-        assert!(db.put_domain(id, "tiga.com".into(), None, true).await.unwrap().is_err());
-        assert!(db.delete_domain(id, "satu.com".into()).await.unwrap().is_err());
-        assert!(db.add_address(id, "a@dua.com".into(), "".into(), vec![]).await.unwrap().is_err());
-        assert!(db.delete_address(id, "y@dua.com".into()).await.unwrap().is_err());
-        assert!(db.create_own_address(id, "a@dua.com".into()).await.unwrap().is_err());
+        assert!(db.put_domain(id, "third.com".into(), None, true).await.unwrap().is_err());
+        assert!(db.delete_domain(id, "shop.com".into()).await.unwrap().is_err());
+        assert!(db.add_address(id, "a@cafe.com".into(), "".into(), vec![]).await.unwrap().is_err());
+        assert!(db.delete_address(id, "y@cafe.com".into()).await.unwrap().is_err());
+        assert!(db.create_own_address(id, "a@cafe.com".into()).await.unwrap().is_err());
 
-        // Di domainnya sendiri bisa.
-        db.add_address(id, "sales@satu.com".into(), "".into(), vec![]).await.unwrap().unwrap();
-        db.create_user(id, input("ani@satu.com", &["satu.com"], 2, &["sales@satu.com"]), link("ani")).await.unwrap().unwrap();
-        db.update_user(id, near.id, input("dekat@satu.com", &[], 0, &["sales@satu.com"])).await.unwrap().unwrap();
-        db.renew_access(id, near.id, link("dekat-lagi")).await.unwrap().unwrap();
+        // In their own domain they can.
+        db.add_address(id, "sales@shop.com".into(), "".into(), vec![]).await.unwrap().unwrap();
+        db.create_user(id, input("ani@shop.com", &["shop.com"], 2, &["sales@shop.com"]), link("ani")).await.unwrap().unwrap();
+        db.update_user(id, near.id, input("near@shop.com", &[], 0, &["sales@shop.com"])).await.unwrap().unwrap();
+        db.renew_access(id, near.id, link("near-again")).await.unwrap().unwrap();
 
-        // User biasa dan admin yang dinonaktifkan tidak bisa apa-apa.
-        assert!(db.create_user(far.id, input("b@dua.com", &[], 0, &[]), link("z")).await.unwrap().is_err());
-        assert!(db.add_address(far.id, "b@dua.com".into(), "".into(), vec![]).await.unwrap().is_err());
-        db.update_user(1, id, UserInput { disabled: true, ..admin_input("dina@satu.com", &["satu.com"]) }).await.unwrap().unwrap();
-        assert!(!matches!(db.add_address(id, "b@satu.com".into(), "".into(), vec![]).await, Ok(Ok(()))));
-        assert!(db.delete_domain(1, "satu.com".into()).await.unwrap().is_err());
+        // Ordinary users and disabled admins cannot do anything.
+        assert!(db.create_user(far.id, input("b@cafe.com", &[], 0, &[]), link("z")).await.unwrap().is_err());
+        assert!(db.add_address(far.id, "b@cafe.com".into(), "".into(), vec![]).await.unwrap().is_err());
+        db.update_user(1, id, UserInput { disabled: true, ..admin_input("dina@shop.com", &["shop.com"]) }).await.unwrap().unwrap();
+        assert!(!matches!(db.add_address(id, "b@shop.com".into(), "".into(), vec![]).await, Ok(Ok(()))));
+        assert!(db.delete_domain(1, "shop.com".into()).await.unwrap().is_err());
 
         let log = db.activity(None).await.unwrap();
-        let ani = log.iter().find(|a| a.action == "user.add" && a.target == "ani@satu.com").unwrap();
-        assert_eq!(ani.actor, "dina@satu.com");
-        assert!(log.iter().any(|a| a.action == "user.edit" && a.detail == "+alamat sales@satu.com"));
-        assert!(log.iter().all(|a| a.target != "a@satu.com")); // yang gagal tidak tercatat
+        let ani = log.iter().find(|a| a.action == "user.add" && a.target == "ani@shop.com").unwrap();
+        assert_eq!(ani.actor, "dina@shop.com");
+        assert!(log.iter().any(|a| a.action == "user.edit" && a.detail == "+address sales@shop.com"));
+        assert!(log.iter().all(|a| a.target != "a@shop.com")); // failed attempts are not recorded
     }
 
     #[tokio::test]
     async fn addresses_are_created_with_the_user_and_shared_safely() {
         let db = setup().await;
-        let boss = join(&db, admin_input("dina@satu.com", &["satu.com"])).await.id;
-        // Email utama dan tambahan dibuat sekalian, tetapi admin domain tetap tidak bisa membuat di domain lain.
-        db.create_user(boss, input("budi@satu.com", &[], 0, &["promo@satu.com"]), link("b")).await.unwrap().unwrap();
-        assert!(db.create_user(boss, input("c@satu.com", &[], 0, &["promo@dua.com"]), link("c")).await.unwrap().is_err());
-        assert!(!db.accepts("promo@dua.com".into()).await.unwrap() && !db.accepts("c@satu.com".into()).await.unwrap());
+        let boss = join(&db, admin_input("dina@shop.com", &["shop.com"])).await.id;
+        // The primary email and extra addresses are created along the way, but a domain admin still cannot create in other domains.
+        db.create_user(boss, input("budi@shop.com", &[], 0, &["promo@shop.com"]), link("b")).await.unwrap().unwrap();
+        assert!(db.create_user(boss, input("c@shop.com", &[], 0, &["promo@cafe.com"]), link("c")).await.unwrap().is_err());
+        assert!(!db.accepts("promo@cafe.com".into()).await.unwrap() && !db.accepts("c@shop.com".into()).await.unwrap());
         let users = db.overview(1).await.unwrap().users;
         let id = |login: &str| users.iter().find(|u| u.user.login == login).unwrap().user.id;
-        let budi = id("budi@satu.com");
+        let budi = id("budi@shop.com");
         let readers = async |address: &str| db.overview(1).await.unwrap().addresses.into_iter().find(|a| a.address == address).unwrap().users;
-        assert_eq!(readers("promo@satu.com").await, ["budi@satu.com"]);
+        assert_eq!(readers("promo@shop.com").await, ["budi@shop.com"]);
 
-        db.add_address(boss, "sales@satu.com".into(), "".into(), vec![budi]).await.unwrap().unwrap();
-        assert_eq!(readers("sales@satu.com").await, ["budi@satu.com"]);
-        // Super admin ikut membaca; admin domain tidak bisa menambah atau melepasnya.
-        db.set_readers(1, "sales@satu.com".into(), vec![1, budi]).await.unwrap().unwrap();
-        db.set_readers(boss, "sales@satu.com".into(), vec![]).await.unwrap().unwrap();
-        assert_eq!(readers("sales@satu.com").await, ["bos@luar.net"]);
-        assert!(db.set_readers(boss, "promo@satu.com".into(), vec![1]).await.unwrap().is_err());
-        assert!(db.set_readers(boss, "y@dua.com".into(), vec![budi]).await.unwrap().is_err());
-        assert!(db.set_readers(1, "budi@satu.com".into(), vec![1]).await.unwrap().is_err());
-        assert!(db.set_readers(1, "tidak-ada@satu.com".into(), vec![1]).await.unwrap().is_err());
+        db.add_address(boss, "sales@shop.com".into(), "".into(), vec![budi]).await.unwrap().unwrap();
+        assert_eq!(readers("sales@shop.com").await, ["budi@shop.com"]);
+        // The super admin reads along; a domain admin can neither add nor remove them.
+        db.set_readers(1, "sales@shop.com".into(), vec![1, budi]).await.unwrap().unwrap();
+        db.set_readers(boss, "sales@shop.com".into(), vec![]).await.unwrap().unwrap();
+        assert_eq!(readers("sales@shop.com").await, ["boss@outside.net"]);
+        assert!(db.set_readers(boss, "promo@shop.com".into(), vec![1]).await.unwrap().is_err());
+        assert!(db.set_readers(boss, "y@cafe.com".into(), vec![budi]).await.unwrap().is_err());
+        assert!(db.set_readers(1, "budi@shop.com".into(), vec![1]).await.unwrap().is_err());
+        assert!(db.set_readers(1, "missing@shop.com".into(), vec![1]).await.unwrap().is_err());
     }
 
     #[tokio::test]
     async fn temporary_password_must_be_replaced() {
         let db = setup().await;
-        let budi = join(&db, input("budi@satu.com", &[], 0, &[])).await;
-        db.renew_access(1, budi.id, link("lama")).await.unwrap().unwrap();
-        db.renew_access(1, budi.id, Access::Temporary("sementara".into())).await.unwrap().unwrap();
-        assert!(db.session_user("budi@satu.com".into()).await.unwrap().is_none()); // sesi lama keluar
-        assert!(db.link_user("link-lama".into()).await.unwrap().is_none());
-        assert_eq!(db.credentials("budi@satu.com".into()).await.unwrap(), Some(Credentials { id: budi.id, password: "sementara".into(), totp: false }));
+        let budi = join(&db, input("budi@shop.com", &[], 0, &[])).await;
+        db.renew_access(1, budi.id, link("old")).await.unwrap().unwrap();
+        db.renew_access(1, budi.id, Access::Temporary("temporary".into())).await.unwrap().unwrap();
+        assert!(db.session_user("budi@shop.com".into()).await.unwrap().is_none()); // old sessions are signed out
+        assert!(db.link_user("link-old".into()).await.unwrap().is_none());
+        assert_eq!(db.credentials("budi@shop.com".into()).await.unwrap(), Some(Credentials { id: budi.id, password: "temporary".into(), totp: false }));
         db.add_session(budi.id, "s".into()).await.unwrap().unwrap();
         assert!(db.session_user("s".into()).await.unwrap().unwrap().must_change);
         db.call(|c| c.execute("UPDATE users SET temp_until = 1 WHERE temp_until IS NOT NULL", ())).await.unwrap();
-        assert!(db.credentials("budi@satu.com".into()).await.unwrap().is_none()); // kedaluwarsa
-        db.change_password(budi.id, "baru".into(), "t".into()).await.unwrap().unwrap();
+        assert!(db.credentials("budi@shop.com".into()).await.unwrap().is_none()); // expired
+        db.change_password(budi.id, "new".into(), "t".into()).await.unwrap().unwrap();
         assert!(!db.session_user("t".into()).await.unwrap().unwrap().must_change);
-        assert!(db.credentials("budi@satu.com".into()).await.unwrap().is_some());
+        assert!(db.credentials("budi@shop.com".into()).await.unwrap().is_some());
     }
 
     #[tokio::test]
     async fn upgrades_accounts_from_version_2() {
-        // Bangun database versi 2 yang berisi, lalu buka dengan kode sekarang.
+        // Build a version 2 database with content, then open it with the current code.
         let conn = Connection::sqlite(rusqlite::Connection::open_in_memory().unwrap());
         conn.execute_batch("CREATE TABLE messages (seq INTEGER PRIMARY KEY, id TEXT, source TEXT, s3_key TEXT, mail_from TEXT, rcpt_to TEXT, domain TEXT, from_name TEXT, from_addr TEXT, subject TEXT, snippet TEXT, size INTEGER, received_at TEXT, attachments INTEGER, is_read INTEGER DEFAULT 0, folder TEXT DEFAULT 'inbox', spam_score INTEGER DEFAULT 0, spam_reasons TEXT DEFAULT '', verified TEXT DEFAULT 'unknown', cf_score TEXT, UNIQUE (source, id));").unwrap();
         conn.execute_batch("CREATE TABLE rules (value TEXT PRIMARY KEY, action TEXT NOT NULL, version INTEGER NOT NULL);").unwrap();
         conn.execute_batch(users::SCHEMA).unwrap();
         conn.execute_batch(
-            "INSERT INTO users (username, name, password, admin) VALUES ('bos', 'G', 'h', 1), ('budi', 'B', 'h', 0);
+            "INSERT INTO users (username, name, password, admin) VALUES ('boss', 'G', 'h', 1), ('budi', 'B', 'h', 0);
              INSERT INTO sessions VALUES ('s', 1, 9999999999);
-             INSERT INTO domains VALUES ('satu.com');
-             INSERT INTO addresses (address, domain) VALUES ('g@satu.com', 'satu.com');
-             INSERT INTO address_users VALUES ('g@satu.com', 1);",
+             INSERT INTO domains VALUES ('shop.com');
+             INSERT INTO addresses (address, domain) VALUES ('g@shop.com', 'shop.com');
+             INSERT INTO address_users VALUES ('g@shop.com', 1);",
         ).unwrap();
         let db = Db::init(conn).unwrap();
         let me = db.session_user("s".into()).await.unwrap().unwrap();
-        assert!(me.role == Role::Super && me.login == "bos" && !me.must_change);
-        assert!(db.credentials("bos".into()).await.unwrap().is_some()); // username lama tetap bisa masuk
-        let edit = |login: &str| UserInput { role: Role::Super, ..input(login, &[], 0, &["g@satu.com"]) };
-        db.update_user(1, 1, edit("bos")).await.unwrap().unwrap();
-        assert!(db.update_user(1, 1, edit("lain")).await.unwrap().is_err()); // username baru harus email
-        db.update_user(1, 1, edit("g@satu.com")).await.unwrap().unwrap();
-        assert!(db.credentials("bos".into()).await.unwrap().is_none() && db.credentials("g@satu.com".into()).await.unwrap().is_some());
-        assert_eq!(db.my_addresses(1).await.unwrap(), ["g@satu.com"]);
+        assert!(me.role == Role::Super && me.login == "boss" && !me.must_change);
+        assert!(db.credentials("boss".into()).await.unwrap().is_some()); // an old username can still sign in
+        let edit = |login: &str| UserInput { role: Role::Super, ..input(login, &[], 0, &["g@shop.com"]) };
+        db.update_user(1, 1, edit("boss")).await.unwrap().unwrap();
+        assert!(db.update_user(1, 1, edit("other")).await.unwrap().is_err()); // a new username must be an email
+        db.update_user(1, 1, edit("g@shop.com")).await.unwrap().unwrap();
+        assert!(db.credentials("boss".into()).await.unwrap().is_none() && db.credentials("g@shop.com".into()).await.unwrap().is_some());
+        assert_eq!(db.my_addresses(1).await.unwrap(), ["g@shop.com"]);
     }
 
     #[tokio::test]
     async fn connections_are_imported_once_and_secrets_rotate() {
         use crate::{auth::digest, config::{Config, Source, Tunnel}, connections::Vault};
         let db = setup().await;
-        db.insert(message("1", "x@satu.com", "2026-01-02T00:00:00Z")).await.unwrap();
+        db.insert(message("1", "x@shop.com", "2026-01-02T00:00:00Z")).await.unwrap();
         let mut config = Config::parse(
             "ingest = { listen = '127.0.0.1:1' }\nui = { listen = '127.0.0.1:2' }\ns3 = { endpoint = 'x', bucket = 'b', access_key = 'a', secret_key = 's' }",
             |_| None,
         )
         .unwrap();
-        config.tunnels = vec![Tunnel { name: "utama".into(), token: "rahasia".into() }];
-        config.sources = vec![Source { id: "a".into(), secret: "lama".into() }, Source { id: "b".into(), secret: "lain".into() }];
+        config.tunnels = vec![Tunnel { name: "main".into(), token: "my-secret".into() }];
+        config.sources = vec![Source { id: "a".into(), secret: "old".into() }, Source { id: "b".into(), secret: "other".into() }];
         let vault = Vault::new("s");
         assert!(db.import_config(&vault, &config).await.unwrap());
         assert!(!db.import_config(&vault, &config).await.unwrap());
-        assert_eq!(db.tunnels(&vault).await.unwrap()[0].token.as_deref(), Some("rahasia"));
-        assert!(db.tunnels(&Vault::new("kunci lain")).await.unwrap()[0].token.is_none());
+        assert_eq!(db.tunnels(&vault).await.unwrap()[0].token.as_deref(), Some("my-secret"));
+        assert!(db.tunnels(&Vault::new("other key")).await.unwrap()[0].token.is_none());
         let sources = db.sources().await.unwrap();
         assert_eq!((sources[0].last_seen, sources[1].last_seen), (Some(1_767_312_000), None));
 
-        // Secret lama berlaku sampai yang baru pertama kali dipakai.
-        db.write(|tx| tx.execute("UPDATE sources SET next_secret = ? WHERE id = 'a'", [digest("baru")]).map(Ok)).await.unwrap().unwrap();
-        for (secret, source) in [("lama", Some("a")), ("baru", Some("a")), ("lama", None), ("baru", Some("a")), ("lain", Some("b")), ("", None)] {
+        // The old secret works until the new one is used for the first time.
+        db.write(|tx| tx.execute("UPDATE sources SET next_secret = ? WHERE id = 'a'", [digest("new")]).map(Ok)).await.unwrap().unwrap();
+        for (secret, source) in [("old", Some("a")), ("new", Some("a")), ("old", None), ("new", Some("a")), ("other", Some("b")), ("", None)] {
             assert_eq!(db.source_by_secret(secret).await.unwrap().as_deref(), source, "{secret}");
         }
         assert!(db.sources().await.unwrap().iter().all(|s| s.last_seen.is_some() && !s.renewing));
@@ -853,25 +853,25 @@ mod tests {
     #[tokio::test]
     async fn stores_filters_and_searches() {
         let db = setup().await;
-        db.insert(message("1", "x@Satu.com", "2026-12-01T00:00:00Z")).await.unwrap();
-        db.insert(message("1", "x@Satu.com", "2026-12-01T00:00:00Z")).await.unwrap(); // kiriman ulang
-        db.insert(message("2", "y@dua.com", "2026-12-02T00:00:00Z")).await.unwrap();
+        db.insert(message("1", "x@Shop.com", "2026-12-01T00:00:00Z")).await.unwrap();
+        db.insert(message("1", "x@Shop.com", "2026-12-01T00:00:00Z")).await.unwrap(); // redelivery
+        db.insert(message("2", "y@cafe.com", "2026-12-02T00:00:00Z")).await.unwrap();
         assert_eq!(db.stored_size("a".into(), "1".into()).await.unwrap(), Some(10));
 
         let all = db.list(Filter { user: 1, ..Default::default() }).await.unwrap();
-        assert_eq!(all.iter().map(|r| r.domain.as_str()).collect::<Vec<_>>(), ["dua.com", "satu.com"]);
+        assert_eq!(all.iter().map(|r| r.domain.as_str()).collect::<Vec<_>>(), ["cafe.com", "shop.com"]);
         let next = db.list(Filter { user: 1, before: Some((all[0].received_at.clone(), all[0].seq)), ..Default::default() }).await.unwrap();
         assert_eq!(next.len(), 1);
 
         let search = |q: &str| db.list(Filter { user: 1, query: Some(q.into()), ..Default::default() });
-        assert_eq!(search("tagih pelang").await.unwrap().len(), 2);
-        assert_eq!(search("y@dua.com").await.unwrap().len(), 1);
+        assert_eq!(search("invoic custom").await.unwrap().len(), 2);
+        assert_eq!(search("y@cafe.com").await.unwrap().len(), 1);
         assert_eq!(search("\" OR * (").await.unwrap().len(), 0);
 
-        for (scope, n) in [("dua.com", 1), ("y@dua.com", 1), ("lain@dua.com", 0)] {
+        for (scope, n) in [("cafe.com", 1), ("y@cafe.com", 1), ("other@cafe.com", 0)] {
             assert_eq!(db.list(Filter { user: 1, domain: Some(scope.into()), ..Default::default() }).await.unwrap().len(), n, "{scope}");
         }
-        assert_eq!(db.domains(1).await.unwrap()[0].addresses[0].address, "y@dua.com");
+        assert_eq!(db.domains(1).await.unwrap()[0].addresses[0].address, "y@cafe.com");
         db.set_read(1, all[0].seq, true).await.unwrap();
         assert_eq!(db.list(Filter { user: 1, unread: true, ..Default::default() }).await.unwrap().len(), 1);
         assert_eq!(db.domains(1).await.unwrap()[0].unread, 0);
@@ -880,60 +880,60 @@ mod tests {
     #[tokio::test]
     async fn tags_are_personal_and_filled_by_filters() {
         let db = setup().await;
-        let ani = join(&db, input("ani@satu.com", &[], 0, &["x@satu.com"])).await;
+        let ani = join(&db, input("ani@shop.com", &[], 0, &["x@shop.com"])).await;
         let filter = |sender: &str, recipient: &str, words: &str, existing| tags::FilterBody { sender: sender.into(), recipient: recipient.into(), words: words.into(), existing };
         let listed = |user, tag| db.list(Filter { user, tag: Some(tag), ..Default::default() });
-        db.insert(message("1", "x@satu.com", "2026-01-01")).await.unwrap();
-        db.insert(message("2", "y@dua.com", "2026-01-02")).await.unwrap();
+        db.insert(message("1", "x@shop.com", "2026-01-01")).await.unwrap();
+        db.insert(message("2", "y@cafe.com", "2026-01-02")).await.unwrap();
 
-        let boss = db.save_tag(1, None, "Penting".into(), "red".into(), None).await.unwrap().unwrap();
-        assert!(db.save_tag(1, None, "penting".into(), "red".into(), None).await.unwrap().is_err());
-        let hers = db.save_tag(ani.id, None, "Penting".into(), "blue".into(), None).await.unwrap().unwrap();
+        let boss = db.save_tag(1, None, "Important".into(), "red".into(), None).await.unwrap().unwrap();
+        assert!(db.save_tag(1, None, "important".into(), "red".into(), None).await.unwrap().is_err());
+        let hers = db.save_tag(ani.id, None, "Important".into(), "blue".into(), None).await.unwrap().unwrap();
 
-        // Email lama ikut, tetapi hanya di alamat yang boleh dibaca pemilik tag.
-        assert_eq!(db.save_tag_filter(ani.id, None, hers, filter("LUAR.com", "", "", true)).await.unwrap(), Ok(1));
-        assert_eq!(db.save_tag_filter(1, None, boss, filter("", "y@dua.com", "", false)).await.unwrap(), Ok(0));
-        assert!(db.save_tag_filter(1, None, boss, filter("", "y@dua.com", "", false)).await.unwrap().is_err());
+        // Old mail is included, but only at addresses the tag owner may read.
+        assert_eq!(db.save_tag_filter(ani.id, None, hers, filter("OUTSIDE.com", "", "", true)).await.unwrap(), Ok(1));
+        assert_eq!(db.save_tag_filter(1, None, boss, filter("", "y@cafe.com", "", false)).await.unwrap(), Ok(0));
+        assert!(db.save_tag_filter(1, None, boss, filter("", "y@cafe.com", "", false)).await.unwrap().is_err());
         assert!(db.save_tag_filter(1, None, hers, filter("a", "", "", false)).await.unwrap().is_err());
 
-        db.insert(message("3", "y@dua.com", "2026-01-03")).await.unwrap();
-        db.insert(message("4", "x@satu.com", "2026-01-04")).await.unwrap();
+        db.insert(message("3", "y@cafe.com", "2026-01-03")).await.unwrap();
+        db.insert(message("4", "x@shop.com", "2026-01-04")).await.unwrap();
         assert_eq!(listed(1, boss).await.unwrap().iter().map(|m| m.seq).collect::<Vec<_>>(), [3]);
         assert_eq!(listed(ani.id, hers).await.unwrap().iter().map(|m| m.seq).collect::<Vec<_>>(), [4, 1]);
-        // Tag orang lain tidak terlihat, walaupun emailnya sama.
+        // Other people's tags are invisible, even on the same email.
         assert!(listed(1, hers).await.unwrap().is_empty());
         assert!(db.get(1, 4).await.unwrap().unwrap().tags.is_empty());
         assert_eq!(db.get(ani.id, 4).await.unwrap().unwrap().tags, [hers]);
         assert!(db.set_tag(1, 4, hers, true).await.unwrap().is_err());
         assert_eq!(db.tags(ani.id).await.unwrap()[0].unread, 2);
 
-        // Semua syarat harus cocok.
-        db.save_tag_filter(1, None, boss, filter("luar.com", "", "kata yang tidak ada", true)).await.unwrap().unwrap();
+        // All conditions must match.
+        db.save_tag_filter(1, None, boss, filter("outside.com", "", "words that are missing", true)).await.unwrap().unwrap();
         assert_eq!(listed(1, boss).await.unwrap().len(), 1);
 
-        // Mengubah filter: pindah tag dan syarat, tag lama tetap di emailnya, dan filter orang lain tidak tersentuh.
-        let work = db.save_tag(1, None, "Kerja".into(), "teal".into(), None).await.unwrap().unwrap();
+        // Changing a filter: moving the tag and conditions, old tags stay on their mail, and other people's filters are untouched.
+        let work = db.save_tag(1, None, "Work".into(), "teal".into(), None).await.unwrap().unwrap();
         let first = db.tags(1).await.unwrap().iter().find(|t| t.id == boss).unwrap().filters[0].id;
-        assert_eq!(db.save_tag_filter(1, Some(first), work, filter("", "x@satu.com", "", true)).await.unwrap(), Ok(2));
+        assert_eq!(db.save_tag_filter(1, Some(first), work, filter("", "x@shop.com", "", true)).await.unwrap(), Ok(2));
         assert_eq!(listed(1, boss).await.unwrap().len(), 1);
-        assert_eq!(db.save_tag_filter(1, Some(first), work, filter("", "x@satu.com", "", false)).await.unwrap(), Ok(0));
+        assert_eq!(db.save_tag_filter(1, Some(first), work, filter("", "x@shop.com", "", false)).await.unwrap(), Ok(0));
         let foreign = db.tags(ani.id).await.unwrap()[0].filters[0].id;
         assert!(db.save_tag_filter(1, Some(foreign), work, filter("a", "", "", false)).await.unwrap().is_err());
         assert!(db.save_tag_filter(1, Some(first), hers, filter("a", "", "", false)).await.unwrap().is_err());
 
-        // Induk menampilkan email anaknya. Susunan yang melingkar, terlalu dalam, atau memakai tag orang lain ditolak.
+        // A parent shows its children's mail. Nesting that is circular, too deep, or uses someone else's tag is refused.
         let tag = |id, name: &str, parent| db.save_tag(1, id, name.into(), "red".into(), parent);
-        let top = tag(None, "Induk", None).await.unwrap().unwrap();
-        tag(Some(boss), "Penting", Some(top)).await.unwrap().unwrap();
-        tag(Some(work), "Kerja", Some(boss)).await.unwrap().unwrap();
+        let top = tag(None, "Parent", None).await.unwrap().unwrap();
+        tag(Some(boss), "Important", Some(top)).await.unwrap().unwrap();
+        tag(Some(work), "Work", Some(boss)).await.unwrap().unwrap();
         assert_eq!(listed(1, top).await.unwrap().len(), 3);
         assert_eq!(db.tags(1).await.unwrap().iter().find(|t| t.id == top).unwrap().unread, 3);
-        assert!(tag(Some(top), "Induk", Some(work)).await.unwrap().is_err());
-        assert!(tag(Some(top), "Induk", Some(top)).await.unwrap().is_err());
-        assert!(tag(None, "Terlalu dalam", Some(work)).await.unwrap().is_err());
-        assert!(tag(None, "Asing", Some(hers)).await.unwrap().is_err());
+        assert!(tag(Some(top), "Parent", Some(work)).await.unwrap().is_err());
+        assert!(tag(Some(top), "Parent", Some(top)).await.unwrap().is_err());
+        assert!(tag(None, "Too deep", Some(work)).await.unwrap().is_err());
+        assert!(tag(None, "Foreign", Some(hers)).await.unwrap().is_err());
         let upper = tag(None, "Atas", None).await.unwrap().unwrap();
-        assert!(tag(Some(top), "Induk", Some(upper)).await.unwrap().is_err());
+        assert!(tag(Some(top), "Parent", Some(upper)).await.unwrap().is_err());
         db.delete_tag(1, top).await.unwrap();
         assert_eq!(db.tags(1).await.unwrap().iter().find(|t| t.id == boss).unwrap().parent, None);
 
@@ -949,14 +949,14 @@ mod tests {
             return;
         }
         let old = Db::init(Connection::sqlite(rusqlite::Connection::open_in_memory().unwrap())).unwrap();
-        old.create_first_admin("bos@luar.net".into(), "Bos".into(), "x".into(), "sesi".into()).await.unwrap().unwrap();
-        old.put_domain(1, "satu.com".into(), None, true).await.unwrap().unwrap();
-        old.create_own_address(1, "x@satu.com".into()).await.unwrap().unwrap();
-        let child = old.save_tag(1, None, "Anak".into(), "red".into(), None).await.unwrap().unwrap();
-        let top = old.save_tag(1, None, "Induk".into(), "red".into(), None).await.unwrap().unwrap();
-        old.save_tag(1, Some(child), "Anak".into(), "red".into(), Some(top)).await.unwrap().unwrap();
+        old.create_first_admin("boss@outside.net".into(), "Boss".into(), "x".into(), "session".into()).await.unwrap().unwrap();
+        old.put_domain(1, "shop.com".into(), None, true).await.unwrap().unwrap();
+        old.create_own_address(1, "x@shop.com".into()).await.unwrap().unwrap();
+        let child = old.save_tag(1, None, "Child".into(), "red".into(), None).await.unwrap().unwrap();
+        let top = old.save_tag(1, None, "Parent".into(), "red".into(), None).await.unwrap().unwrap();
+        old.save_tag(1, Some(child), "Child".into(), "red".into(), Some(top)).await.unwrap().unwrap();
         for i in 0..1203 {
-            old.insert(message(&i.to_string(), "x@satu.com", "2026-12-01T00:00:00Z")).await.unwrap();
+            old.insert(message(&i.to_string(), "x@shop.com", "2026-12-01T00:00:00Z")).await.unwrap();
         }
         old.set_tag(1, 7, child, true).await.unwrap().unwrap();
 
@@ -964,23 +964,23 @@ mod tests {
         let (a, b) = (old.clone(), new.clone());
         let run = move || a.with(|a| b.with(|b| crate::import::copy(a, b)));
         assert_eq!(tokio::task::spawn_blocking(run.clone()).await.unwrap().unwrap(), 1203);
-        assert!(tokio::task::spawn_blocking(run).await.unwrap().is_err()); // tidak menimpa yang sudah berisi
+        assert!(tokio::task::spawn_blocking(run).await.unwrap().is_err()); // does not overwrite a database with content
         assert_eq!(new.list(Filter { user: 1, tag: Some(top), ..Default::default() }).await.unwrap()[0].seq, 7);
-        assert_eq!(new.list(Filter { user: 1, query: Some("luar".into()), ..Default::default() }).await.unwrap().len(), PAGE as usize);
-        // Nomor berikutnya tidak bertabrakan dengan yang dipindahkan.
-        new.insert(message("baru", "x@satu.com", "2026-12-02T00:00:00Z")).await.unwrap();
+        assert_eq!(new.list(Filter { user: 1, query: Some("outside".into()), ..Default::default() }).await.unwrap().len(), PAGE as usize);
+        // The next numbers do not collide with the ones that were moved.
+        new.insert(message("new", "x@shop.com", "2026-12-02T00:00:00Z")).await.unwrap();
         assert_eq!(new.list(Filter { user: 1, ..Default::default() }).await.unwrap()[0].seq, 1204);
-        assert!(new.session_user("sesi".into()).await.unwrap().is_some());
+        assert!(new.session_user("session".into()).await.unwrap().is_some());
     }
 
     #[tokio::test]
     async fn stores_awkward_text() {
         let db = setup().await;
-        let mut m = message("1", "x@satu.com", "2026-12-01T00:00:00Z");
-        m.summary.subject = "Nol \0 di tengah, 'kutip' & naïve 東京".into();
-        m.summary.text = (0..200_000).map(|i| format!("kata{i} ")).collect();
+        let mut m = message("1", "x@shop.com", "2026-12-01T00:00:00Z");
+        m.summary.subject = "Zero \0 in the middle, 'quotes' & naïve 東京".into();
+        m.summary.text = (0..200_000).map(|i| format!("word{i} ")).collect();
         db.insert(m).await.unwrap();
-        for (q, found) in [("naïve", 1), ("東京", 1), ("'kutip'", 1), ("kata1999", 1), ("luar", 1), ("& | !", 0), ("tidakada", 0)] {
+        for (q, found) in [("naïve", 1), ("東京", 1), ("'quotes'", 1), ("word1999", 1), ("outside", 1), ("& | !", 0), ("notthere", 0)] {
             let n = db.list(Filter { user: 1, query: Some(q.into()), ..Default::default() }).await.unwrap().len();
             assert!(n == found || q == "& | !", "{q}: {n}");
         }
@@ -995,24 +995,24 @@ mod tests {
         };
         let forged = |id: &str| NewMessage {
             report: Report { score: 5, verified: Verdict::Fail, ..Default::default() },
-            ..message(id, "x@satu.com", "2026-12-01T00:00:00Z")
+            ..message(id, "x@shop.com", "2026-12-01T00:00:00Z")
         };
-        db.insert(message("1", "x@satu.com", "2026-12-01T00:00:00Z")).await.unwrap();
+        db.insert(message("1", "x@shop.com", "2026-12-01T00:00:00Z")).await.unwrap();
         db.insert(forged("2")).await.unwrap();
         assert_eq!((folder(1).await.as_str(), folder(2).await.as_str()), ("inbox", "spam"));
 
-        db.set_rule("from:budi@luar.com".into(), "allow").await.unwrap();
-        db.insert(forged("3")).await.unwrap(); // tetap spam walau diizinkan, karena palsu
-        db.set_rule("from:@LUAR.com".into(), "block").await.unwrap();
-        db.insert(message("4", "x@satu.com", "2026-12-01T00:00:00Z")).await.unwrap(); // alamat menang atas domain
-        db.set_rule("from:budi@luar.com".into(), "none").await.unwrap();
-        db.insert(message("5", "x@satu.com", "2026-12-01T00:00:00Z")).await.unwrap();
+        db.set_rule("from:budi@outside.com".into(), "allow").await.unwrap();
+        db.insert(forged("3")).await.unwrap(); // still spam even though it is allowed, because it is forged
+        db.set_rule("from:@OUTSIDE.com".into(), "block").await.unwrap();
+        db.insert(message("4", "x@shop.com", "2026-12-01T00:00:00Z")).await.unwrap(); // the address wins over the domain
+        db.set_rule("from:budi@outside.com".into(), "none").await.unwrap();
+        db.insert(message("5", "x@shop.com", "2026-12-01T00:00:00Z")).await.unwrap();
         assert_eq!((folder(3).await.as_str(), folder(4).await.as_str(), folder(5).await.as_str()), ("spam", "inbox", "spam"));
         assert_eq!(db.list(Filter { user: 1, spam: true, ..Default::default() }).await.unwrap().len(), 3);
         assert_eq!(db.domains(1).await.unwrap()[0].total, 2);
 
         let all = db.rule_changes(0).await.unwrap().unwrap();
-        assert_eq!((all.block, all.unblock), (vec!["from:@luar.com".to_owned()], vec!["from:budi@luar.com".to_owned()]));
+        assert_eq!((all.block, all.unblock), (vec!["from:@outside.com".to_owned()], vec!["from:budi@outside.com".to_owned()]));
         assert_eq!(db.rule_changes(all.version).await.unwrap(), None);
         assert!(valid_rule("from:@x.com") && !valid_rule("from:x") && !valid_rule("a@b.c") && !valid_rule("to:a @b.c"));
     }

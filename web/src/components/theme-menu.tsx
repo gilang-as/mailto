@@ -17,12 +17,12 @@ const ICONS = { light: SunIcon, dark: MoonIcon, system: MonitorIcon }
 
 export function ThemeMenu() {
   const [theme, change] = useTheme()
-  // Menu tetap terbuka supaya pilihannya bisa dibandingkan.
+  // The menu stays open so the choices can be compared.
   const stay = (e: Event) => e.preventDefault()
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="outline" size="icon" className="shrink-0" aria-label={tr("Ganti tema")} title={tr("Ganti tema")}>
+        <Button variant="outline" size="icon" className="shrink-0" aria-label={tr("Change theme")} title={tr("Change theme")}>
           <PaletteIcon />
         </Button>
       </DropdownMenuTrigger>
@@ -39,7 +39,7 @@ export function ThemeMenu() {
           })}
         </DropdownMenuRadioGroup>
         <DropdownMenuSeparator />
-        <DropdownMenuLabel>{tr("Warna")}</DropdownMenuLabel>
+        <DropdownMenuLabel>{tr("Color")}</DropdownMenuLabel>
         <DropdownMenuRadioGroup value={theme.color} onValueChange={(v) => change({ ...theme, color: v as Color })}>
           {COLORS.map((c) => (
             <DropdownMenuRadioItem key={c.id} value={c.id} onSelect={stay}>

@@ -26,7 +26,7 @@ export function MessageList(props: {
 }) {
   if (props.messages === null) {
     return (
-      <div className="flex flex-col gap-5 px-5 py-4" aria-label={tr("Memuat email")}>
+      <div className="flex flex-col gap-5 px-5 py-4" aria-label={tr("Loading mail")}>
         {Array.from({ length: 8 }, (_, i) => (
           <div key={i} className="flex gap-3">
             <Skeleton className="size-9 rounded-full" />
@@ -43,13 +43,13 @@ export function MessageList(props: {
     return (
       <Empty className="h-full">
         <EmptyHeader>
-          <EmptyTitle>{props.filtered ? tr("Tidak ada yang cocok") : props.spam ? tr("Tidak ada spam") : tr("Belum ada email")}</EmptyTitle>
+          <EmptyTitle>{props.filtered ? tr("No matches") : props.spam ? tr("No spam") : tr("No mail yet")}</EmptyTitle>
           <EmptyDescription>
             {props.filtered
-              ? tr("Ubah kata pencarian atau matikan filter belum dibaca.")
+              ? tr("Change your search or turn off the unread filter.")
               : props.spam
-                ? tr("Email yang dicurigai dipindahkan ke sini, tidak dihapus.")
-                : tr("Email yang masuk ke domainmu akan muncul di sini.")}
+                ? tr("Suspicious mail is moved here, not deleted.")
+                : tr("Mail sent to your domains will appear here.")}
           </EmptyDescription>
         </EmptyHeader>
       </Empty>
@@ -80,23 +80,23 @@ export function MessageList(props: {
                   <Avatar name={m.from_name || m.from_addr || m.mail_from} className={props.selected === m.seq ? "bg-background" : undefined} />
                   {!m.is_read && (
                     <span className="absolute -top-0.5 -right-0.5 size-3 rounded-full border-2 border-background bg-highlight">
-                      <span className="sr-only">{tr("Belum dibaca")}</span>
+                      <span className="sr-only">{tr("Unread")}</span>
                     </span>
                   )}
                 </span>
                 <span className="flex min-w-0 flex-1 flex-col">
                   <span className="flex items-center gap-2">
                     <span className={cn("min-w-0 flex-1 truncate", !m.is_read && "font-semibold")}>
-                      {m.from_name || m.from_addr || m.mail_from || tr("(pengirim kosong)")}
+                      {m.from_name || m.from_addr || m.mail_from || tr("(no sender)")}
                     </span>
-                    {m.attachments > 0 && <PaperclipIcon className="size-3.5 shrink-0 text-muted-foreground" aria-label={tr("Ada lampiran")} />}
+                    {m.attachments > 0 && <PaperclipIcon className="size-3.5 shrink-0 text-muted-foreground" aria-label={tr("Has attachments")} />}
                     <time dateTime={m.received_at} className="shrink-0 text-xs text-muted-foreground tabular-nums">
                       {shortDate(m.received_at)}
                     </time>
                   </span>
-                  <span className={cn("truncate", !m.is_read && "font-medium")}>{m.subject || tr("(tanpa subjek)")}</span>
+                  <span className={cn("truncate", !m.is_read && "font-medium")}>{m.subject || tr("(no subject)")}</span>
                   <span className="truncate text-xs text-muted-foreground" title={m.rcpt_to}>
-                    {tr("ke ")}
+                    {tr("to ")}
                     {m.rcpt_to}
                   </span>
                 {m.tags.length > 0 && (
@@ -108,13 +108,13 @@ export function MessageList(props: {
                 )}
                 </span>
               </button>
-              {/* Tindakan cepat, hanya untuk mouse. Di HP ada di dalam emailnya. */}
+              {/* Quick actions, only for a mouse. On phones they are inside the email. */}
               <span className="absolute right-2 bottom-2 hidden gap-1 rounded-lg border bg-background p-0.5 pointer-fine:group-focus-within/row:flex pointer-fine:group-hover/row:flex">
                 <Button
                   variant="ghost"
                   size="icon-sm"
-                  aria-label={m.is_read ? tr("Tandai belum dibaca") : tr("Tandai sudah dibaca")}
-                  title={m.is_read ? tr("Tandai belum dibaca") : tr("Tandai sudah dibaca")}
+                  aria-label={m.is_read ? tr("Mark as unread") : tr("Mark as read")}
+                  title={m.is_read ? tr("Mark as unread") : tr("Mark as read")}
                   onClick={() => props.onRead(m, !m.is_read)}
                 >
                   {m.is_read ? <MailIcon /> : <MailOpenIcon />}
@@ -122,8 +122,8 @@ export function MessageList(props: {
                 <Button
                   variant="ghost"
                   size="icon-sm"
-                  aria-label={m.folder === "spam" ? tr("Bukan spam") : tr("Pindahkan ke Spam")}
-                  title={m.folder === "spam" ? tr("Bukan spam") : tr("Pindahkan ke Spam")}
+                  aria-label={m.folder === "spam" ? tr("Not spam") : tr("Move to Spam")}
+                  title={m.folder === "spam" ? tr("Not spam") : tr("Move to Spam")}
                   onClick={() => props.onSpam(m, m.folder !== "spam")}
                 >
                   {m.folder === "spam" ? <InboxIcon /> : <OctagonAlertIcon />}
@@ -136,7 +136,7 @@ export function MessageList(props: {
       {props.hasMore && (
         <div className="px-4 py-3">
           <Button variant="outline" className="w-full" onClick={props.onMore} disabled={props.loadingMore}>
-            {props.loadingMore ? tr("Memuat...") : tr("Muat email lama")}
+            {props.loadingMore ? tr("Loading...") : tr("Load older mail")}
           </Button>
         </div>
       )}

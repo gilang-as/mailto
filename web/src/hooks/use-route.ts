@@ -2,7 +2,7 @@ import { useMemo, useSyncExternalStore } from "react"
 
 import type { Section } from "@/lib/health"
 
-/** Bagian yang dibuka disimpan setelah "#", jadi tombol kembali di browser bekerja. */
+/** The open section is stored after "#", so the browser's back button works. */
 const PATHS: Record<Section, string> = {
   overview: "overview",
   workspace: "workspace",
@@ -20,7 +20,7 @@ const PATHS: Record<Section, string> = {
   about: "about",
 }
 
-/** Alamat dari versi lama, supaya tautan yang sudah disimpan orang tetap bekerja. */
+/** Addresses from old versions, so links people saved keep working. */
 const OLD_PATHS: Record<string, Section> = {
   ringkasan: "overview",
   hubungkan: "connect",

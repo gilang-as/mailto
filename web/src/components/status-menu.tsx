@@ -7,13 +7,13 @@ import { useWorkspace } from "@/hooks/use-workspace"
 import { headline, isReady } from "@/lib/health"
 import { tr } from "@/lib/i18n"
 
-/** Keadaan email di semua halaman, hanya untuk super admin. */
+/** The state of mail on every page, only for super admins. */
 export function StatusMenu() {
   const { status, issues, summary, data, go } = useWorkspace()
   if (!status?.tunnels || !status.sources || !summary || !data) return null
   const head = headline(status, issues, isReady(status, summary, data), summary.last_mail)
   const tone = head.tone === "ok" && issues.length > 0 ? "todo" : head.tone
-  const label = `${tr("Status")}: ${head.title}${issues.length > 0 ? `, ${issues.length}${tr(" perlu perhatian")}` : ""}`
+  const label = `${tr("Status")}: ${head.title}${issues.length > 0 ? `, ${issues.length}${tr(" need attention")}` : ""}`
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -43,7 +43,7 @@ export function StatusMenu() {
         ))}
         <DropdownMenuSeparator />
         <DropdownMenuItem className="justify-between p-2" onSelect={() => go("overview")}>
-          {tr("Buka Ringkasan")}
+          {tr("Open Overview")}
           <ArrowRightIcon />
         </DropdownMenuItem>
       </DropdownMenuContent>

@@ -1,4 +1,4 @@
-// Email adalah isi dari orang lain. Tiga lapis: dibersihkan di sini, CSP di dalam dokumennya, dan iframe tanpa izin script.
+// Email is content from someone else. Three layers: cleaned here, a CSP inside its document, and an iframe without script permission.
 const DROP = "script,iframe,frame,frameset,object,embed,applet,base,link,meta,animate,set"
 const LINK = /^\s*(https?:|mailto:|tel:|sms:)/i
 
@@ -25,12 +25,12 @@ export const hasRemoteMedia = (html: string) => /(src|srcset|poster|background)\
 const ESC: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }
 export const escapeHtml = (s: string) => s.replace(/[&<>"]/g, (c) => ESC[c])
 
-/** `media`: gambar dan video dari internet boleh dimuat. `intro`: hanya untuk cetakan. */
+/** `media`: images and videos from the internet may load. `intro`: only for printing. */
 export function emailDocument(html: string, media: boolean, intro = "") {
   const doc = clean(html)
   const remote = media ? " https:" : ""
   const head = `<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:${remote}; media-src data:${remote}; style-src 'unsafe-inline'; upgrade-insecure-requests"><meta name="referrer" content="no-referrer"><style>body{padding:24px;font:14px/1.6 system-ui,sans-serif;color:#111;background:#fff}@media(max-width:480px){body{padding:16px}}</style>`
-  // Setelah gaya dari email, supaya tinggi halamannya selalu bisa diukur.
+  // After the styles of the email, so the height of the page can always be measured.
   const tail = `<style>html,body{height:auto!important;min-height:0!important;margin:0!important;color-scheme:light}html{overflow-y:hidden}body{overflow-wrap:break-word}img,video{max-width:100%}pre{white-space:pre-wrap}</style>`
   doc.head.insertAdjacentHTML("afterbegin", head)
   doc.head.insertAdjacentHTML("beforeend", tail)
@@ -40,7 +40,7 @@ export function emailDocument(html: string, media: boolean, intro = "") {
 
 export type Video = { url: string; embed: string; site: string }
 
-/** Video YouTube dan Vimeo yang ditautkan di email. */
+/** YouTube and Vimeo videos linked in the email. */
 export function findVideos(source: string): Video[] {
   const text = source.replaceAll("&amp;", "&")
   const found = new Map<string, Video>()

@@ -7,16 +7,16 @@ import { tr } from "@/lib/i18n"
 
 function greeting() {
   const h = new Date().getHours()
-  return h < 4 ? tr("Selamat malam") : h < 11 ? tr("Selamat pagi") : h < 15 ? tr("Selamat siang") : h < 19 ? tr("Selamat sore") : tr("Selamat malam")
+  return h < 4 ? tr("Good evening") : h < 11 ? tr("Good morning") : h < 15 ? tr("Good afternoon") : h < 19 ? tr("Good evening##late afternoon") : tr("Good evening")
 }
 
 const KEYS = [
-  ["J", "K", tr("pindah email")],
-  ["U", tr("tandai belum dibaca")],
-  ["/", tr("cari apa saja")],
+  ["J", "K", tr("move between emails")],
+  ["U", tr("mark as unread")],
+  ["/", tr("search anything")],
 ]
 
-/** Tampil selama belum ada email yang dipilih. */
+/** Shown while no email is selected. */
 export function MailHome({ domains, onAddress }: { domains: Domain[]; onAddress: (address: string) => void }) {
   const { user, owner, summary, go } = useWorkspace()
   const unread = domains.reduce((n, d) => n + d.unread, 0)
@@ -32,7 +32,7 @@ export function MailHome({ domains, onAddress }: { domains: Domain[]; onAddress:
           <h2 className="text-2xl font-semibold tracking-tight text-balance">
             {greeting()}, {user.name.split(" ")[0]}
           </h2>
-          <p className="text-muted-foreground">{unread > 0 ? tr("Ada {0} email yang belum kamu baca.", unread) : domains.length > 0 ? tr("Semua email sudah dibaca.") : tr("Belum ada email yang masuk.")}</p>
+          <p className="text-muted-foreground">{unread > 0 ? tr("You have {0} unread email.|You have {0} unread emails.", unread) : domains.length > 0 ? tr("All caught up.") : tr("No mail has arrived yet.")}</p>
         </div>
 
         {waiting.length > 0 && (
@@ -50,7 +50,7 @@ export function MailHome({ domains, onAddress }: { domains: Domain[]; onAddress:
                   </span>
                   <span className="text-lg font-semibold tabular-nums">
                     {a.unread}
-                    <span className="sr-only">{tr(" belum dibaca")}</span>
+                    <span className="sr-only">{tr(" unread")}</span>
                   </span>
                 </button>
               </li>
@@ -58,14 +58,14 @@ export function MailHome({ domains, onAddress }: { domains: Domain[]; onAddress:
           </ul>
         )}
 
-        {/* Halaman ini khusus email. Satu-satunya pengecualian: belum ada domain sama sekali. */}
+        {/* This page is only about mail. The one exception: there is no domain at all yet. */}
         {owner && summary?.domains.length === 0 && (
           <Button className="h-11" onClick={() => go("connect")}>
-            <GlobeIcon /> {tr("Hubungkan domain pertamamu")}
+            <GlobeIcon /> {tr("Connect your first domain")}
           </Button>
         )}
 
-        <ul className="hidden flex-wrap gap-x-6 gap-y-2 text-xs text-muted-foreground pointer-fine:flex" aria-label={tr("Pintasan keyboard")}>
+        <ul className="hidden flex-wrap gap-x-6 gap-y-2 text-xs text-muted-foreground pointer-fine:flex" aria-label={tr("Keyboard shortcuts")}>
           {KEYS.map((k) => (
             <li key={k.join()} className="flex items-center gap-1.5">
               {k.slice(0, -1).map((key) => (

@@ -45,8 +45,8 @@
 }
 
 /*
- * Tema: warna permukaan diturunkan dari --h (rona) dan --c (kepekatan) tiap palet.
- * Selektor [data-palette] juga dipakai contoh warna di menu tema.
+ * Themes: surface colours are derived from the --h (hue) and --c (chroma) of each palette.
+ * The [data-palette] selector is also used by the colour samples in the theme menu.
  */
 :root {
     --radius: 0.625rem;
@@ -101,7 +101,7 @@
     --sidebar-accent: oklch(0.29 calc(var(--c) * 0.9) var(--h));
 }
 
-/* Bawaan: tanpa warna. */
+/* Default: without colour. */
 [data-palette="default"] {
     --logo-1: oklch(0.62 0 0);
     --logo-2: oklch(0.36 0 0);
@@ -213,7 +213,7 @@
     }
 }
 
-/* Splash screen, lihat index.html dan lib/splash.ts */
+/* Splash screen, see index.html and lib/splash.ts */
 #splash {
     position: fixed;
     inset: 0;
@@ -266,7 +266,7 @@
     }
 }
 
-/* Garis di Ringkasan: titik bergerak searah perjalanan email. */
+/* The line in Overview: the dots move in the direction the mail travels. */
 .mail-flow {
   --dash: var(--primary) 0 4px, transparent 4px 12px;
   background: repeating-linear-gradient(to bottom, var(--dash));
@@ -279,7 +279,7 @@
     animation: mail-flow 1s linear infinite;
   }
 }
-/* Selalu mendatar, di kartu akun. */
+/* Always horizontal, in the account card. */
 .mail-flow-x {
   background: repeating-linear-gradient(to right, var(--primary) 0 4px, transparent 4px 12px);
   background-size: 12px 100%;

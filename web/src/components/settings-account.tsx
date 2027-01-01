@@ -43,8 +43,8 @@ function Addresses({ user, onChange }: { user: User; onChange: () => Promise<voi
             <Input
               value={local}
               onChange={(e) => setLocal(e.target.value)}
-              placeholder={tr("nama")}
-              aria-label={tr("Nama alamat")}
+              placeholder={tr("name")}
+              aria-label={tr("Address name")}
               autoCapitalize="none"
               spellCheck={false}
               required
@@ -56,12 +56,12 @@ function Addresses({ user, onChange }: { user: User; onChange: () => Promise<voi
               ))}
             </select>
             <Button type="submit" disabled={form.busy || (!manager && left <= 0)}>
-              {tr("Buat")}
+              {tr("Create")}
             </Button>
           </div>
           {!manager && (
             <p className="text-xs text-muted-foreground">
-              {left > 0 ? tr("Bisa membuat {0} alamat lagi.", left) : tr("Batas jumlah alamatmu sudah tercapai.")}
+              {left > 0 ? tr("You can create {0} more address.|You can create {0} more addresses.", left) : tr("You have reached your address limit.")}
             </p>
           )}
         </form>
@@ -69,15 +69,15 @@ function Addresses({ user, onChange }: { user: User; onChange: () => Promise<voi
       <FormError>{form.error ?? loadError}</FormError>
       {addresses?.length === 0 && (
         <p className="text-sm text-muted-foreground">
-          {tr("Belum ada alamat.")}
-          {!allowed && tr(" Minta admin untuk memberikannya.")}
+          {tr("No addresses yet.")}
+          {!allowed && tr(" Ask an admin to give you one.")}
         </p>
       )}
       <ul className="divide-y rounded-lg border text-sm empty:hidden">
         {addresses?.map((a) => (
           <li key={a} className="px-3 py-2 break-all">
             {a}
-            {a === user.login && <span className="text-muted-foreground">{tr(" · email utama")}</span>}
+            {a === user.login && <span className="text-muted-foreground">{tr(" · primary email")}</span>}
           </li>
         ))}
       </ul>
@@ -102,7 +102,7 @@ function Password({ user }: { user: User }) {
     <Panel
       boxed
       title="Password"
-      description={tr("Setelah diganti, perangkat lain yang masih masuk akan dikeluarkan.")}
+      description={tr("After you change it, your other signed-in devices are signed out.")}
       action={
         !editing && (
           <Button
@@ -112,21 +112,21 @@ function Password({ user }: { user: User }) {
               setEditing(true)
             }}
           >
-            {tr("Ganti password")}
+            {tr("Change password")}
           </Button>
         )
       }
     >
       {done && (
         <p role="status" className="flex items-center gap-2 text-sm">
-          <StatusIcon tone="ok" /> {tr("Password sudah diganti.")}
+          <StatusIcon tone="ok" /> {tr("Your password has been changed.")}
         </p>
       )}
       {editing && (
         <form className="flex flex-col gap-4" onSubmit={form.submit}>
           <input type="text" name="username" autoComplete="username" value={user.login} readOnly hidden />
           <Field
-            label={tr("Password sekarang")}
+            label={tr("Current password")}
             type="password"
             required
             value={current}
@@ -135,8 +135,8 @@ function Password({ user }: { user: User }) {
             autoFocus
           />
           <Field
-            label={tr("Password baru")}
-            hint={tr("Minimal 10 karakter.")}
+            label={tr("New password")}
+            hint={tr("At least 10 characters.")}
             {...PASSWORD}
             value={password}
             onChange={(e) => setPassword(e.target.value)}
@@ -145,10 +145,10 @@ function Password({ user }: { user: User }) {
           <FormError>{form.error}</FormError>
           <div className="flex flex-wrap gap-2">
             <Button type="submit" disabled={form.busy}>
-              {tr("Simpan")}
+              {tr("Save")}
             </Button>
             <Button type="button" variant="outline" onClick={() => setEditing(false)}>
-              {tr("Batal")}
+              {tr("Cancel")}
             </Button>
           </div>
         </form>
@@ -160,7 +160,7 @@ function Password({ user }: { user: User }) {
 export function SettingsSecurity({ user, onChange }: { user: User; onChange: () => Promise<void> }) {
   return (
     <div className="flex flex-col gap-4">
-      <Panel boxed title={tr("Verifikasi dua langkah")} description={tr("Selain password, masuk butuh kode dari HP-mu.")}>
+      <Panel boxed title={tr("Two-step verification")} description={tr("Signing in needs a code from your phone as well as your password.")}>
         <TwoStep user={user} onChange={onChange} />
       </Panel>
       <Password user={user} />
@@ -181,11 +181,11 @@ export function SettingsProfile({ user, onChange }: { user: User; onChange: () =
             <FaceAvatar user={user} size={88} live className="rounded-3xl bg-background p-1 text-3xl" />
             <div className="flex flex-wrap justify-end gap-2">
               <Button variant="outline" onClick={() => setEditing(true)}>
-                <SmileIcon /> {tr("Ubah wajah")}
+                <SmileIcon /> {tr("Edit face")}
               </Button>
               {owner && member && (
                 <Button variant="outline" onClick={() => open({ kind: "person", member })}>
-                  <PencilIcon /> {tr("Ubah")}
+                  <PencilIcon /> {tr("Edit")}
                 </Button>
               )}
             </div>
@@ -196,14 +196,14 @@ export function SettingsProfile({ user, onChange }: { user: User; onChange: () =
           </div>
           <dl className="grid gap-4 border-t pt-4 text-sm @md:grid-cols-2">
             <div>
-              <dt className="text-muted-foreground">{tr("Peran")}</dt>
+              <dt className="text-muted-foreground">{tr("Role")}</dt>
               <dd className="font-medium">{ROLES[user.role].label}</dd>
               <dd className="text-xs text-muted-foreground">{user.role === "admin" ? user.manage_domains.join(", ") : ROLES[user.role].hint}</dd>
             </div>
             <div>
-              <dt className="text-muted-foreground">{tr("Verifikasi dua langkah")}</dt>
+              <dt className="text-muted-foreground">{tr("Two-step verification")}</dt>
               <dd className="flex items-center gap-2 font-medium">
-                <StatusIcon tone={user.totp ? "ok" : "off"} className="size-4" /> {user.totp ? tr("Menyala") : tr("Belum menyala")}
+                <StatusIcon tone={user.totp ? "ok" : "off"} className="size-4" /> {user.totp ? tr("On") : tr("Off")}
               </dd>
               <dd>
                 <button
@@ -211,16 +211,16 @@ export function SettingsProfile({ user, onChange }: { user: User; onChange: () =
                   className="rounded text-xs text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
                   onClick={() => go("security")}
                 >
-                  {tr("Buka Keamanan")}
+                  {tr("Open Security")}
                 </button>
               </dd>
             </div>
           </dl>
-          {!owner && <p className="text-xs text-muted-foreground">{tr("Nama dan email utamamu diatur admin.")}</p>}
+          {!owner && <p className="text-xs text-muted-foreground">{tr("Your name and primary email are managed by an admin.")}</p>}
         </div>
       </section>
       {editing && <FaceEditor user={user} onSaved={onChange} onClose={() => setEditing(false)} />}
-      <Panel boxed title={tr("Alamat saya")} description={tr("Email ke alamat ini masuk ke inbox-mu.")}>
+      <Panel boxed title={tr("My addresses")} description={tr("Mail to these addresses arrives in your inbox.")}>
         <Addresses user={user} onChange={onChange} />
       </Panel>
     </div>

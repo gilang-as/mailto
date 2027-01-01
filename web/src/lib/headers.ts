@@ -1,4 +1,4 @@
-// Membaca header email untuk mencari tahu kenapa sebuah email telat, ditolak, atau dianggap spam.
+// Reads email headers to find out why an email was late, rejected or treated as spam.
 export type Header = [name: string, value: string]
 
 const all = (headers: Header[], name: string) => headers.filter(([n]) => n.toLowerCase() === name).map(([, v]) => v)
@@ -6,7 +6,7 @@ export const header = (headers: Header[], name: string) => all(headers, name.toL
 
 export type Check = { method: "SPF" | "DKIM" | "DMARC"; result: string; detail: string }
 
-/** Hanya hasil dari Cloudflare yang dipercaya: header lain dengan nama sama bisa ditulis pengirimnya sendiri. */
+/** Only Cloudflare's results are trusted: the sender can write other headers with the same name. */
 export function authentication(headers: Header[]): Check[] {
   const parts = header(headers, "authentication-results").replace(/\([^()]*\)/g, "").split(";").map((p) => p.trim())
   if (parts[0]?.toLowerCase() !== "mx.cloudflare.net") return []
@@ -16,9 +16,9 @@ export function authentication(headers: Header[]): Check[] {
   })
 }
 
-export type Hop = { from: string; by: string; with: string; at: Date | null; /** Detik sejak server sebelumnya. */ delay: number | null }
+export type Hop = { from: string; by: string; with: string; at: Date | null; /** Seconds since the previous server. */ delay: number | null }
 
-/** Server yang dilewati, dari pengirim sampai Cloudflare. */
+/** The servers it passed, from the sender to Cloudflare. */
 export function route(headers: Header[]): Hop[] {
   let before: Date | null = null
   return all(headers, "received").reverse().map((v) => {

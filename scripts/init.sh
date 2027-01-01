@@ -1,9 +1,9 @@
 #!/bin/sh
-# Membuat .env, config.toml, dan folder data dengan kunci acak. File yang sudah ada tidak ditimpa.
+# Creates .env, config.toml and the data folder with random keys. Existing files are never overwritten.
 set -eu
 cd "$(dirname "$0")/.."
 if [ -e .env ] || [ -e config.toml ]; then
-  echo ".env atau config.toml sudah ada, tidak ada yang diubah." >&2
+  echo ".env or config.toml already exists, nothing was changed." >&2
   exit 1
 fi
 umask 077
@@ -13,4 +13,4 @@ mkdir -p data
 printf 'RUSTFS_ACCESS_KEY=%s\nRUSTFS_SECRET_KEY=%s\nMAILTO_UID=%s\nMAILTO_GID=%s\n' "$access" "$secret" "$(id -u)" "$(id -g)" > .env
 sed -e "s/\"RUSTFS_ACCESS_KEY\"/\"$access\"/" \
     -e "s/\"RUSTFS_SECRET_KEY\"/\"$secret\"/" config.example.toml > config.toml
-echo "Selesai: .env dan config.toml dibuat. Setelah server jalan, kode untuk membuat akun admin ada di data/setup-code.txt."
+echo "Done: .env and config.toml were created. Once the server runs, the code to create the admin account is in data/setup-code.txt."

@@ -1,10 +1,10 @@
 export interface Env {
   DB: D1Database;
   BUCKET: R2Bucket;
-  /** Secret JSON: Target[], untuk yang memasang lewat Wrangler. Kode dari Mailto sudah membawa isinya sendiri. */
+  /** Secret JSON: Target[], for those who install with Wrangler. The code copied from Mailto already carries its own. */
   TARGETS?: string;
   BATCH_SIZE?: string;
-  /** Batas, lihat LIMITS dan admit(). */
+  /** Limits, see LIMITS and admit(). */
   MAX_MESSAGE_MB?: string;
   MAX_PENDING_MB?: string;
   MAX_PENDING_EMAILS?: string;
@@ -14,9 +14,9 @@ export interface Env {
 }
 
 export interface Target {
-  /** URL ingest lewat tunnel, mis. https://mail-in.example.com/ingest */
+  /** The ingest URL through the tunnel, e.g. https://mail-in.example.com/ingest */
   url: string;
-  /** Sama dengan `secret` pada [[sources]] di config.toml server lokal */
+  /** The same as `secret` under [[sources]] in the local server's config.toml */
   secret: string;
   accessClientId?: string;
   accessClientSecret?: string;
@@ -34,7 +34,7 @@ export interface QueueRow {
   next_attempt_at: number;
 }
 
-/** Perubahan daftar blokir dari inbox, dititipkan pada ACK. */
+/** Changes to the block list from the inbox, delivered with the ACK. */
 interface Rules {
   version: number;
   block: string[];
@@ -43,9 +43,9 @@ interface Rules {
 
 type Outcome =
   | { kind: "delivered"; rules?: Rules }
-  /** Tidak ada tunnel/server yang bisa dihubungi: percuma mencoba email lain sekarang. */
+  /** No tunnel/server can be reached: trying other emails now is pointless. */
   | { kind: "unreachable"; error: string }
-  /** Server menjawab, tetapi menolak email ini. */
+  /** The server answered, but refused this email. */
   | { kind: "rejected"; error: string };
 
 const PREFIX = "pending/";
@@ -54,7 +54,7 @@ const CHECK_TIMEOUT_MS = 5_000;
 const RETRY_MS = 55_000;
 const MAX_BACKOFF_MS = 10 * 60_000;
 const ORPHAN_AGE_MS = 60 * 60_000;
-// Jauh di bawah kuota gratis R2 (10 GB, 1 juta operasi tulis per bulan) dan D1 (100 ribu baris ditulis per hari).
+// Far below the free quota of R2 (10 GB, 1 million writes per month) and D1 (100 thousand rows written per day).
 const LIMITS = {
   MAX_MESSAGE_MB: 25,
   MAX_PENDING_MB: 5_000,
@@ -65,10 +65,10 @@ const LIMITS = {
 };
 const limit = (env: Env, name: keyof typeof LIMITS) => Number(env[name]) || LIMITS[name];
 
-/** Diganti Mailto dengan isi yang sebenarnya saat kode ini disalin dari dashboard. */
+/** Mailto replaces this with the real content when the code is copied from the dashboard. */
 const BUILT_IN = "__MAILTO_TARGETS__";
 
-/** Dicoba berurutan, yang pertama berhasil dipakai. Yang ada di kode lebih baru daripada secret TARGETS, jadi didahulukan. */
+/** Tried in order, the first one that works is used. What is in the code is newer than the TARGETS secret, so it comes first. */
 function targets(env: Env): Target[] {
   return targetList(BUILT_IN, env.TARGETS);
 }
@@ -86,10 +86,10 @@ export function targetList(builtIn: string, secret: string | undefined): Target[
 
 function parseTargets(text: string): Target[] {
   const list = JSON.parse(text) as Target[];
-  if (!Array.isArray(list) || list.length === 0) throw new Error("TARGETS kosong");
+  if (!Array.isArray(list) || list.length === 0) throw new Error("TARGETS is empty");
   for (const t of list) {
-    // http hanya untuk uji lokal; secret tidak boleh lewat jaringan tanpa enkripsi
-    if (!/^(https:\/\/|http:\/\/127\.0\.0\.1[:/])/.test(t.url ?? "") || !t.secret) throw new Error("TARGETS: url https dan secret wajib diisi");
+    // http is only for local tests; the secret must not cross a network unencrypted
+    if (!/^(https:\/\/|http:\/\/127\.0\.0\.1[:/])/.test(t.url ?? "") || !t.secret) throw new Error("TARGETS: an https url and a secret are required");
   }
   return list;
 }
@@ -104,8 +104,8 @@ function authHeaders(target: Target): Record<string, string> {
 }
 
 /**
- * Hanya `true` kalau server dengan jelas menjawab alamatnya tidak terdaftar. Server mati atau jawaban aneh
- * berarti email tetap diterima dan antre; server memeriksanya lagi saat email dikirim.
+ * Only `true` if the server clearly answers that the address is not registered. If the server is down or answers strangely,
+ * the email is still accepted and queued; the server checks it again when the email is delivered.
  */
 async function unregistered(env: Env, to: string): Promise<boolean> {
   let list: Target[];
@@ -126,19 +126,19 @@ async function unregistered(env: Env, to: string): Promise<boolean> {
       const reply = (await res.json()) as { ok?: boolean; known?: boolean } | null;
       if (res.status === 200 && reply?.ok === true && typeof reply.known === "boolean") return !reply.known;
     } catch {
-      // coba tunnel berikutnya
+      // try the next tunnel
     }
   }
   return false;
 }
 
-/** Selama lease, proses lain tidak akan mengambil baris yang sama. */
+/** During the lease, no other process takes the same row. */
 function leaseMs(env: Env): number {
   let count = 1;
   try {
     count = targets(env).length;
   } catch {
-    // TARGETS salah tidak boleh menggagalkan penerimaan email; tercatat saat pengiriman.
+    // A wrong TARGETS must not make receiving mail fail; it is logged on delivery.
   }
   return count * TIMEOUT_MS + 60_000;
 }
@@ -147,15 +147,15 @@ const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e)).s
 
 const domainOf = (address: string) => address.slice(address.lastIndexOf("@") + 1);
 
-/** Alamat di header From; bisa berbeda dari pengirim envelope, jadi keduanya dicocokkan ke daftar blokir. */
+/** The address in the From header; it can differ from the envelope sender, so both are matched against the block list. */
 function headerFrom(message: ForwardableEmailMessage): string {
   const value = message.headers.get("from") ?? "";
   return (value.match(/<([^<>\s]+@[^<>\s]+)>\s*$/)?.[1] ?? value.match(/[^\s<>"]+@[^\s<>"]+/)?.[0] ?? "").toLowerCase();
 }
 
 /**
- * Diperiksa sebelum R2 disentuh. Mengembalikan alasan untuk penolakan permanen (5xx), atau melempar error
- * untuk penolakan sementara (4xx, pengirim biasanya mencoba lagi). Email yang ditolak tidak menulis ke D1.
+ * Checked before R2 is touched. Returns the reason for a permanent rejection (5xx), or throws an error
+ * for a temporary one (4xx, the sender usually tries again). Rejected mail writes nothing to D1.
  */
 async function admit(env: Env, message: ForwardableEmailMessage): Promise<string | null> {
   if (message.rawSize > limit(env, "MAX_MESSAGE_MB") * 1024 * 1024) return "Message too large";
@@ -168,9 +168,9 @@ async function admit(env: Env, message: ForwardableEmailMessage): Promise<string
 
   const day = new Date().toISOString().slice(0, 10);
   const counters: [key: string, max: number, name: string][] = [
-    [`${day}:all`, limit(env, "MAX_EMAILS_PER_DAY"), "harian"],
-    [`${day}:d:${domainOf(to)}`, limit(env, "MAX_PER_DOMAIN_PER_DAY"), "harian per domain"],
-    [`${day}:s:${(envelope || header).slice(0, 320)}`, limit(env, "MAX_PER_SENDER_PER_DAY"), "harian per pengirim"],
+    [`${day}:all`, limit(env, "MAX_EMAILS_PER_DAY"), "daily"],
+    [`${day}:d:${domainOf(to)}`, limit(env, "MAX_PER_DOMAIN_PER_DAY"), "daily per domain"],
+    [`${day}:s:${(envelope || header).slice(0, 320)}`, limit(env, "MAX_PER_SENDER_PER_DAY"), "daily per sender"],
   ];
 
   const [blocked, pending, used] = await env.DB.batch<any>([
@@ -181,11 +181,11 @@ async function admit(env: Env, message: ForwardableEmailMessage): Promise<string
   if (blocked.results.length) return "Message refused";
 
   const now = pending.results[0] ?? { value: 0, count: 0 };
-  if (now.value + message.rawSize > limit(env, "MAX_PENDING_MB") * 1_000_000) throw new Error("batas: ukuran antrean penuh");
-  if (now.count >= limit(env, "MAX_PENDING_EMAILS")) throw new Error("batas: jumlah antrean penuh");
+  if (now.value + message.rawSize > limit(env, "MAX_PENDING_MB") * 1_000_000) throw new Error("limit: the queue is too large");
+  if (now.count >= limit(env, "MAX_PENDING_EMAILS")) throw new Error("limit: too many emails in the queue");
   const values = new Map(used.results.map((u: { key: string; value: number }) => [u.key, u.value]));
   for (const [key, max, name] of counters) {
-    if (((values.get(key) as number) ?? 0) >= max) throw new Error(`batas: ${name} tercapai`);
+    if (((values.get(key) as number) ?? 0) >= max) throw new Error(`limit: ${name} reached`);
   }
   if (await unregistered(env, to)) return "Address not found";
   await env.DB.batch(
@@ -196,23 +196,23 @@ async function admit(env: Env, message: ForwardableEmailMessage): Promise<string
   return null;
 }
 
-// Tabel dibuat sendiri, jadi database D1 cukup dibuat kosong. Menambah kolom kelak butuh pernyataan tersendiri di sini.
+// The tables create themselves, so an empty D1 database is enough. A new column later needs its own statement here.
 const SCHEMA = [
-  // next_attempt_at: epoch ms, sekaligus kunci agar satu baris tidak diproses ganda. status: pending | delivered (tinggal dihapus)
+  // next_attempt_at: epoch ms, also the lock that keeps a row from being processed twice. status: pending | delivered (only needs deleting)
   `CREATE TABLE IF NOT EXISTS queue (id TEXT PRIMARY KEY, r2_key TEXT NOT NULL, mail_from TEXT NOT NULL, rcpt_to TEXT NOT NULL,
    size INTEGER NOT NULL, received_at TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending', attempts INTEGER NOT NULL DEFAULT 0,
    next_attempt_at INTEGER NOT NULL, last_error TEXT)`,
   "CREATE INDEX IF NOT EXISTS queue_due ON queue (next_attempt_at)",
-  // 'pending_bytes' (count: jumlah emailnya) dan 'rules_version'
+  // 'pending_bytes' (count: the number of emails) and 'rules_version'
   "CREATE TABLE IF NOT EXISTS usage (key TEXT PRIMARY KEY, value INTEGER NOT NULL, count INTEGER NOT NULL DEFAULT 0)",
-  // '<tanggal>:all', '<tanggal>:d:<domain>', '<tanggal>:s:<pengirim>'
+  // '<date>:all', '<date>:d:<domain>', '<date>:s:<sender>'
   "CREATE TABLE IF NOT EXISTS counters (key TEXT PRIMARY KEY, value INTEGER NOT NULL) WITHOUT ROWID",
-  // 'from:a@x.com', 'from:@x.com', atau 'to:info@domainku.com'. Diisi otomatis dari inbox.
+  // 'from:a@x.com', 'from:@x.com' or 'to:info@domainku.com'. Filled automatically from the inbox.
   "CREATE TABLE IF NOT EXISTS blocks (value TEXT PRIMARY KEY) WITHOUT ROWID",
 ];
 
 let prepared: Promise<unknown> | undefined;
-/** Sekali per isolate. Kalau gagal, pemanggil berikutnya mencoba lagi. */
+/** Once per isolate. If it fails, the next caller tries again. */
 export function prepareDatabase(env: Env): Promise<unknown> {
   return (prepared ??= env.DB.batch(SCHEMA.map((sql) => env.DB.prepare(sql))).catch((e) => {
     prepared = undefined;
@@ -220,7 +220,7 @@ export function prepareDatabase(env: Env): Promise<unknown> {
   }));
 }
 
-/** Simpan email secara durabel, lalu kembalikan fungsi pengirimannya. `null` kalau ditolak permanen. */
+/** Stores the email durably, then returns the function that delivers it. `null` if it was rejected permanently. */
 export async function handleEmail(message: ForwardableEmailMessage, env: Env): Promise<(() => Promise<void>) | null> {
   const refused = await admit(env, message);
   if (refused) {
@@ -233,7 +233,7 @@ export async function handleEmail(message: ForwardableEmailMessage, env: Env): P
     id,
     r2_key: `${PREFIX}${id}.eml`,
     mail_from: message.from,
-    rcpt_to: message.to, // penerima envelope, bukan header To, sehingga BCC tetap benar
+    rcpt_to: message.to, // the envelope recipient, not the To header, so BCC stays correct
     size: raw.byteLength,
     received_at: new Date().toISOString(),
     status: "pending",
@@ -258,7 +258,7 @@ export async function handleEmail(message: ForwardableEmailMessage, env: Env): P
   };
 }
 
-/** Baris antrean dan jumlah byte tertunda berubah dalam satu transaksi. */
+/** The queue row and the number of pending bytes change in one transaction. */
 async function insert(env: Env, row: QueueRow): Promise<void> {
   await env.DB.batch([
     env.DB.prepare(
@@ -294,7 +294,7 @@ export async function retryDue(env: Env): Promise<void> {
     const claim = await env.DB.prepare("UPDATE queue SET next_attempt_at = ? WHERE id = ? AND next_attempt_at = ?")
       .bind(Date.now() + leaseMs(env), row.id, row.next_attempt_at)
       .run();
-    if (!claim.meta.changes) continue; // sudah diambil proses lain
+    if (!claim.meta.changes) continue; // already taken by another process
     if ((await process(env, row)) === "unreachable") return;
   }
 }
@@ -312,20 +312,20 @@ async function process(env: Env, row: QueueRow, raw?: ArrayBuffer): Promise<Outc
         )
           .bind(outcome.error, Date.now() + wait, row.id)
           .run();
-        console.warn("pengiriman tertunda", row.id, outcome.kind, outcome.error);
+        console.warn("delivery postponed", row.id, outcome.kind, outcome.error);
         return outcome.kind;
       }
       rules = outcome.rules;
-      // Ditandai dulu, supaya cleanup yang terputus dilanjutkan tanpa kirim ulang.
+      // Marked first, so an interrupted cleanup continues without sending again.
       await env.DB.prepare("UPDATE queue SET status = 'delivered' WHERE id = ?").bind(row.id).run();
     }
     await env.BUCKET.delete(row.r2_key);
     await remove(env, row.id);
-    if (rules) await applyRules(env, rules).catch((e) => console.error("daftar blokir gagal diperbarui", errorText(e)));
+    if (rules) await applyRules(env, rules).catch((e) => console.error("could not update the block list", errorText(e)));
     return "delivered";
   } catch (e) {
-    // Baris tetap ada dan diambil lagi oleh cron setelah lease habis.
-    console.error("proses gagal", row.id, errorText(e));
+    // The row stays, and cron picks it up again when the lease expires.
+    console.error("processing failed", row.id, errorText(e));
     return "rejected";
   }
 }
@@ -352,7 +352,7 @@ async function deliver(env: Env, row: QueueRow, raw?: ArrayBuffer): Promise<Outc
   }
   if (!raw) {
     const object = await env.BUCKET.get(row.r2_key);
-    if (!object) return { kind: "rejected", error: "file tidak ada di R2" };
+    if (!object) return { kind: "rejected", error: "the file is not in R2" };
     raw = await object.arrayBuffer();
   }
 
@@ -387,7 +387,7 @@ async function post(target: Target, row: QueueRow, raw: ArrayBuffer, rulesVersio
   let status: number;
   let reply: { ok?: boolean; id?: string; size?: number; error?: string; rules?: Rules };
   try {
-    // redirect manual: halaman login Access tidak boleh dianggap sukses
+    // redirect manual: the Access login page must not count as success
     const res = await fetch(target.url, {
       method: "POST",
       headers,
@@ -400,19 +400,19 @@ async function post(target: Target, row: QueueRow, raw: ArrayBuffer, rulesVersio
     try {
       reply = JSON.parse(text);
     } catch {
-      return { kind: "unreachable", error: `HTTP ${status}, bukan jawaban server lokal` };
+      return { kind: "unreachable", error: `HTTP ${status}, not an answer from the local server` };
     }
   } catch (e) {
     return { kind: "unreachable", error: errorText(e) };
   }
-  // ACK harus menyebut id dan ukuran yang sama persis.
+  // The ACK must name exactly the same id and size.
   if (status === 200 && reply?.ok === true && reply.id === row.id && reply.size === row.size) {
     return { kind: "delivered", rules: reply.rules };
   }
-  return { kind: "rejected", error: `HTTP ${status}: ${reply?.error ?? "ACK tidak valid"}` };
+  return { kind: "rejected", error: `HTTP ${status}: ${reply?.error ?? "invalid ACK"}` };
 }
 
-/** File R2 tanpa baris D1 (penyimpanan terputus di tengah) dimasukkan lagi ke antrean, bukan dibuang. */
+/** An R2 file without a D1 row (storing was interrupted halfway) goes back into the queue instead of being discarded. */
 export async function requeueOrphans(env: Env): Promise<void> {
   const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
   await env.DB.prepare("DELETE FROM counters WHERE key < ?").bind(yesterday).run();
@@ -423,13 +423,13 @@ export async function requeueOrphans(env: Env): Promise<void> {
     const old = list.objects.filter((o) => Date.now() - o.uploaded.getTime() > ORPHAN_AGE_MS);
     if (old.length) {
       const idOf = (key: string) => key.slice(PREFIX.length, -".eml".length);
-      // Lewat primary key, supaya antrean panjang tidak dibaca seluruhnya.
+      // Through the primary key, so a long queue is not read in full.
       const { results } = await env.DB.prepare("SELECT id FROM queue WHERE id IN (SELECT value FROM json_each(?))")
         .bind(JSON.stringify(old.map((o) => idOf(o.key))))
         .all<{ id: string }>();
       const known = new Set(results.map((r) => r.id));
       for (const o of old.filter((o) => !known.has(idOf(o.key))).slice(0, 20)) {
-        // Baca ulang: bisa saja sudah terkirim dan dihapus sejak daftar diambil.
+        // Read again: it may have been delivered and deleted since the list was fetched.
         if (!(await env.BUCKET.head(o.key))) continue;
         await insert(env, {
           id: idOf(o.key),

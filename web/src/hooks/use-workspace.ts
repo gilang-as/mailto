@@ -6,7 +6,7 @@ import type { Issue, Section } from "@/lib/health"
 
 export type Granted = { name: string; login: string; access: Access }
 
-/** Semua dialog dibuka dari satu tempat, jadi bisa dipanggil dari menu, pencarian cepat, atau halaman mana pun. */
+/** All dialogs open from one place, so they can be called from a menu, the quick search or any page. */
 export type DialogState =
   | { kind: "person"; member?: Member; domain?: string; address?: string }
   | { kind: "access"; member: Member }
@@ -21,15 +21,15 @@ export type Workspace = {
   user: User
   /** Super admin */
   owner: boolean
-  /** Super admin atau admin domain */
+  /** Super admin or domain admin */
   manager: boolean
-  /** Orang dan alamat yang boleh diurus. Kosong sampai dimuat, dan selalu kosong untuk user biasa. */
+  /** The people and addresses they may manage. Empty until loaded, and always empty for ordinary users. */
   data: Overview | null
-  /** Hanya untuk super admin. */
+  /** Only for super admins. */
   summary: Summary | null
   status: Status | null
   issues: Issue[]
-  /** Tag milik sendiri */
+  /** The person's own tags */
   tags: Tag[]
   reloadTags: () => Promise<void>
   error: string | null
@@ -42,6 +42,6 @@ export const WorkspaceContext = createContext<Workspace | null>(null)
 
 export function useWorkspace() {
   const value = useContext(WorkspaceContext)
-  if (!value) throw new Error("WorkspaceContext belum dipasang")
+  if (!value) throw new Error("WorkspaceContext is missing")
   return value
 }

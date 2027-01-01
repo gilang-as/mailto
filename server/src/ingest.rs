@@ -1,4 +1,4 @@
-//! Endpoint yang dibuka ke tunnel.
+//! The endpoints open to the tunnel.
 
 use std::{sync::Arc, time::Duration};
 
@@ -17,16 +17,16 @@ use tokio::{sync::Semaphore, time::timeout};
 
 use crate::{connections::INSTANCE_HEADER, db::{Db, NewMessage}, mail, spam, store::Store};
 
-/// Batas email masuk Cloudflare 25 MiB, ditambah sedikit ruang.
+/// Cloudflare's limit for incoming mail is 25 MiB, plus a little room.
 const MAX_BODY: usize = 30 * 1024 * 1024;
-/// Membatasi memori: paling banyak sekian email diproses bersamaan.
+/// Limits memory: this many emails at most are processed at the same time.
 const MAX_CONCURRENT: usize = 6;
 const BODY_TIMEOUT: Duration = Duration::from_secs(45);
 
 pub struct Ingest {
     pub db: Db,
     pub store: Store,
-    /// Dijawab di /health, supaya tes jalur tahu ia sampai ke server yang benar.
+    /// Returned in /health, so the tunnel test knows it reached the right server.
     pub instance: String,
     pub slots: Semaphore,
 }
@@ -44,7 +44,7 @@ struct Meta {
     to: String,
     received_at: String,
     size: u64,
-    /// Versi daftar blokir yang dimiliki Worker.
+    /// The version of the block list the Worker has.
     rules_version: Option<i64>,
 }
 
@@ -66,23 +66,23 @@ async fn health(State(state): State<Arc<Ingest>>) -> impl axum::response::IntoRe
     ([(INSTANCE_HEADER, state.instance.clone())], Json(json!({ "ok": true })))
 }
 
-/// ID akun pengirim. Kalau database gagal, jawabannya 503 supaya Worker mencoba lagi.
+/// ID of the sending account. If the database fails the answer is 503, so the Worker tries again.
 async fn authenticate(db: &Db, headers: &HeaderMap) -> std::result::Result<String, Reply> {
     let token = headers.get("authorization").and_then(|h| h.to_str().ok()).and_then(|h| h.strip_prefix("Bearer "));
     let source = match token {
         Some(t) => db.source_by_secret(t).await.map_err(|e| {
-            tracing::error!("gagal memeriksa secret: {e:#}");
-            fail(StatusCode::SERVICE_UNAVAILABLE, "database lokal gagal")
+            tracing::error!("could not check the secret: {e:#}");
+            fail(StatusCode::SERVICE_UNAVAILABLE, "local database failed")
         })?,
         None => None,
     };
-    source.ok_or_else(|| fail(StatusCode::UNAUTHORIZED, "secret salah"))
+    source.ok_or_else(|| fail(StatusCode::UNAUTHORIZED, "wrong secret"))
 }
 
 fn parse_meta(headers: &HeaderMap) -> Option<Meta> {
     let raw = headers.get("x-mail-meta")?.to_str().ok()?;
     let meta: Meta = serde_json::from_str(&percent_decode_str(raw).decode_utf8().ok()?).ok()?;
-    // id dan tanggal menjadi bagian dari key S3, jadi bentuknya diperiksa ketat.
+    // id and date become part of the S3 key, so their form is checked strictly.
     let id_ok = meta.id.len() == 36 && meta.id.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-');
     let d = meta.received_at.as_bytes();
     let date_ok = d.len() >= 10
@@ -95,14 +95,14 @@ struct Check {
     to: String,
 }
 
-/// Ditanya Worker sebelum menerima email, supaya alamat yang tidak terdaftar ditolak saat itu juga.
+/// The Worker asks this before accepting mail, so unregistered addresses are rejected on the spot.
 async fn check(State(state): State<Arc<Ingest>>, headers: HeaderMap, body: Body) -> Reply {
     let source = match authenticate(&state.db, &headers).await {
         Ok(s) => s,
         Err(reply) => return reply,
     };
     let Some(b) = to_bytes(body, 4096).await.ok().and_then(|b| serde_json::from_slice::<Check>(&b).ok()) else {
-        return fail(StatusCode::BAD_REQUEST, "permintaan tidak valid");
+        return fail(StatusCode::BAD_REQUEST, "invalid request");
     };
     link(&state.db, &source, &b.to).await;
     let to = b.to.clone();
@@ -114,44 +114,44 @@ async fn check(State(state): State<Arc<Ingest>>, headers: HeaderMap, body: Body)
             (StatusCode::OK, Json(json!({ "ok": true, "known": known })))
         }
         Err(e) => {
-            tracing::error!("gagal memeriksa alamat: {e:#}");
-            fail(StatusCode::SERVICE_UNAVAILABLE, "database lokal gagal")
+            tracing::error!("could not check the address: {e:#}");
+            fail(StatusCode::SERVICE_UNAVAILABLE, "local database failed")
         }
     }
 }
 
-/// Hanya keterangan untuk Pengaturan, jadi kegagalannya tidak boleh menahan email.
+/// Only information for Settings, so its failure must not hold up mail.
 async fn link(db: &Db, source: &str, rcpt: &str) {
     if let Err(e) = db.link_domain(source, rcpt).await {
-        tracing::warn!("gagal mencatat akun domain: {e:#}");
+        tracing::warn!("could not record the domain's account: {e:#}");
     }
 }
 
 async fn receive(State(state): State<Arc<Ingest>>, headers: HeaderMap, body: Body) -> Reply {
-    // Secret dan ukuran diperiksa sebelum satu byte pun isi email dibaca ke memori.
+    // The secret and size are checked before a single byte of the email is read into memory.
     let source = match authenticate(&state.db, &headers).await {
         Ok(s) => s,
         Err(reply) => return reply,
     };
     let Some(meta) = parse_meta(&headers) else {
-        return fail(StatusCode::BAD_REQUEST, "x-mail-meta tidak valid");
+        return fail(StatusCode::BAD_REQUEST, "invalid x-mail-meta");
     };
     if meta.size > MAX_BODY as u64 {
-        return fail(StatusCode::PAYLOAD_TOO_LARGE, "email terlalu besar");
+        return fail(StatusCode::PAYLOAD_TOO_LARGE, "the email is too large");
     }
     let Ok(_slot) = state.slots.acquire().await else {
-        return fail(StatusCode::SERVICE_UNAVAILABLE, "server berhenti");
+        return fail(StatusCode::SERVICE_UNAVAILABLE, "the server is stopping");
     };
     let Ok(Ok(body)) = timeout(BODY_TIMEOUT, to_bytes(body, meta.size as usize)).await else {
-        return fail(StatusCode::BAD_REQUEST, "isi email tidak lengkap atau melebihi ukuran");
+        return fail(StatusCode::BAD_REQUEST, "the email is incomplete or larger than its size");
     };
     if body.len() as u64 != meta.size {
-        return fail(StatusCode::BAD_REQUEST, "ukuran tidak cocok");
+        return fail(StatusCode::BAD_REQUEST, "size does not match");
     }
     link(&state.db, &source, &meta.to).await;
     let (id, size, rules_version) = (meta.id.clone(), meta.size, meta.rules_version);
     match save(&state, &source, meta, body).await {
-        // ACK: mulai titik ini Worker boleh menghapus salinannya.
+        // ACK: from this point on the Worker may delete its copy.
         Ok(true) => {
             let mut ack = json!({ "ok": true, "id": id, "size": size });
             if let Some(since) = rules_version
@@ -161,31 +161,31 @@ async fn receive(State(state): State<Arc<Ingest>>, headers: HeaderMap, body: Bod
             }
             (StatusCode::OK, Json(ack))
         }
-        Ok(false) => fail(StatusCode::CONFLICT, "id sudah dipakai email lain"),
+        Ok(false) => fail(StatusCode::CONFLICT, "this id is already used by another email"),
         Err(e) => {
-            tracing::error!(source, id, "gagal menyimpan: {e:#}");
-            fail(StatusCode::SERVICE_UNAVAILABLE, "penyimpanan lokal gagal")
+            tracing::error!(source, id, "could not store: {e:#}");
+            fail(StatusCode::SERVICE_UNAVAILABLE, "local storage failed")
         }
     }
 }
 
-/// `false` kalau id sudah ada dengan ukuran berbeda.
+/// `false` if the id already exists with a different size.
 async fn save(state: &Ingest, source: &str, meta: Meta, body: Bytes) -> Result<bool> {
     if let Some(size) = state.db.stored_size(source.to_owned(), meta.id.clone()).await? {
         return Ok(size == meta.size);
     }
-    // Diterima Worker selagi server mati: sudah terlambat untuk ditolak, jadi dibuang tanpa disimpan.
+    // Accepted by the Worker while the server was down: too late to reject, so it is discarded without being stored.
     if !state.db.accepts(meta.to.clone()).await? {
         state.db.count_rejected(&meta.to).await;
-        tracing::info!(source, id = meta.id, "dibuang, alamat tujuan tidak terdaftar");
+        tracing::info!(source, id = meta.id, "discarded, recipient address is not registered");
         return Ok(true);
     }
     let key = format!("mail/{}/{}/{}/{}.eml", source, &meta.received_at[..4], &meta.received_at[5..7], meta.id);
     state.store.put(&key, body.to_vec()).await?;
-    // Email yang gagal diparse tetap disimpan, hanya ringkasannya kosong.
+    // Email that fails to parse is still stored, only its summary is empty.
     let (summary, report) =
         tokio::task::spawn_blocking(move || (mail::summarize(&body), spam::check(&body))).await.unwrap_or_default();
-    tracing::info!(source, id = meta.id, size = meta.size, "email diterima");
+    tracing::info!(source, id = meta.id, size = meta.size, "email received");
     state
         .db
         .insert(NewMessage {

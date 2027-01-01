@@ -1,4 +1,4 @@
-//! Angka pemantauan per domain. Hanya jumlah, tanpa pengirim, judul, atau isi email.
+//! Monitoring figures per domain. Only counts, without senders, subjects or content of mail.
 
 use std::{collections::{BTreeMap, HashMap}, sync::Arc};
 
@@ -16,18 +16,18 @@ pub const SCHEMA_8: &str = "
     BEGIN;
     ALTER TABLE tunnels ADD COLUMN enabled INTEGER NOT NULL DEFAULT 1;
     ALTER TABLE addresses ADD COLUMN name TEXT NOT NULL DEFAULT '';
-    -- Wajah untuk avatar, sebagai JSON. Kosong: dibuatkan dari email utamanya
+    -- The face for the avatar, as JSON. Empty: generated from the primary email
     ALTER TABLE users ADD COLUMN face TEXT NOT NULL DEFAULT '';
-    -- Detik dari diterima Cloudflare sampai tersimpan di sini
+    -- Seconds from received by Cloudflare to stored here
     ALTER TABLE messages ADD COLUMN delay INTEGER;
-    -- Email yang ditolak karena alamatnya tidak terdaftar. hour: jam sejak 1970
+    -- Mail rejected because its address is not registered. hour: hours since 1970
     CREATE TABLE rejected (
       domain TEXT NOT NULL REFERENCES domains ON DELETE CASCADE,
       hour INTEGER NOT NULL,
       count INTEGER NOT NULL,
       PRIMARY KEY (domain, hour)
     );
-    -- Kunci untuk program lain, misalnya AI lewat MCP. Hanya hash-nya yang disimpan
+    -- Keys for other programs, such as an AI through MCP. Only their hash is stored
     CREATE TABLE api_keys (
       id INTEGER PRIMARY KEY,
       user_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,
@@ -40,11 +40,11 @@ pub const SCHEMA_8: &str = "
     PRAGMA user_version = 8;
     COMMIT;";
 
-/// Lebih lama dari ini berarti email sempat menunggu di Cloudflare.
+/// Longer than this means the email had to wait in Cloudflare.
 const LATE: i64 = 60;
 const CARD_DAYS: i64 = 14;
 
-/// Tanggal dari jumlah hari sejak 1970 (algoritma Howard Hinnant).
+/// The date from the number of days since 1970 (Howard Hinnant's algorithm).
 fn date(days: i64) -> String {
     let z = days + 719_468;
     let era = z.div_euclid(146_097);
@@ -56,7 +56,7 @@ fn date(days: i64) -> String {
     format!("{:04}-{m:02}-{d:02}", yoe + era * 400 + i64::from(m <= 2))
 }
 
-/// Detik sejak 1970 dari tanggal Worker, misalnya 2026-12-01T10:20:30.123Z. Boleh hanya sampai jamnya.
+/// Seconds since 1970 from a Worker date, such as 2026-12-01T10:20:30.123Z. It may stop at the hour.
 pub fn seconds(iso: &str) -> Option<i64> {
     let part = |from: usize, to: usize| iso.get(from..to)?.parse::<i64>().ok();
     let (y, m, d, h) = (part(0, 4)?, part(5, 7)?, part(8, 10)?, part(11, 13)?);
@@ -70,7 +70,7 @@ pub fn seconds(iso: &str) -> Option<i64> {
     Some(days * 86_400 + h * 3600 + part(14, 16).unwrap_or(0) * 60 + part(17, 19).unwrap_or(0))
 }
 
-/// Batas bawah untuk kolom received_at, yang urut sebagai teks.
+/// Lower bound for the received_at column, which sorts as text.
 fn since(day: i64, offset: i64) -> String {
     let at = day * 86_400 - offset * 60;
     format!("{}T{:02}", date(at.div_euclid(86_400)), at.rem_euclid(86_400) / 3600)
@@ -83,7 +83,7 @@ struct Card {
     mails: i64,
     bytes: i64,
     last_mail: Option<String>,
-    /// 14 hari sampai hari ini: email, termasuk spam, dan yang ditolak.
+    /// 14 days up to today: mail, including spam, and what was rejected.
     days: Vec<Day>,
 }
 
@@ -107,7 +107,7 @@ struct Total {
     bytes: i64,
     files: i64,
     rejected: i64,
-    /// Rata-rata dan paling lama, dalam detik. Kosong kalau belum pernah dicatat.
+    /// Average and longest, in seconds. Empty if it was never recorded.
     delay: Option<i64>,
     slowest: Option<i64>,
     late: i64,
@@ -119,7 +119,7 @@ struct AddressStats {
     mails: i64,
     spam: i64,
     last_mail: Option<String>,
-    /// Semua email yang pernah masuk, bukan hanya di masa yang dipilih.
+    /// All mail that ever arrived, not only in the chosen period.
     stored: i64,
     bytes: i64,
 }
@@ -133,7 +133,7 @@ struct Count {
 #[derive(Serialize)]
 struct Stats {
     days: Vec<Day>,
-    /// Email per jam dalam sehari, menurut zona waktu yang bertanya.
+    /// Mail per hour of the day, in the time zone of the person asking.
     hours: Vec<i64>,
     total: Total,
     previous: Total,
@@ -144,21 +144,21 @@ struct Stats {
     storage: Storage,
 }
 
-/// Isi penyimpanan domain ini sejak awal.
+/// What this domain stores since the beginning.
 #[derive(Serialize)]
 struct Storage {
     mails: i64,
     bytes: i64,
     spam_bytes: i64,
-    /// Email yang membawa lampiran, termasuk teksnya.
+    /// Mail that carries attachments, including its text.
     file_bytes: i64,
     largest: i64,
-    /// Semua domain, sebagai pembanding. Hanya untuk super admin.
+    /// All domains, for comparison. Only for super admins.
     all_bytes: Option<i64>,
 }
 
 impl Db {
-    /// Kegagalan mencatat tidak boleh mengganggu jalur email.
+    /// Failing to record must not disturb the path of the mail.
     pub async fn count_rejected(&self, rcpt: &str) {
         let domain = domain_of(rcpt).to_lowercase();
         let done = self
@@ -171,7 +171,7 @@ impl Db {
             })
             .await;
         if let Err(e) = done {
-            tracing::warn!("gagal mencatat penolakan: {e:#}");
+            tracing::warn!("could not record the rejection: {e:#}");
         }
     }
 
@@ -210,7 +210,7 @@ impl Db {
 
     async fn domain_stats(&self, domain: String, offset: i64, days: i64, owner: bool) -> anyhow::Result<Stats> {
         let first = (now() + offset * 60).div_euclid(86_400) - days + 1;
-        // Masa sebelumnya ikut diambil sebagai pembanding.
+        // The previous period is fetched too, for comparison.
         let start = first - days;
         self.call(move |c| {
             let (mut list, mut hours) = (empty_days(first, days), vec![0; 24]);
@@ -320,7 +320,7 @@ impl Params {
     }
 }
 
-/// Super admin dan admin domain, masing-masing hanya domain yang dikelolanya.
+/// Super admins and domain admins, each only the domains they manage.
 pub fn routes() -> Router<Arc<Ui>> {
     Router::new().route("/api/admin/workspaces", get(workspaces)).route("/api/admin/workspaces/{domain}", get(workspace))
 }
@@ -331,7 +331,7 @@ async fn workspaces(State(ui): App, Extension(me): Extension<User>, Query(p): Qu
 
 async fn workspace(State(ui): App, Extension(me): Extension<User>, Path(domain): Path<String>, Query(p): Query<Params>) -> ui::Result<Response> {
     if !me.manages(&domain) {
-        return Err(Error(StatusCode::NOT_FOUND, "Domain tidak ditemukan".into()));
+        return Err(Error(StatusCode::NOT_FOUND, "Domain not found".into()));
     }
     let days = if [7, 30, 90].contains(&p.days) { p.days } else { 30 };
     Ok(Json(ui.db.domain_stats(domain, p.offset(), days, me.role == Role::Super).await?).into_response())
@@ -349,7 +349,7 @@ mod tests {
         }
         assert_eq!(seconds("2026-13-01T00:00:00Z"), None);
         assert_eq!(seconds("2026-12-01"), None);
-        // Tengah malam di Jakarta masih jam 17 hari sebelumnya di UTC.
+        // Midnight in Jakarta is still 17:00 the day before in UTC.
         assert_eq!(since(seconds("2026-12-02T00").unwrap() / 86_400, 420), "2026-12-01T17");
     }
 }

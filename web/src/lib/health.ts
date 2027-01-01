@@ -9,64 +9,64 @@ export type State = { tone: Tone; text: string }
 
 export type Issue = {
   id: string
-  /** error: email tertahan atau bisa tertahan. todo: belum lengkap. */
+  /** error: mail is held up or could be. todo: not complete yet. */
   level: "error" | "todo"
   title: string
   text: string
   action: string
   section: Section
-  /** Untuk yang mau memperbaikinya di server. */
+  /** For those who want to fix it on the server. */
   detail?: string | null
 }
 
 export const isUp = (t: Tunnel) => t.status?.state === "connected"
 const isDown = (t: Tunnel) => t.enabled && (!t.readable || t.status?.state === "stopped")
 
-/** Pesan cloudflared diterjemahkan ke hal yang bisa dilakukan. */
+/** Translates cloudflared messages into something people can act on. */
 export function tunnelProblem(t: Tunnel): string | null {
-  if (!t.readable) return tr("Token jalur ini tidak bisa dibuka lagi. Tempel ulang tokennya.")
+  if (!t.readable) return tr("This tunnel's token can no longer be read. Paste it again.")
   if (t.status?.state !== "stopped") return null
   return /unauthorized|invalid tunnel secret|token/i.test(t.status.last_error ?? "")
-    ? tr("Cloudflare menolak tokennya. Salin ulang dari Cloudflare, lalu tempel di sini.")
-    : tr("Jalur berhenti dan sedang dicoba lagi. Periksa koneksi internet server.")
+    ? tr("Cloudflare refused the token. Copy it again from Cloudflare, then paste it here.")
+    : tr("The tunnel stopped and is being retried. Check the server's internet connection.")
 }
 
 export function tunnelState(t: Tunnel): State {
-  if (isUp(t)) return { tone: "ok", text: tr("Tersambung {0}", ago(t.status!.since)) }
-  if (!t.enabled) return { tone: "off", text: tr("Dihentikan. Email baru menunggu di Cloudflare.") }
+  if (isUp(t)) return { tone: "ok", text: tr("Connected {0}", ago(t.status!.since)) }
+  if (!t.enabled) return { tone: "off", text: tr("Stopped. New mail waits at Cloudflare.") }
   const problem = tunnelProblem(t)
-  return problem ? { tone: "bad", text: problem } : { tone: "wait", text: tr("Sedang menyambung") }
+  return problem ? { tone: "bad", text: problem } : { tone: "wait", text: tr("Connecting") }
 }
 
 export function sourceState(s: Source): State {
-  if (s.renewing) return { tone: "wait", text: tr("Menunggu kode Worker yang baru dipasang di Cloudflare. Yang lama masih bekerja.") }
-  if (neverSeen(s)) return { tone: "todo", text: tr("Belum selesai dipasang, jadi emailnya belum masuk") }
-  return { tone: "ok", text: tr("Terhubung, terakhir aktif {0}", ago(s.last_seen!)) }
+  if (s.renewing) return { tone: "wait", text: tr("Waiting for the new Worker code in Cloudflare. The old one still works.") }
+  if (neverSeen(s)) return { tone: "todo", text: tr("Setup is not finished, so its mail does not arrive yet") }
+  return { tone: "ok", text: tr("Connected, last active {0}", ago(s.last_seen!)) }
 }
 
 export function domainState(d: Pick<DomainInfo, "last_mail">): State {
-  if (d.last_mail) return { tone: "ok", text: tr("Email terakhir {0}", ago(d.last_mail)) }
-  return { tone: "todo", text: tr("Belum pernah menerima email") }
+  if (d.last_mail) return { tone: "ok", text: tr("Last email {0}", ago(d.last_mail)) }
+  return { tone: "todo", text: tr("Has not received mail yet") }
 }
 
-/** Keadaan domain beserta jalannya. Jalur yang putus lebih penting daripada email terakhir. */
+/** The state of a domain and its route. A tunnel that is down matters more than the last email. */
 export function domainHealth(d: Pick<DomainInfo, "source" | "last_mail">, status: Status | null): State {
-  if (status?.storage === false) return { tone: "bad", text: tr("Email baru tertahan, penyimpanan tidak menyala") }
+  if (status?.storage === false) return { tone: "bad", text: tr("New mail is held, storage is not running") }
   const source = status?.sources?.find((s) => s.id === d.source)
   const tunnel = source && tunnelOf(source, status?.tunnels ?? [])
-  if (tunnel && tunnel.enabled && tunnelState(tunnel).tone === "bad") return { tone: "bad", text: tr("Email baru tertahan, jalur {0} terputus", tunnel.name) }
-  if (tunnel && !tunnel.enabled) return { tone: "bad", text: tr("Email baru tertahan, jalur {0} dihentikan", tunnel.name) }
+  if (tunnel && tunnel.enabled && tunnelState(tunnel).tone === "bad") return { tone: "bad", text: tr("New mail is held, tunnel {0} is down", tunnel.name) }
+  if (tunnel && !tunnel.enabled) return { tone: "bad", text: tr("New mail is held, tunnel {0} is stopped", tunnel.name) }
   return domainState(d)
 }
 
-/** Jalur yang dipakai sebuah akun. */
+/** The tunnel an account uses. */
 export const tunnelOf = (s: Source | undefined, tunnels: Tunnel[]) =>
   tunnels.find((t) => t.id === s?.tunnel) ?? tunnels.find((t) => t.hostname) ?? tunnels[0]
 
 const names = (items: { name: string }[]) => items.map((i) => i.name).join(", ")
 export const neverSeen = (s: Source) => s.last_seen === null
 
-/** Semua yang perlu dibereskan super admin, yang paling penting lebih dulu. */
+/** Everything the super admin has to take care of, the most important first. */
 export function findIssues(user: User, status: Status | null): Issue[] {
   if (user.role !== "super" || !status?.tunnels || !status.sources) return []
   const { tunnels, sources } = status
@@ -75,9 +75,9 @@ export function findIssues(user: User, status: Status | null): Issue[] {
     out.push({
       id: "storage",
       level: "error",
-      title: tr("Penyimpanan email tidak menyala"),
-      text: tr("Email baru menunggu di Cloudflare sampai penyimpanan hidup lagi."),
-      action: tr("Buka workspace"),
+      title: tr("Email storage is not running"),
+      text: tr("New mail waits in Cloudflare until the storage is running again."),
+      action: tr("Open workspace"),
       section: "workspace",
       detail: "docker compose up -d rustfs",
     })
@@ -85,9 +85,9 @@ export function findIssues(user: User, status: Status | null): Issue[] {
     out.push({
       id: `tunnel-${t.id}`,
       level: "error",
-      title: tr("Jalur {0} terputus", t.name),
+      title: tr("Tunnel {0} is disconnected", t.name),
       text: tunnelProblem(t) ?? "",
-      action: tr("Perbaiki"),
+      action: tr("Fix"),
       section: "tunnels",
       detail: t.status?.last_error,
     })
@@ -95,9 +95,9 @@ export function findIssues(user: User, status: Status | null): Issue[] {
     out.push({
       id: `tunnel-${t.id}`,
       level: "todo",
-      title: tr("Jalur {0} dihentikan", t.name),
-      text: tr("Email yang lewat jalur ini menunggu di Cloudflare sampai dijalankan lagi."),
-      action: tr("Jalankan"),
+      title: tr("Tunnel {0} is stopped", t.name),
+      text: tr("Mail using this tunnel waits at Cloudflare until you start it again."),
+      action: tr("Start##run"),
       section: "tunnels",
     })
   const renewing = sources.filter((s) => s.renewing)
@@ -105,53 +105,53 @@ export function findIssues(user: User, status: Status | null): Issue[] {
     out.push({
       id: "renewing",
       level: "todo",
-      title: tr("Kode Worker baru belum dipasang: {0}", names(renewing)),
-      text: tr("Tempel kodenya di Cloudflare. Sampai saat itu yang lama tetap bekerja."),
-      action: tr("Buka jalur masuk"),
+      title: tr("New Worker code not installed yet: {0}", names(renewing)),
+      text: tr("Paste the code in Cloudflare. Until then the old one keeps working."),
+      action: tr("Open tunnels"),
       section: "tunnels",
     })
-  // Akun pertama yang belum terhubung sudah ada di daftar persiapan.
+  // The first account that is not connected is already in the setup list.
   const waiting = sources.filter(neverSeen)
   if (waiting.length > 0 && waiting.length < sources.length)
     out.push({
       id: "sources",
       level: "todo",
-      title: tr("{0} akun Cloudflare belum terhubung", waiting.length),
-      text: tr("{0}. Email dari domain di akun itu belum masuk ke sini.", names(waiting)),
-      action: tr("Buka jalur masuk"),
+      title: tr("{0} Cloudflare account is not connected yet|{0} Cloudflare accounts are not connected yet", waiting.length),
+      text: tr("{0}. Mail for the domains in it does not arrive here yet.", names(waiting)),
+      action: tr("Open tunnels"),
       section: "tunnels",
     })
   if (!user.login.includes("@"))
     out.push({
       id: "login",
       level: "todo",
-      title: tr("Akunmu belum punya email utama"),
-      text: tr("Kamu masih masuk dengan username \"{0}\". Ganti ke email supaya sama dengan yang lain.", user.login),
-      action: tr("Isi email utama"),
+      title: tr("Your account has no primary email yet"),
+      text: tr("You still sign in with the username \"{0}\". Change it to an email to match the others.", user.login),
+      action: tr("Set primary email"),
       section: "people",
     })
   return out
 }
 
-/** Semua langkah persiapan sudah selesai. */
+/** All setup steps are finished. */
 export const isReady = (status: Status, summary: Summary, people: Overview) =>
   summary.domains.length > 0 && !!status.tunnels?.length && people.addresses.length > 0 && !!status.sources?.some((s) => !neverSeen(s))
 
-/** Satu kalimat tentang keadaan email, untuk Ringkasan dan tombol Status. */
+/** One sentence about the state of mail, for Overview and the Status button. */
 export function headline(status: Status, issues: Issue[], ready: boolean, last: string | null): { tone: Tone; title: string; text: string } {
   const tunnels = status.tunnels ?? []
-  if (!ready) return { tone: "todo", title: tr("Mailto belum siap menerima email"), text: tr("Selesaikan langkah di bawah. Cukup sekali.") }
-  const lastMail = last ? tr("Email terakhir masuk {0}.", ago(last)) : tr("Belum ada email yang masuk.")
+  if (!ready) return { tone: "todo", title: tr("Mailto is not ready to receive mail yet"), text: tr("Finish the steps below. Only once.") }
+  const lastMail = last ? tr("Last email arrived {0}.", ago(last)) : tr("No mail has arrived yet.")
   if (!status.storage || !tunnels.some(isUp)) {
     if (status.storage && tunnels.some((t) => t.status?.state === "starting"))
-      return { tone: "wait", title: tr("Sedang menyambung ke Cloudflare"), text: tr("Biasanya selesai dalam beberapa detik.") }
+      return { tone: "wait", title: tr("Connecting to Cloudflare"), text: tr("This usually takes a few seconds.") }
     return {
       tone: "bad",
-      title: tr("Email baru sedang tertahan"),
-      text: tr("Email yang datang menunggu di Cloudflare, lalu dikirim ke sini setelah masalahnya beres."),
+      title: tr("New mail is being held"),
+      text: tr("Incoming mail waits in Cloudflare and is delivered once the problem is fixed."),
     }
   }
   if (issues.some((i) => i.level === "error"))
-    return { tone: "todo", title: tr("Email tetap masuk, tapi ada yang perlu diperbaiki"), text: lastMail }
-  return { tone: "ok", title: tr("Email masuk dengan lancar"), text: lastMail }
+    return { tone: "todo", title: tr("Mail is arriving, but something needs fixing"), text: lastMail }
+  return { tone: "ok", title: tr("Mail is flowing normally"), text: lastMail }
 }

@@ -3,12 +3,12 @@ import { useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 
 import { cn } from "@/lib/utils"
 import { tr } from "@/lib/i18n"
 
-/** Bagian utama memakai warna tema, bagian kedua abu-abu. Keduanya selalu disebut di keterangan dan tooltip. */
+/** The main part uses the theme colour, the second part grey. Both are always named in the legend and the tooltip. */
 const FILLS = ["bg-primary", "bg-muted-foreground/60"]
 
 export type Column = { label: string; values: number[] }
 
-/** Batang bertumpuk. Satu perhentian Tab untuk seluruh grafik; panah kiri dan kanan memilih batangnya. */
+/** Stacked bars. One Tab stop for the whole chart; the left and right arrows choose the bar. */
 export function Columns(props: {
   title: string
   names: string[]
@@ -16,7 +16,7 @@ export function Columns(props: {
   format: (n: number) => string
   height?: string
   empty: string
-  /** Judul kolom pertama di tabel. */
+  /** The heading of the first column in the table. */
   unit: string
   children?: ReactNode
 }) {
@@ -54,7 +54,7 @@ export function Columns(props: {
         <div
           role="group"
           tabIndex={0}
-          aria-label={tr("{0}. Pakai panah kiri dan kanan untuk melihat angkanya.", props.title)}
+          aria-label={tr("{0}. Use the left and right arrow keys to read the values.", props.title)}
           className={cn("relative flex touch-pan-y items-end border-y border-t-border/50 outline-none focus-visible:ring-3 focus-visible:ring-ring/50", props.height ?? "h-40")}
           onPointerMove={point}
           onPointerDown={point}
@@ -100,7 +100,7 @@ export function Columns(props: {
       </div>
       {props.children}
       <details className="text-sm">
-        <summary className="w-fit cursor-pointer text-xs text-muted-foreground hover:text-foreground">{tr("Lihat angkanya")}</summary>
+        <summary className="w-fit cursor-pointer text-xs text-muted-foreground hover:text-foreground">{tr("Show the numbers")}</summary>
         <div className="mt-2 max-h-64 overflow-y-auto">
           <table className="w-full max-w-sm text-left text-xs tabular-nums">
             <thead>
@@ -132,7 +132,7 @@ export function Columns(props: {
   )
 }
 
-/** Grafik mini tanpa sumbu. Angkanya sudah tertulis di kartunya. */
+/** A mini chart without axes. Its figures are already written on the card. */
 export function Spark({ values, label }: { values: number[]; label: string }) {
   const max = Math.max(...values, 1)
   return (
@@ -144,7 +144,7 @@ export function Spark({ values, label }: { values: number[]; label: string }) {
   )
 }
 
-/** Perbandingan beberapa hal, yang terbanyak di atas. */
+/** Compares several things, the largest at the top. */
 export function Bars({ items, format }: { items: { name: string; value: number; note?: string }[]; format: (n: number) => string }) {
   const max = Math.max(...items.map((i) => i.value), 1)
   return (

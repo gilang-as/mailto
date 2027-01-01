@@ -2,18 +2,18 @@ import { useEffect } from "react"
 
 import { feel } from "@/lib/face"
 
-/** Klik ditunda sebentar: bisa jadi klik dua kali, atau kejadian lain yang lebih berarti. */
+/** A click waits a moment: it may be a double click, or another event that means more. */
 const DOUBLE_MS = 260
 
 /**
- * Mengikuti yang dilakukan orang di satu dokumen: halaman ini, atau isi email di dalam iframe. Isi yang diketik, disalin, dan
- * dipilih tidak dibaca.
+ * Follows what people do in one document: this page, or the email body inside the iframe. What is typed, copied and
+ * selected is not read.
  */
 export function watch(doc: Document) {
   let click = 0
   let selecting = 0
   let doubled = 0
-  // Elemen dari iframe bukan instance dari kelas di jendela ini, jadi jangan pakai instanceof.
+  // Elements from the iframe are not instances of the classes in this window, so do not use instanceof.
   const near = (e: Event, selector: string) => {
     const t = e.target as Element | null
     return t && "closest" in t ? t.closest(selector) : null
@@ -34,7 +34,7 @@ export function watch(doc: Document) {
       () => {
         clearTimeout(click)
         clearTimeout(selecting)
-        // Klik dua kali juga memblok satu kata; itu bukan kejadian tersendiri.
+        // A double click also selects a word; that is not an event of its own.
         doubled = performance.now()
         feel("double")
       },
@@ -62,7 +62,7 @@ export function watch(doc: Document) {
   }
 }
 
-/** Dipasang sekali di inbox. */
+/** Installed once in the inbox. */
 export function useReactions() {
   useEffect(() => {
     const stop = watch(document)

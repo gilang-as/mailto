@@ -13,7 +13,7 @@ import { tunnelOf, tunnelState } from "@/lib/health"
 import { fromServer, tr } from "@/lib/i18n"
 
 export function TunnelForm({ tunnel, count, onSaved }: { tunnel: Tunnel | null; count: number; onSaved: () => Promise<void> }) {
-  const [name, setName] = useState(tunnel?.name ?? (count === 0 ? "utama" : tr("cadangan-{0}", count)))
+  const [name, setName] = useState(tunnel?.name ?? (count === 0 ? "main" : tr("backup-{0}", count)))
   const [hostname, setHostname] = useState(tunnel?.hostname ?? "")
   const [token, setToken] = useState("")
   const form = useSubmit(async () => {
@@ -24,11 +24,11 @@ export function TunnelForm({ tunnel, count, onSaved }: { tunnel: Tunnel | null; 
   return (
     <form className="flex flex-col gap-4" onSubmit={form.submit}>
       <Field
-        label={tr("Token dari Cloudflare")}
+        label={tr("Token from Cloudflare")}
         hint={
           tunnel
-            ? tr("Kosongkan kalau tidak diganti.")
-            : tr("Di halaman tunnel Cloudflare, salin perintah pemasangannya. Tempel semuanya di sini, Mailto mengambil tokennya sendiri.")
+            ? tr("Leave empty to keep the current one.")
+            : tr("On the tunnel page in Cloudflare, copy the install command. Paste all of it here, and Mailto takes out the token itself.")
         }
         type="password"
         placeholder="sudo cloudflared service install eyJ..."
@@ -38,19 +38,19 @@ export function TunnelForm({ tunnel, count, onSaved }: { tunnel: Tunnel | null; 
         required={!tunnel}
       />
       <Field
-        label={tr("Alamat jalur")}
-        hint={tr("Alamat yang kamu buat di tab Routes pada tunnel itu. Boleh diisi nanti.")}
-        placeholder={tr("mail-in.domainku.com")}
+        label={tr("Tunnel address")}
+        hint={tr("The address you created in the tunnel's Routes tab. You can fill this in later.")}
+        placeholder={tr("mail-in.example.com")}
         value={hostname}
         onChange={(e) => setHostname(e.target.value)}
         autoCapitalize="none"
         autoComplete="off"
         spellCheck={false}
       />
-      <Field label={tr("Nama")} hint={tr("Hanya untuk kamu.")} value={name} onChange={(e) => setName(e.target.value)} maxLength={50} autoComplete="off" required />
+      <Field label={tr("Name")} hint={tr("Only for you.")} value={name} onChange={(e) => setName(e.target.value)} maxLength={50} autoComplete="off" required />
       <FormError>{form.error}</FormError>
       <Button type="submit" disabled={form.busy}>
-        {tunnel ? tr("Simpan") : tr("Sambungkan")}
+        {tunnel ? tr("Save") : tr("Connect")}
       </Button>
     </form>
   )
@@ -65,13 +65,13 @@ export function TestTunnel({ tunnel }: { tunnel: Tunnel }) {
   return (
     <div className="flex flex-wrap items-center gap-2 text-sm">
       <Button type="button" variant="outline" size="sm" disabled={test.busy} onClick={() => void test.submit()}>
-        {test.busy ? tr("Mengetes...") : tr("Tes jalur")}
+        {test.busy ? tr("Testing...") : tr("Test tunnel")}
       </Button>
       <span role="status" className="min-w-0 flex-1">
         {result && (
           <span className="flex items-start gap-1.5">
             <StatusIcon tone={result.ok ? "ok" : "bad"} className="mt-0.5 size-4" />
-            {result.ok ? tr("Berhasil. Mailto bisa dihubungi lewat internet.") : fromServer(result.problem ?? "")}
+            {result.ok ? tr("It works. Mailto can be reached over the internet.") : fromServer(result.problem ?? "")}
           </span>
         )}
       </span>
@@ -81,23 +81,23 @@ export function TestTunnel({ tunnel }: { tunnel: Tunnel }) {
 }
 
 export const deleteTunnel = (tunnel: Tunnel, count: number, reload: () => Promise<void>): Ask => ({
-  title: tr("Hapus jalur {0}?", tunnel.name),
+  title: tr("Delete tunnel {0}?", tunnel.name),
   text:
     count === 1
-      ? tr("Ini satu-satunya jalur. Email baru akan menunggu di Cloudflare sampai ada jalur lagi.")
-      : tr("Akun yang mengirim lewat jalur ini harus diarahkan ke jalur lain dulu."),
-  action: tr("Hapus"),
+      ? tr("This is the only tunnel. New mail will wait in Cloudflare until there is another one.")
+      : tr("Accounts that send through this tunnel must be moved to another one first."),
+  action: tr("Delete"),
   run: async () => {
     await api.admin.deleteTunnel(tunnel.id)
     await reload()
   },
 })
 
-/** Jalur yang sudah ada: keadaan, tes, dan pengaturannya. */
+/** An existing tunnel: its state, test and settings. */
 export function TunnelDetails({ tunnel, onDone }: { tunnel: Tunnel; onDone: () => void }) {
   const { status, reload, open } = useWorkspace()
   const tunnels = status?.tunnels ?? []
-  // Keadaannya berubah selagi dialog terbuka.
+  // Its state changes while the dialog is open.
   const live = tunnels.find((t) => t.id === tunnel.id) ?? tunnel
   const state = tunnelState(live)
   return (
@@ -123,7 +123,7 @@ export function TunnelDetails({ tunnel, onDone }: { tunnel: Tunnel; onDone: () =
         className="text-destructive"
         onClick={() => open({ kind: "confirm", ask: deleteTunnel(tunnel, tunnels.length, reload) })}
       >
-        {tr("Hapus jalur")}
+        {tr("Delete tunnel")}
       </Button>
     </div>
   )
@@ -142,8 +142,8 @@ export function AccountForm({ source, onDone }: { source: Source; onDone: () => 
   return (
     <form className="flex flex-col gap-4" onSubmit={form.submit}>
       <Field
-        label={tr("Nama akun")}
-        hint={tr("Bebas, supaya kamu ingat akun yang mana.")}
+        label={tr("Account name")}
+        hint={tr("Anything that helps you remember which one it is.")}
         value={name}
         onChange={(e) => setName(e.target.value)}
         maxLength={50}
@@ -152,7 +152,7 @@ export function AccountForm({ source, onDone }: { source: Source; onDone: () => 
       />
       {tunnels.length > 0 && (
         <label className="flex flex-col gap-1.5 text-sm font-medium">
-          {tr("Jalur yang dipakai")}
+          {tr("Tunnel used")}
           <select className={SELECT} value={tunnel} onChange={(e) => setTunnel(e.target.value)}>
             {tunnels.map((t) => (
               <option key={t.id} value={t.id}>
@@ -162,24 +162,24 @@ export function AccountForm({ source, onDone }: { source: Source; onDone: () => 
             ))}
           </select>
           <span className="text-xs font-normal text-muted-foreground">
-            {tr("Ini catatan di Mailto. Kalau diganti, tempel juga Kode Worker yang baru di Cloudflare.")}
+            {tr("This is a note in Mailto. If you change it, also paste new Worker code in Cloudflare.")}
           </span>
         </label>
       )}
       <FormError>{form.error}</FormError>
       <div className="flex flex-wrap gap-2">
         <Button type="submit" className="flex-1" disabled={form.busy}>
-          {tr("Simpan")}
+          {tr("Save")}
         </Button>
         <Button type="button" variant="outline" onClick={() => open({ kind: "tunnel" })}>
-          {tr("Pasang jalur lain")}
+          {tr("Add another tunnel")}
         </Button>
       </div>
     </form>
   )
 }
 
-/** Secret hanya ada sekali, jadi langsung disusun menjadi kode yang siap ditempel. */
+/** The secret exists only once, so it is turned into code that is ready to paste right away. */
 export function SecretResult({ source, secret }: { source: Source; secret: string }) {
   const { status } = useWorkspace()
   const [host, setHost] = useState(tunnelOf(source, status?.tunnels ?? [])?.hostname ?? "")
@@ -189,9 +189,9 @@ export function SecretResult({ source, secret }: { source: Source; secret: strin
     <div className="flex flex-col gap-4 text-sm">
       {!known && (
         <Field
-          label={tr("Alamat jalur")}
-          hint={tr("Diperlukan untuk menyusun kodenya.")}
-          placeholder={tr("mail-in.domainku.com")}
+          label={tr("Tunnel address")}
+          hint={tr("Needed to prepare the code.")}
+          placeholder={tr("mail-in.example.com")}
           value={host}
           onChange={(e) => setHost(e.target.value)}
           autoCapitalize="none"
@@ -201,20 +201,20 @@ export function SecretResult({ source, secret }: { source: Source; secret: strin
       )}
       {clean && (
         <div className="flex items-center justify-between gap-2 rounded-lg border p-3">
-          <span className="font-medium">{tr("Kode Worker")}</span>
+          <span className="font-medium">{tr("Worker code")}</span>
           <CopyButton text={workerCode(clean, secret)} />
         </div>
       )}
       <ol className="flex list-decimal flex-col gap-1 pl-5 marker:text-muted-foreground">
-        <li>{tr("Di Cloudflare, buka Worker mailto-inbound.")}</li>
+        <li>{tr("In Cloudflare, open the Worker mailto-inbound.")}</li>
         <li>
-          {tr("Klik ")}<strong>Edit code</strong>{tr(", hapus seluruh isinya, lalu tempel.")}
+          {tr("Click ")}<strong>Edit code</strong>{tr(", delete everything, then paste.")}
         </li>
         <li>
-          {tr("Klik ")}<strong>Deploy</strong>.
+          {tr("Click ")}<strong>Deploy</strong>.
         </li>
       </ol>
-      <p className="text-xs text-muted-foreground">{tr("Kode yang lama tetap bekerja sampai kode ini dipakai. Di dalamnya ada secret, jadi jangan dibagikan.")}</p>
+      <p className="text-xs text-muted-foreground">{tr("The old code keeps working until this one is in use. It contains a secret, so do not share it.")}</p>
     </div>
   )
 }

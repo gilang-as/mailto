@@ -1,20 +1,20 @@
-// Hanya jalan kalau MAILTO_TEST_POSTGRES berisi alamat Postgres kosong untuk tes.
+// Only runs if MAILTO_TEST_POSTGRES holds the address of an empty Postgres for tests.
 import { expect, test } from "bun:test"
 import { Client, Server } from "./server"
 
 const url = process.env.MAILTO_TEST_POSTGRES
 
-test.skipIf(!url)("tersambung lagi setelah putus, dan satu database hanya untuk satu server", async () => {
+test.skipIf(!url)("reconnects after a drop, and one database is only for one server", async () => {
   const server = new Server()
   await server.start()
   const sql = new Bun.SQL(url!, { max: 1 })
   try {
     const boss = new Client(server.ui)
-    expect((await boss.post("/api/setup", { code: server.setupCode(), name: "Bos", email: "bos@luar.net", password: "sandi-untuk-tes" })).status).toBe(204)
+    expect((await boss.post("/api/setup", { code: server.setupCode(), name: "Boss", email: "boss@outside.net", password: "password-for-tests" })).status).toBe(204)
     const other = new Server(server)
-    await expect(other.start("", 15)).rejects.toThrow("tidak menyala")
+    await expect(other.start("", 15)).rejects.toThrow("did not start")
     await other.remove()
-    // Hanya koneksi server ini, dikenali dari kuncinya. Tes lain bisa memakai Postgres yang sama.
+    // Only the connections of this server, recognized by its lock. Other tests may use the same Postgres.
     const cut = await sql.unsafe(`SELECT pg_terminate_backend(pid) FROM pg_locks WHERE locktype = 'advisory' AND classid = 72617
       AND CAST(objid AS BIGINT) = (CAST(hashtext('${server.schema}') AS BIGINT) & 4294967295)`)
     expect(cut.length).toBe(1)

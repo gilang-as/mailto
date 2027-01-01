@@ -16,8 +16,9 @@ RustFS + SQLite. The full picture and the installation steps are in [README.md](
 
 ## Rules
 
-- **Answer the project owner in Indonesian**, briefly and without unnecessary jargon. Logs, code comments, and the guides in `docs/` are also
-  Indonesian. Email rejection reasons (`setReject`) stay in English because the sending server reads them.
+- **Answer the project owner in Indonesian**, briefly and without unnecessary jargon. The guides in `docs/` are also
+  Indonesian. Everything in git is in English: code, comments, logs, tests, scripts, and workflows. The only exceptions are `README.id.md`, the Indonesian
+  dictionary `web/src/lib/id.ts`, and the Indonesian prompts in `install.sh`.
 - **Commit messages are in English**, and never credit an AI tool: no `Co-Authored-By` or "Generated with" lines.
 - **Secrets never go into git, logs, or answers:** `.env`, `config.toml`, `data/`, `worker/wrangler.jsonc`,
   `worker/wrangler.akun*.jsonc`, `worker/targets*.json`, `HANDOFF.local.md`. Real domains, email addresses, and account IDs must not
@@ -51,7 +52,7 @@ RustFS + SQLite. The full picture and the installation steps are in [README.md](
 | `server/src/connections.rs` | Schema versions 4 and 5, tunnels and Cloudflare accounts from the UI, token encryption, import from `config.toml`, Overview figures |
 | `server/src/tunnel.rs` | One `cloudflared` process per tunnel; can be added, replaced, and stopped while running |
 | `server/src/{mail,spam,store,config}.rs` | Email parsing, spam score, S3, `config.toml` and the `MAILTO_*` variables |
-| `install.sh` | VM installation with systemd. Its packages come from the `paket` target in `Dockerfile` |
+| `install.sh` | VM installation with systemd. Its packages come from the `packages` target in `Dockerfile` |
 | `deploy/docker/` | Compose for users, all through `.env`. The `compose.yml` in the root folder builds from source |
 | `.github/workflows/release.yml` | Packages and images, only when a `v*` tag is pushed |
 | `web/src/root.tsx` | Chooses between the wizard, login, invitation page, and inbox |
@@ -76,7 +77,7 @@ RustFS + SQLite. The full picture and the installation steps are in [README.md](
 | `web/src/lib/{invite,headers,zip,attachments}.ts` | Reads invitations, contacts, and headers, creates ZIP files, and lists the attachment types that may be shown. Tests are in `tests/reader.test.ts` |
 | `web/src/lib/face.ts`, `web/src/components/face.tsx`, `face-editor.tsx`, `web/src/hooks/use-reactions.ts` | The face (`boopface` package): options, display, editor, and the events it reacts to through `feel()` |
 | `web/src/components/credits.tsx`, `settings-about.tsx` | Copyright and links on the sign-in and settings pages, and My account > About Mailto |
-| `web/src/lib/i18n.ts`, `en.ts` | Two languages: `tr()`, `fromServer()`, and the English dictionary |
+| `web/src/lib/i18n.ts`, `id.ts` | Two languages: `tr()`, `fromServer()`, and the Indonesian dictionary |
 | `web/src/lib/api.ts` | Every API call and its types |
 | `web/src/components/ui/` | shadcn/ui components |
 
@@ -110,9 +111,9 @@ The two sides are deployed separately, so changes must stay compatible with the 
 
 ### Text and interface
 
-The UI has two languages. Write the Indonesian text in the code with `tr("Hapus {0}?", nama)`, then add the English in `web/src/lib/en.ts`. Messages from the server stay
-in Indonesian and are translated in the web app through `SERVER` in the same file. `tests/i18n.test.ts` fails if anything is missing. Do not compare the result of
-`tr()` with Indonesian text.
+The UI has two languages. Write the English text in the code with `tr("Delete {0}?", name)`, then add the Indonesian in `web/src/lib/id.ts`. Messages from the server are in
+English and are translated in the web app through `SERVER` in the same file, which also translates Indonesian notes stored by older versions. `tests/i18n.test.ts` fails if
+anything is missing. Do not compare the result of `tr()` with a fixed text.
 
 The project owner wants a UI that non-technical people understand:
 
@@ -131,7 +132,7 @@ The project owner wants a UI that non-technical people understand:
 | Accounts, roles, connections on PostgreSQL | the same, with `MAILTO_TEST_POSTGRES=postgres://...` pointing to a test database (also for `cargo test`) |
 | Translations | `bun test tests/i18n.test.ts` |
 | Everything | `docker compose build` (only builds the image, does not install it) |
-| VM packages | `docker build --target paket --output paket .`, then try `install.sh --from paket` in a container with systemd |
+| VM packages | `docker build --target packages --output packages .`, then try `install.sh --from packages` in a container with systemd |
 
 - Build the web app before the server. `web/dist` is embedded in the binary, so the server does not compile without that folder.
 - For the web app use `build`, not `typecheck`: the `typecheck` script does not check project references.

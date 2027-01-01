@@ -8,7 +8,7 @@ export function LanguageMenu() {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="outline" size="icon" className="shrink-0" aria-label={tr("Bahasa")} title={tr("Bahasa")}>
+        <Button variant="outline" size="icon" className="shrink-0" aria-label={tr("Language")} title={tr("Language")}>
           <LanguagesIcon />
         </Button>
       </DropdownMenuTrigger>

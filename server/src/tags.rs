@@ -1,4 +1,4 @@
-//! Tag dan filter otomatis. Keduanya milik tiap user: orang lain yang membaca alamat yang sama tidak melihatnya.
+//! Tags and automatic filters. Both belong to each user: others who read the same address do not see them.
 
 use axum::{
     Extension, Json, Router,
@@ -22,7 +22,7 @@ use crate::{
 pub const SCHEMA_7: &str = "
     BEGIN;
     CREATE TABLE tags (
-        id INTEGER PRIMARY KEY AUTOINCREMENT, -- id lama tidak dipakai ulang
+        id INTEGER PRIMARY KEY AUTOINCREMENT, -- old ids are not reused
         user_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,
         name TEXT NOT NULL COLLATE NOCASE,
         color TEXT NOT NULL,
@@ -34,7 +34,7 @@ pub const SCHEMA_7: &str = "
         PRIMARY KEY (tag_id, seq)
     ) WITHOUT ROWID;
     CREATE INDEX message_tags_seq ON message_tags (seq);
-    -- Isian kosong berarti bebas; yang diisi harus cocok semuanya.
+    -- An empty field matches anything; the fields that are filled in must all match.
     CREATE TABLE tag_filters (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         tag_id INTEGER NOT NULL REFERENCES tags ON DELETE CASCADE,
@@ -46,7 +46,7 @@ pub const SCHEMA_7: &str = "
     PRAGMA user_version = 7;
     COMMIT;";
 
-/// Tag bisa berada di bawah tag lain. Menghapus induknya menaikkan anaknya, bukan ikut menghapus.
+/// A tag can be under another tag. Deleting the parent moves its children up instead of deleting them.
 pub const SCHEMA_8: &str = "
     BEGIN;
     ALTER TABLE tags ADD COLUMN parent INTEGER REFERENCES tags ON DELETE SET NULL;
@@ -55,10 +55,10 @@ pub const SCHEMA_8: &str = "
 
 const COLORS: [&str; 8] = ["red", "orange", "yellow", "green", "teal", "blue", "purple", "pink"];
 const MAX_TAGS: i64 = 50;
-/// Induk, anak, cucu.
+/// Parent, child, grandchild.
 const MAX_DEPTH: usize = 3;
 const MAX_FILTERS: i64 = 50;
-const GONE: &str = "Tag tidak ditemukan";
+const GONE: &str = "Tag not found";
 
 #[derive(Serialize)]
 pub struct Tag {
@@ -66,7 +66,7 @@ pub struct Tag {
     pub name: String,
     pub color: String,
     pub parent: Option<i64>,
-    /// Termasuk email di tag-tag di bawahnya, masing-masing dihitung sekali.
+    /// Includes mail in the tags below it, each counted once.
     pub unread: i64,
     pub filters: Vec<TagFilter>,
 }
@@ -79,8 +79,8 @@ pub struct TagFilter {
     pub words: String,
 }
 
-/// Memasang tag sesuai filter: satu email baru untuk semua filter, atau satu filter baru untuk semua email.
-/// Hanya email di alamat yang dibaca pemilik tag.
+/// Applies tags according to the filters: one new email against all filters, or one new filter against all mail.
+/// Only mail at addresses the tag owner reads.
 pub fn apply(c: &Connection, seq: Option<i64>, filter: Option<i64>) -> sql::Result<usize> {
     c.execute(
         "INSERT INTO message_tags (tag_id, seq)
@@ -107,7 +107,7 @@ fn name_taken(c: &Connection, user: i64, name: &str, except: i64) -> sql::Result
     c.query_row("SELECT EXISTS (SELECT 1 FROM tags WHERE user_id = ? AND lower(name) = lower(?) AND id <> ?)", params![user, name, except], |r| r.get(0))
 }
 
-/// Induk harus milik orang yang sama, bukan turunannya sendiri, dan susunannya tidak terlalu dalam.
+/// The parent must belong to the same person, not be its own descendant, and the nesting must not be too deep.
 fn check_parent(c: &Connection, user: i64, id: Option<i64>, parent: Option<i64>) -> sql::Result<Checked<()>> {
     let Some(parent) = parent else { return Ok(Ok(())) };
     let parents: HashMap<i64, Option<i64>> = c
@@ -117,13 +117,13 @@ fn check_parent(c: &Connection, user: i64, id: Option<i64>, parent: Option<i64>)
     if !parents.contains_key(&parent) {
         return Ok(Err(GONE));
     }
-    // Dari sebuah tag ke atas, termasuk dirinya. Dibatasi, jadi selalu berhenti.
+    // From a tag upwards, itself included. Limited, so it always stops.
     let up = |from: i64| std::iter::successors(Some(from), |t| parents.get(t).copied().flatten()).take(MAX_TAGS as usize);
     if id.is_some_and(|id| up(parent).any(|t| t == id)) {
-        return Ok(Err("Tag tidak bisa berada di bawah dirinya sendiri"));
+        return Ok(Err("A tag cannot be placed under itself"));
     }
     let below = id.map_or(1, |id| parents.keys().filter_map(|t| up(*t).position(|x| x == id)).max().unwrap_or(0) + 1);
-    Ok(if up(parent).count() + below > MAX_DEPTH { Err("Tag hanya bisa sampai tiga tingkat") } else { Ok(()) })
+    Ok(if up(parent).count() + below > MAX_DEPTH { Err("Tags can only be three levels deep") } else { Ok(()) })
 }
 
 impl Db {
@@ -155,12 +155,12 @@ impl Db {
         .await
     }
 
-    /// `id` kosong membuat tag baru.
+    /// An empty `id` creates a new tag.
     pub async fn save_tag(&self, user: i64, id: Option<i64>, name: String, color: String, parent: Option<i64>) -> anyhow::Result<Checked<i64>> {
         self.call(move |c| {
             let tx = c.transaction()?;
             if name_taken(&tx, user, &name, id.unwrap_or(0))? {
-                return Ok(Err("Nama tag ini sudah dipakai"));
+                return Ok(Err("You already have a tag with this name"));
             }
             if let Err(e) = check_parent(&tx, user, id, parent)? {
                 return Ok(Err(e));
@@ -175,7 +175,7 @@ impl Db {
                 None => {
                     let count: i64 = tx.query_row("SELECT count(*) FROM tags WHERE user_id = ?", [user], |r| r.get(0))?;
                     if count >= MAX_TAGS {
-                        return Ok(Err("Tag sudah terlalu banyak. Hapus yang tidak dipakai dulu."));
+                        return Ok(Err("You have too many tags. Delete the ones you do not use first."));
                     }
                     tx.execute("INSERT INTO tags (user_id, name, color, parent) VALUES (?, ?, ?, ?)", params![user, name, color, parent])?;
                     tx.last_id()?
@@ -192,7 +192,7 @@ impl Db {
         Ok(())
     }
 
-    /// Emailnya sudah dipastikan boleh dilihat user ini oleh pemanggil.
+    /// The caller already made sure this user may see the email.
     pub async fn set_tag(&self, user: i64, seq: i64, tag: i64, on: bool) -> anyhow::Result<Checked<()>> {
         self.call(move |c| {
             if !owns(c, user, tag)? {
@@ -205,8 +205,8 @@ impl Db {
         .await
     }
 
-    /// `id` kosong membuat filter baru. Mengembalikan jumlah email lama yang ikut diberi tag.
-    /// Tag yang sudah terpasang dari syarat lama dibiarkan.
+    /// An empty `id` creates a new filter. Returns how many old emails were tagged.
+    /// Tags that were set by the old conditions are left alone.
     pub async fn save_tag_filter(&self, user: i64, id: Option<i64>, tag: i64, f: FilterBody) -> anyhow::Result<Checked<usize>> {
         self.call(move |c| {
             let tx = c.transaction()?;
@@ -216,7 +216,7 @@ impl Db {
             if let Some(id) = id {
                 let old: Option<i64> = tx.query_row("SELECT tag_id FROM tag_filters WHERE id = ?", [id], |r| r.get(0)).optional()?;
                 if !old.map_or(Ok(false), |t| owns(&tx, user, t))? {
-                    return Ok(Err("Filter tidak ditemukan"));
+                    return Ok(Err("Filter not found"));
                 }
             }
             let (count, same): (i64, bool) = tx.query_row(
@@ -225,10 +225,10 @@ impl Db {
                 |r| Ok((r.get(0)?, r.get(1)?)),
             )?;
             if same {
-                return Ok(Err("Filter ini sudah ada"));
+                return Ok(Err("This filter already exists"));
             }
             if count >= MAX_FILTERS {
-                return Ok(Err("Filter tag ini sudah terlalu banyak"));
+                return Ok(Err("This tag has too many filters"));
             }
             let id = match id {
                 Some(id) => {
@@ -274,10 +274,10 @@ impl TagBody {
     fn check(self) -> Result<(String, String, Option<i64>)> {
         let name = self.name.trim().to_owned();
         if name.is_empty() || name.chars().count() > 30 || name.chars().any(char::is_control) {
-            return Err(bad("Nama tag harus 1 sampai 30 huruf"));
+            return Err(bad("Tag names must be 1 to 30 characters"));
         }
         if !COLORS.contains(&self.color.as_str()) {
-            return Err(bad("Warna tag tidak dikenal"));
+            return Err(bad("Unknown tag color"));
         }
         Ok((name, self.color, self.parent))
     }
@@ -288,7 +288,7 @@ pub struct FilterBody {
     pub sender: String,
     pub recipient: String,
     pub words: String,
-    /// Berlaku juga untuk email yang sudah ada.
+    /// Also applies to mail that is already there.
     pub existing: bool,
 }
 
@@ -337,11 +337,11 @@ async fn save_filter(ui: &Ui, user: i64, id: Option<i64>, tag: i64, mut b: Filte
     for field in [&mut b.sender, &mut b.recipient, &mut b.words] {
         *field = field.trim().to_lowercase();
         if field.chars().count() > 200 {
-            return Err(bad("Isi filter terlalu panjang"));
+            return Err(bad("The filter text is too long"));
         }
     }
     if b.sender.is_empty() && b.recipient.is_empty() && b.words.is_empty() {
-        return Err(bad("Isi paling sedikit satu syarat"));
+        return Err(bad("Fill in at least one condition"));
     }
     let tagged = ui.db.save_tag_filter(user, id, tag, b).await?.map_err(bad)?;
     Ok(Json(json!({ "tagged": tagged })).into_response())

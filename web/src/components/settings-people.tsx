@@ -23,22 +23,22 @@ export function SettingsPeople({ data }: { data: Overview }) {
       (!domain || [u.login, ...u.addresses].some((a) => a.endsWith(`@${domain}`)))
   )
   const menu = (u: Member): MenuEntry[] => [
-    { label: tr("Ubah"), run: () => open({ kind: "person", member: u }) },
+    { label: tr("Edit"), run: () => open({ kind: "person", member: u }) },
     ...(u.id === self.id
       ? []
       : [
-          ...(u.disabled ? [] : [{ label: u.pending ? tr("Kirim ulang cara masuk") : tr("Reset password"), run: () => open({ kind: "access", member: u }) }]),
+          ...(u.disabled ? [] : [{ label: u.pending ? tr("Send sign-in access again") : tr("Reset password"), run: () => open({ kind: "access", member: u }) }]),
           ...(u.totp
             ? [
                 {
-                  label: tr("Matikan verifikasi dua langkah"),
+                  label: tr("Turn off two-step verification"),
                   run: () =>
                     open({
                       kind: "confirm",
                       ask: {
-                        title: tr("Matikan verifikasi dua langkah {0}?", u.name),
-                        text: tr("Untuk orang yang kehilangan HP. Pastikan permintaannya memang dari orangnya. Setelah ini password saja cukup untuk masuk."),
-                        action: tr("Matikan"),
+                        title: tr("Turn off two-step verification for {0}?", u.name),
+                        text: tr("For someone who lost their phone. Make sure the request really comes from them. After this, their password alone is enough to sign in."),
+                        action: tr("Turn off"),
                         run: async () => {
                           await api.admin.resetTotp(u.id)
                           await reload()
@@ -49,15 +49,15 @@ export function SettingsPeople({ data }: { data: Overview }) {
               ]
             : []),
           {
-            label: tr("Hapus"),
+            label: tr("Delete"),
             danger: true,
             run: () =>
               open({
                 kind: "confirm",
                 ask: {
-                  title: tr("Hapus {0}?", u.name),
-                  text: tr("Akunnya hilang permanen. Alamat dan emailnya tetap ada dan bisa diberikan ke orang lain."),
-                  action: tr("Hapus"),
+                  title: tr("Delete {0}?", u.name),
+                  text: tr("The account is gone for good. Its addresses and mail stay and can be given to someone else."),
+                  action: tr("Delete"),
                   run: async () => {
                     await api.admin.deleteUser(u.id)
                     await reload()
@@ -70,17 +70,17 @@ export function SettingsPeople({ data }: { data: Overview }) {
   return (
     <section className="flex flex-col gap-4">
       <div className="flex flex-wrap gap-2">
-        {data.users.length > 8 && <Input type="search" className="basis-full @lg:flex-1 @lg:basis-40" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={tr("Cari nama atau email")} aria-label={tr("Cari orang")} />}
+        {data.users.length > 8 && <Input type="search" className="basis-full @lg:flex-1 @lg:basis-40" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={tr("Search by name or email")} aria-label={tr("Search people")} />}
         {data.users.length > 8 && data.domains.length > 1 && (
-          <select className={cn(SELECT, "h-8 w-full @lg:w-44")} aria-label={tr("Saring domain")} value={domain} onChange={(e) => setDomain(e.target.value)}>
-            <option value="">{tr("Semua domain")}</option>
+          <select className={cn(SELECT, "h-8 w-full @lg:w-44")} aria-label={tr("Filter by domain")} value={domain} onChange={(e) => setDomain(e.target.value)}>
+            <option value="">{tr("All domains")}</option>
             {data.domains.map((d) => (
               <option key={d}>{d}</option>
             ))}
           </select>
         )}
         <Button className="ml-auto" onClick={() => open({ kind: "person", domain: domain || undefined })}>
-          <PlusIcon />{tr(" Tambah orang")}
+          <PlusIcon />{tr(" Add person")}
         </Button>
       </div>
       <ul className="grid gap-3 @2xl:grid-cols-2">
@@ -89,7 +89,7 @@ export function SettingsPeople({ data }: { data: Overview }) {
             <FaceAvatar user={u} size={40} className="pointer-events-none text-base" />
             <div className="min-w-0 flex-1">
               <h2 className="font-medium wrap-anywhere">
-                {/* Seluruh kartu bisa diklik; menu di kanan tetap di atasnya. */}
+                {/* The whole card can be clicked; the menu on the right stays above it. */}
                 <button
                   type="button"
                   className="text-left outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-3 focus-visible:after:ring-ring/50"
@@ -97,14 +97,14 @@ export function SettingsPeople({ data }: { data: Overview }) {
                 >
                   {u.name}
                 </button>
-                {u.id === self.id && <span className="font-normal text-muted-foreground">{tr(" (kamu)")}</span>}
+                {u.id === self.id && <span className="font-normal text-muted-foreground">{tr(" (you)")}</span>}
               </h2>
               <p className="wrap-anywhere text-muted-foreground">{u.login}</p>
               <div className="mt-2 flex flex-wrap gap-1.5 empty:hidden">
                 {u.role !== "user" && <Badge>{ROLES[u.role].label}</Badge>}
-                {u.totp && <Badge variant="secondary">{tr("Dua langkah")}</Badge>}
-                {u.disabled && <Badge variant="destructive">{tr("Nonaktif")}</Badge>}
-                {u.pending && !u.disabled && <Badge variant="secondary">{tr("Belum pernah masuk")}</Badge>}
+                {u.totp && <Badge variant="secondary">{tr("Two-step")}</Badge>}
+                {u.disabled && <Badge variant="destructive">{tr("Disabled")}</Badge>}
+                {u.pending && !u.disabled && <Badge variant="secondary">{tr("Never signed in")}</Badge>}
                 {u.addresses
                   .filter((a) => a !== u.login)
                   .map((a) => (
@@ -115,12 +115,12 @@ export function SettingsPeople({ data }: { data: Overview }) {
               </div>
             </div>
             <div className="relative z-10 -mt-1 -mr-1">
-              <Menu label={tr("Menu {0}", u.name)} items={menu(u)} />
+              <Menu label={tr("Menu for {0}", u.name)} items={menu(u)} />
             </div>
           </li>
         ))}
       </ul>
-      {shown.length === 0 && <p className="text-sm text-muted-foreground">{q || domain ? tr("Tidak ada yang cocok.") : tr("Belum ada orang.")}</p>}
+      {shown.length === 0 && <p className="text-sm text-muted-foreground">{q || domain ? tr("No matches.") : tr("No people yet.")}</p>}
     </section>
   )
 }

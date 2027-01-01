@@ -14,11 +14,11 @@ function Actions({ busy, label, onCancel }: { busy: boolean; label: string; onCa
   return (
     <div className="flex flex-wrap gap-2">
       <Button type="submit" disabled={busy}>
-        {busy ? tr("Memproses...") : label}
+        {busy ? tr("Working...") : label}
       </Button>
       {onCancel && (
         <Button type="button" variant="outline" onClick={onCancel}>
-          {tr("Batal")}
+          {tr("Cancel")}
         </Button>
       )}
     </div>
@@ -30,8 +30,8 @@ function RecoveryCodes({ codes, onDone }: { codes: string[]; onDone: () => Promi
   return (
     <form className="flex flex-col gap-4 text-sm" onSubmit={form.submit}>
       <div>
-        <h3 className="font-medium">{tr("Simpan kode cadangan ini")}</h3>
-        <p className="text-muted-foreground">{tr("Untuk masuk kalau HP-mu hilang. Tiap kode sekali pakai, dan daftar ini tidak ditampilkan lagi.")}</p>
+        <h3 className="font-medium">{tr("Save these recovery codes")}</h3>
+        <p className="text-muted-foreground">{tr("For signing in if you lose your phone. Each code works once, and this list is not shown again.")}</p>
       </div>
       <ul className="grid gap-x-4 gap-y-1 rounded-lg bg-muted p-3 font-mono text-xs @sm:grid-cols-2">
         {codes.map((c) => (
@@ -40,16 +40,16 @@ function RecoveryCodes({ codes, onDone }: { codes: string[]; onDone: () => Promi
       </ul>
       <FormError>{form.error}</FormError>
       <div className="flex flex-wrap gap-2">
-        <CopyButton text={codes.join("\n")} label={tr("Salin semua")} />
+        <CopyButton text={codes.join("\n")} label={tr("Copy all")} />
         <Button type="submit" variant="outline" disabled={form.busy}>
-          {tr("Sudah kusimpan")}
+          {tr("I have saved them")}
         </Button>
       </div>
     </form>
   )
 }
 
-/** Password, lalu QR dan kode pertama, lalu kode cadangan. */
+/** Password, then the QR and the first code, then the backup codes. */
 export function TwoStepSetup({ login, onDone, onCancel }: { login: string; onDone: () => Promise<void>; onCancel?: () => void }) {
   const [password, setPassword] = useState("")
   const [code, setCode] = useState("")
@@ -67,8 +67,8 @@ export function TwoStepSetup({ login, onDone, onCancel }: { login: string; onDon
       <form className="flex flex-col gap-4" onSubmit={form.submit}>
         <input type="text" name="username" autoComplete="username" value={login} readOnly hidden />
         <Field
-          label={tr("Passwordmu")}
-          hint={tr("Untuk memastikan ini memang kamu.")}
+          label={tr("Your password")}
+          hint={tr("To make sure it is really you.")}
           type="password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
@@ -77,33 +77,33 @@ export function TwoStepSetup({ login, onDone, onCancel }: { login: string; onDon
           autoFocus
         />
         <FormError>{form.error}</FormError>
-        <Actions busy={form.busy} label={tr("Lanjut")} onCancel={onCancel} />
+        <Actions busy={form.busy} label={tr("Continue")} onCancel={onCancel} />
       </form>
     )
   const { size, path } = start.qr
   return (
     <form className="flex flex-col gap-4 text-sm" onSubmit={form.submit}>
       <p>
-        {tr("Pindai dengan aplikasi autentikator di HP, misalnya Google Authenticator, 2FAS, atau Aegis. Lalu ketik 6 angka yang muncul.")}
+        {tr("Scan this with an authenticator app on your phone, such as Google Authenticator, 2FAS or Aegis. Then type the 6 digits it shows.")}
       </p>
-      {/* Selalu hitam di atas putih, karena banyak pemindai tidak mengenali QR terbalik. */}
-      <svg viewBox={`-4 -4 ${size + 8} ${size + 8}`} className="size-48 self-center rounded-lg border bg-white" role="img" aria-label={tr("Kode QR")} shapeRendering="crispEdges">
+      {/* Always black on white, because many scanners do not recognize an inverted QR. */}
+      <svg viewBox={`-4 -4 ${size + 8} ${size + 8}`} className="size-48 self-center rounded-lg border bg-white" role="img" aria-label={tr("QR code")} shapeRendering="crispEdges">
         <path d={path} fill="#000" />
       </svg>
       <details>
-        <summary className="w-fit cursor-pointer text-muted-foreground hover:text-foreground">{tr("Tidak bisa memindai?")}</summary>
+        <summary className="w-fit cursor-pointer text-muted-foreground hover:text-foreground">{tr("Cannot scan it?")}</summary>
         <div className="mt-2">
-          <CopyField label={tr("Ketik kunci ini di aplikasinya")} value={start.secret} />
+          <CopyField label={tr("Type this key into the app")} value={start.secret} />
         </div>
       </details>
-      <Field label={tr("Kode 6 angka")} {...CODE} value={code} onChange={(e) => setCode(e.target.value)} autoFocus />
+      <Field label={tr("6-digit code")} {...CODE} value={code} onChange={(e) => setCode(e.target.value)} autoFocus />
       <FormError>{form.error}</FormError>
-      <Actions busy={form.busy} label={tr("Nyalakan")} onCancel={onCancel} />
+      <Actions busy={form.busy} label={tr("Turn on##two-step")} onCancel={onCancel} />
     </form>
   )
 }
 
-/** Mematikan atau membuat kode cadangan baru butuh password dan kode. */
+/** Turning it off or making new backup codes needs the password and a code. */
 function ConfirmBoth(props: { login: string; text: string; action: string; run: (password: string, code: string) => Promise<void>; onCancel: () => void }) {
   const [password, setPassword] = useState("")
   const [code, setCode] = useState("")
@@ -112,8 +112,8 @@ function ConfirmBoth(props: { login: string; text: string; action: string; run: 
     <form className="flex flex-col gap-4" onSubmit={form.submit}>
       <p className="text-sm">{props.text}</p>
       <input type="text" name="username" autoComplete="username" value={props.login} readOnly hidden />
-      <Field label={tr("Passwordmu")} type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" required autoFocus />
-      <Field label={tr("Kode")} hint={tr("6 angka dari HP, atau satu kode cadangan.")} {...CODE} inputMode="text" value={code} onChange={(e) => setCode(e.target.value)} />
+      <Field label={tr("Your password")} type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" required autoFocus />
+      <Field label={tr("Code")} hint={tr("6 digits from your phone, or one recovery code.")} {...CODE} inputMode="text" value={code} onChange={(e) => setCode(e.target.value)} />
       <FormError>{form.error}</FormError>
       <Actions busy={form.busy} label={props.action} onCancel={props.onCancel} />
     </form>
@@ -137,8 +137,8 @@ export function TwoStep({ user, onChange }: { user: User; onChange: () => Promis
         <ConfirmBoth
           key="off"
           login={user.login}
-          text={tr("Setelah dimatikan, password saja cukup untuk masuk.")}
-          action={tr("Matikan")}
+          text={tr("After you turn it off, your password alone is enough to sign in.")}
+          action={tr("Turn off")}
           run={async (p, c) => {
             await api.totp.disable(p, c)
             await done()
@@ -151,8 +151,8 @@ export function TwoStep({ user, onChange }: { user: User; onChange: () => Promis
         <ConfirmBoth
           key="codes"
           login={user.login}
-          text={tr("Kode cadangan yang lama langsung tidak berlaku.")}
-          action={tr("Buat kode baru")}
+          text={tr("Your old recovery codes stop working at once.")}
+          action={tr("Create new codes")}
           run={async (p, c) => setCodes((await api.totp.codes(p, c)).codes)}
           onCancel={close}
         />
@@ -160,22 +160,22 @@ export function TwoStep({ user, onChange }: { user: User; onChange: () => Promis
     return user.totp ? (
       <div className="flex flex-wrap gap-2">
         <Button variant="outline" onClick={() => setView("codes")}>
-          {tr("Kode cadangan baru")}
+          {tr("New recovery codes")}
         </Button>
         <Button variant="outline" onClick={() => setView("off")}>
-          {tr("Matikan")}
+          {tr("Turn off")}
         </Button>
       </div>
     ) : (
       <Button className="w-fit" onClick={() => setView("on")}>
-        {tr("Nyalakan")}
+        {tr("Turn on##two-step")}
       </Button>
     )
   }
   return (
     <>
       <p className="flex items-center gap-2 text-sm font-medium">
-        <StatusIcon tone={user.totp ? "ok" : "off"} /> {user.totp ? tr("Menyala") : tr("Belum menyala")}
+        <StatusIcon tone={user.totp ? "ok" : "off"} /> {user.totp ? tr("On") : tr("Off")}
       </p>
       {body()}
     </>

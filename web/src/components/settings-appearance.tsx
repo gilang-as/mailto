@@ -6,7 +6,7 @@ import { LANG, LANGS, setLang, tr } from "@/lib/i18n"
 import { COLORS, MODES, useTheme, type Color, type Mode } from "@/lib/theme"
 import { cn } from "@/lib/utils"
 
-/** Pilihan berupa kartu. Input radio asli, jadi bisa dipakai dengan keyboard. */
+/** A choice shown as cards. A real radio input, so it works with the keyboard. */
 function Choice(props: { group: string; checked: boolean; onChange: () => void; label: string; lang?: string; children?: ReactNode }) {
   return (
     <label className="group relative flex cursor-pointer flex-col gap-2 rounded-xl border p-2 text-sm transition-colors hover:bg-muted/50 has-checked:border-primary has-checked:ring-1 has-checked:ring-primary has-focus-visible:ring-3 has-focus-visible:ring-ring/50">
@@ -37,7 +37,7 @@ function Window({ color, dark, className }: { color: Color; dark: boolean; class
   )
 }
 
-/** Jendela kecil dengan warna tema itu sendiri. Ikut perangkat: separuh terang, separuh gelap. */
+/** A small window in the colours of the theme itself. Follow the device: half light, half dark. */
 function Preview({ color, mode }: { color: Color; mode: Mode }) {
   return (
     <span className="flex overflow-hidden rounded-lg border" aria-hidden>
@@ -51,8 +51,8 @@ export function SettingsAppearance() {
   const [theme, change] = useTheme()
   return (
     <div className="flex flex-col gap-4">
-      <Panel boxed title={tr("Bahasa")}>
-        <div role="radiogroup" aria-label={tr("Bahasa")} className="grid gap-3 @sm:grid-cols-2">
+      <Panel boxed title={tr("Language")}>
+        <div role="radiogroup" aria-label={tr("Language")} className="grid gap-3 @sm:grid-cols-2">
           {LANGS.map((l) => (
             <Choice key={l.id} group="lang" label={l.name} lang={l.id} checked={l.id === LANG} onChange={() => setLang(l.id)} />
           ))}
@@ -67,8 +67,8 @@ export function SettingsAppearance() {
           ))}
         </div>
       </Panel>
-      <Panel boxed title={tr("Warna")}>
-        <div role="radiogroup" aria-label={tr("Warna")} className="grid grid-cols-2 gap-3 @sm:grid-cols-3">
+      <Panel boxed title={tr("Color")}>
+        <div role="radiogroup" aria-label={tr("Color")} className="grid grid-cols-2 gap-3 @sm:grid-cols-3">
           {COLORS.map((c) => (
             <Choice key={c.id} group="color" label={c.name} checked={theme.color === c.id} onChange={() => change({ ...theme, color: c.id })}>
               <Preview color={c.id} mode={theme.mode} />

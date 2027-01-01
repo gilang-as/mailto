@@ -7,12 +7,12 @@ import { Input } from "@/components/ui/input"
 import { api, type Rule } from "@/lib/api"
 import { tr } from "@/lib/i18n"
 
-const ACTION = { block: tr("Ditolak untuk semua"), spam: tr("Ke folder Spam"), allow: tr("Dipercaya") }
+const ACTION = { block: tr("Rejected for everyone"), spam: tr("To the Spam folder"), allow: tr("Trusted") }
 
 function describe(value: string) {
   const [kind, address] = [value.slice(0, value.indexOf(":")), value.slice(value.indexOf(":") + 1)]
-  if (kind === "to") return tr("Ke {0}", address)
-  return address.startsWith("@") ? tr("Semua dari {0}", address) : tr("Dari {0}", address)
+  if (kind === "to") return tr("To {0}", address)
+  return address.startsWith("@") ? tr("Everyone at {0}", address) : tr("From {0}", address)
 }
 
 export function SettingsRules({ owner }: { owner: boolean }) {
@@ -45,18 +45,18 @@ export function SettingsRules({ owner }: { owner: boolean }) {
     <>
       <p className="text-sm text-muted-foreground">
         {owner
-          ? tr("Blokir darimu berlaku untuk semua orang. Cloudflare ikut menolaknya setelah email masuk berikutnya; sebelum itu, emailnya masuk folder Spam.")
-          : tr("Email dari pengirim yang kamu blokir masuk ke folder Spam milikmu. Orang lain tidak terpengaruh.")}
+          ? tr("Your blocks apply to everyone. Cloudflare starts rejecting after the next email arrives; until then, blocked mail goes to Spam.")
+          : tr("Mail from senders you block goes to your own Spam folder. Other people are not affected.")}
       </p>
       <form className="flex gap-2" onSubmit={add}>
         <Input
           value={address}
           onChange={(e) => setAddress(e.target.value)}
-          placeholder={tr("nama@contoh.com atau @contoh.com")}
-          aria-label={tr("Alamat atau domain pengirim")}
+          placeholder={tr("name@example.com or @example.com")}
+          aria-label={tr("Sender address or domain")}
           required
         />
-        <Button type="submit">{tr("Blokir")}</Button>
+        <Button type="submit">{tr("Block")}</Button>
       </form>
       {error && (
         <p role="alert" className="text-sm text-destructive">
@@ -64,7 +64,7 @@ export function SettingsRules({ owner }: { owner: boolean }) {
         </p>
       )}
       {rules?.length === 0 && (
-        <p className="text-sm text-muted-foreground">{tr("Belum ada yang diblokir. Kamu juga bisa memblokir langsung dari email yang sedang dibuka.")}</p>
+        <p className="text-sm text-muted-foreground">{tr("Nothing is blocked yet. You can also block a sender from an open email.")}</p>
       )}
       <ul className={rules?.length ? "divide-y rounded-xl border" : undefined}>
         {rules?.map((r) => (
@@ -76,7 +76,7 @@ export function SettingsRules({ owner }: { owner: boolean }) {
             <Button
               variant="ghost"
               size="icon"
-              aria-label={tr("Hapus aturan {0}", describe(r.value))}
+              aria-label={tr("Delete rule {0}", describe(r.value))}
               onClick={() => void change(api.removeRule(r))}
             >
               <Trash2Icon />

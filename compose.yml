@@ -1,4 +1,4 @@
-# Jalankan ./scripts/init.sh sekali, lalu: docker compose up -d --build
+# Run ./scripts/init.sh once, then: docker compose up -d --build
 name: mailto
 services:
   rustfs:
@@ -7,20 +7,21 @@ services:
     security_opt: ["no-new-privileges:true"]
     ports:
       - "127.0.0.1:9000:9000" # S3 API
-      - "127.0.0.1:9001:9001" # konsol web
+      - "127.0.0.1:9001:9001" # web console
     environment:
       RUSTFS_VOLUMES: /data
-      RUSTFS_ACCESS_KEY: ${RUSTFS_ACCESS_KEY:?jalankan scripts/init.sh dulu}
-      RUSTFS_SECRET_KEY: ${RUSTFS_SECRET_KEY:?jalankan scripts/init.sh dulu}
+      RUSTFS_ACCESS_KEY: ${RUSTFS_ACCESS_KEY:?run scripts/init.sh first}
+      RUSTFS_SECRET_KEY: ${RUSTFS_SECRET_KEY:?run scripts/init.sh first}
     volumes: ["rustfs_data:/data"]
 
-  # Server Rust + web inbox. cloudflared ada di image ini, satu proses per jalur masuk.
+  # Rust server + web inbox. cloudflared is in this image, one process per tunnel.
   mailto:
-    build: .
+    image: ${MAILTO_IMAGE:-ghcr.io/gilang-as/mailto:latest}
+    build: . # used with --build
     restart: unless-stopped
     init: true
     depends_on: [rustfs]
-    user: "${MAILTO_UID:?jalankan scripts/init.sh dulu}:${MAILTO_GID:?jalankan scripts/init.sh dulu}"
+    user: "${MAILTO_UID:?run scripts/init.sh first}:${MAILTO_GID:?run scripts/init.sh first}"
     security_opt: ["no-new-privileges:true"]
     cap_drop: [ALL]
     read_only: true

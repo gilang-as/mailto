@@ -11,7 +11,7 @@ let failInsert = false;
 let calls: string[];
 let onCheck: (url: string, init: any) => Response;
 
-// Tabel di akun yang dipasang sebelum Worker membuat tabelnya sendiri.
+// The tables in an account installed before the Worker created its own tables.
 const OLD_SCHEMA = `
 CREATE TABLE queue (id TEXT PRIMARY KEY, r2_key TEXT NOT NULL, mail_from TEXT NOT NULL, rcpt_to TEXT NOT NULL, size INTEGER NOT NULL, received_at TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending', attempts INTEGER NOT NULL DEFAULT 0, next_attempt_at INTEGER NOT NULL, last_error TEXT);
 CREATE INDEX queue_due ON queue (next_attempt_at);
@@ -23,12 +23,12 @@ CREATE TABLE blocks (value TEXT PRIMARY KEY) WITHOUT ROWID;`;
 const row = () => db.query("SELECT * FROM queue").get() as any;
 const pendingBytes = () => (db.query("SELECT value FROM usage WHERE key = 'pending_bytes'").get() as any)?.value;
 const makeDue = () => db.run("UPDATE queue SET next_attempt_at = 0");
-const BODY = "Subject: hai\r\n\r\nisi";
+const BODY = "Subject: hi\r\n\r\nbody";
 let rejected: string | undefined;
 const mail = (o: { from?: string; to?: string; header?: string; size?: number } = {}) =>
   ({
-    from: o.from ?? "a@luar.com",
-    to: o.to ?? "rahasia@domainku.com",
+    from: o.from ?? "a@outside.com",
+    to: o.to ?? "me@domainku.com",
     headers: new Headers({ from: o.header ?? "" }),
     rawSize: o.size ?? BODY.length,
     raw: new Response(BODY).body,
@@ -58,11 +58,11 @@ beforeEach(() => {
   objects = new Map();
   env = {
     TARGETS: JSON.stringify([
-      { url: "https://satu.test/ingest", secret: "s1" },
-      { url: "https://dua.test/ingest", secret: "s2" },
+      { url: "https://one.test/ingest", secret: "s1" },
+      { url: "https://two.test/ingest", secret: "s2" },
     ]),
     DB: {
-      // Transaksi, seperti batch() di D1
+      // A transaction, like batch() in D1
       batch: async (list: any[]) => {
         db.exec("BEGIN");
         try {
@@ -79,7 +79,7 @@ beforeEach(() => {
         first: async (col: string) => (db.query(sql).get() as any)?.[col] ?? null,
         bind: (...args: any[]) => ({
           sync: () => {
-            if (failInsert && sql.startsWith("INSERT INTO queue")) throw new Error("D1 mati");
+            if (failInsert && sql.startsWith("INSERT INTO queue")) throw new Error("D1 is down");
             return { results: db.query(sql).all(...args) };
           },
           first: async () => db.query(sql).get(...args),
@@ -107,17 +107,17 @@ beforeEach(() => {
 });
 afterEach(() => void (globalThis.fetch = realFetch));
 
-test("terkirim: R2 dan D1 bersih", async () => {
+test("delivered: R2 and D1 are clean", async () => {
   onFetch((_, init) => ack(init));
   await receive();
-  expect(calls).toEqual(["https://satu.test/ingest"]);
+  expect(calls).toEqual(["https://one.test/ingest"]);
   expect(objects.size).toBe(0);
   expect(row()).toBeNull();
 });
 
-test("tunnel pertama mati: pindah ke tunnel kedua dengan secret-nya", async () => {
+test("first tunnel down: moves to the second tunnel with its secret", async () => {
   onFetch((url, init) => {
-    if (url.includes("satu")) return new Response("error 1033", { status: 530 });
+    if (url.includes("one")) return new Response("error 1033", { status: 530 });
     expect(init.headers.authorization).toBe("Bearer s2");
     return ack(init);
   });
@@ -126,38 +126,38 @@ test("tunnel pertama mati: pindah ke tunnel kedua dengan secret-nya", async () =
   expect(row()).toBeNull();
 });
 
-test("semua tunnel mati: disimpan, lalu cron mengirim dan membersihkan", async () => {
-  onFetch(() => { throw new Error("putus"); });
+test("all tunnels down: stored, then cron delivers and cleans up", async () => {
+  onFetch(() => { throw new Error("dropped"); });
   await receive();
   expect(objects.size).toBe(1);
-  expect(row()).toMatchObject({ status: "pending", attempts: 1, rcpt_to: "rahasia@domainku.com" });
+  expect(row()).toMatchObject({ status: "pending", attempts: 1, rcpt_to: "me@domainku.com" });
 
   onFetch((_, init) => ack(init));
   await retryDue(env);
-  expect(objects.size).toBe(1); // belum jatuh tempo
+  expect(objects.size).toBe(1); // not due yet
   makeDue();
   await retryDue(env);
   expect(objects.size).toBe(0);
   expect(row()).toBeNull();
 });
 
-test("HTTP 200 tanpa ACK yang cocok tidak menghapus apa pun", async () => {
-  for (const reply of [() => new Response("<html>Login</html>"), () => Response.json({ ok: true, id: "lain", size: 1 })]) {
+test("HTTP 200 without a matching ACK deletes nothing", async () => {
+  for (const reply of [() => new Response("<html>Login</html>"), () => Response.json({ ok: true, id: "other", size: 1 })]) {
     onFetch(reply);
     await receive();
   }
   expect(objects.size).toBe(2);
 });
 
-test("cron berhenti di email pertama saat tunnel mati", async () => {
+test("cron stops at the first email while the tunnel is down", async () => {
   onFetch(() => new Response("", { status: 530 }));
   for (let i = 0; i < 3; i++) await handleEmail(mail(), env);
   makeDue();
   await retryDue(env);
-  expect(calls.length).toBe(2); // satu email, dua tunnel
+  expect(calls.length).toBe(2); // one email, two tunnels
 });
 
-test("email yang ditolak server tidak menahan email lain", async () => {
+test("an email the server refuses does not hold up others", async () => {
   for (let i = 0; i < 2; i++) await handleEmail(mail(), env);
   makeDue();
   let first: string | undefined;
@@ -170,44 +170,44 @@ test("email yang ditolak server tidak menahan email lain", async () => {
   expect(db.query("SELECT count(*) n FROM queue").get()).toEqual({ n: 1 });
 });
 
-test("D1 gagal: error diteruskan ke pengirim dan R2 dibersihkan", async () => {
+test("D1 fails: the error goes to the sender and R2 is cleaned", async () => {
   failInsert = true;
-  await expect(handleEmail(mail(), env)).rejects.toThrow("D1 mati");
+  await expect(handleEmail(mail(), env)).rejects.toThrow("D1 is down");
   expect(objects.size).toBe(0);
 });
 
-test("TARGETS rusak tidak menghilangkan email", async () => {
-  env.TARGETS = "bukan json";
+test("damaged TARGETS lose no mail", async () => {
+  env.TARGETS = "not json";
   await receive();
   expect(objects.size).toBe(1);
   expect(row().attempts).toBe(1);
 });
 
-test("status delivered hanya dibersihkan, tidak dikirim ulang", async () => {
+test("delivered status is only cleaned up, not sent again", async () => {
   await handleEmail(mail(), env);
   db.run("UPDATE queue SET status = 'delivered', next_attempt_at = 0");
-  onFetch(() => { throw new Error("tidak boleh dipanggil"); });
+  onFetch(() => { throw new Error("must not be called"); });
   await retryDue(env);
   expect(calls.length).toBe(0);
   expect(objects.size).toBe(0);
   expect(row()).toBeNull();
 });
 
-test("file R2 lama tanpa baris D1 masuk antrean lagi", async () => {
+test("an old R2 file without a D1 row goes back into the queue", async () => {
   await handleEmail(mail(), env);
   const before = row();
   db.run("DELETE FROM queue");
   await requeueOrphans(env);
-  expect(row()).toBeNull(); // masih baru
+  expect(row()).toBeNull(); // still new
   for (const o of objects.values()) o.uploaded = new Date(0);
   await requeueOrphans(env);
   expect(row()).toMatchObject({ id: before.id, rcpt_to: before.rcpt_to, received_at: before.received_at });
 });
 
-test("antrean penuh ditolak sementara sebelum menulis ke R2, lalu menerima lagi setelah kosong", async () => {
-  env.MAX_PENDING_MB = "0.00003"; // 30 byte, satu email = 19 byte
+test("a full queue rejects temporarily before writing to R2, then accepts again once empty", async () => {
+  env.MAX_PENDING_MB = "0.00003"; // 30 bytes, one email = 19 bytes
   await handleEmail(mail(), env);
-  await expect(handleEmail(mail(), env)).rejects.toThrow("ukuran antrean");
+  await expect(handleEmail(mail(), env)).rejects.toThrow("queue is too large");
   expect(objects.size).toBe(1);
   expect(pendingBytes()).toBe(19);
 
@@ -218,34 +218,34 @@ test("antrean penuh ditolak sementara sebelum menulis ke R2, lalu menerima lagi 
   env.MAX_PENDING_MB = "";
   env.MAX_PENDING_EMAILS = "1";
   await handleEmail(mail(), env);
-  await expect(handleEmail(mail(), env)).rejects.toThrow("jumlah antrean");
+  await expect(handleEmail(mail(), env)).rejects.toThrow("too many emails");
   expect(objects.size).toBe(1);
 });
 
-test("batas harian: total, per domain, per pengirim, dan tidak menulis setelah tercapai", async () => {
+test("daily limits: total, per domain, per sender, and no writes once reached", async () => {
   env.MAX_PER_SENDER_PER_DAY = "1";
   env.MAX_PER_DOMAIN_PER_DAY = "2";
   env.MAX_EMAILS_PER_DAY = "3";
-  const from = (n: number, to = "x@satu.com") => handleEmail(mail({ from: `p${n}@luar.com`, to }), env);
+  const from = (n: number, to = "x@shop.com") => handleEmail(mail({ from: `p${n}@outside.com`, to }), env);
   await from(1);
-  await expect(from(1)).rejects.toThrow("per pengirim");
+  await expect(from(1)).rejects.toThrow("per sender");
   await from(2);
   await expect(from(3)).rejects.toThrow("per domain");
-  await from(3, "x@DUA.com"); // domain lain tidak ikut terkena
+  await from(3, "x@CAFE.com"); // other domains are not affected
   const before = db.query("SELECT * FROM counters").all();
-  await expect(from(4, "x@tiga.com")).rejects.toThrow("harian tercapai");
+  await expect(from(4, "x@third.com")).rejects.toThrow("daily reached");
   expect(db.query("SELECT * FROM counters").all()).toEqual(before);
   expect(objects.size).toBe(3);
 });
 
-test("terlalu besar dan diblokir: ditolak permanen, tidak disimpan", async () => {
+test("too large and blocked: rejected permanently, not stored", async () => {
   expect(await handleEmail(mail({ size: 26 * 1024 * 1024 }), env)).toBeNull();
   expect(rejected).toBe("Message too large");
-  db.run("INSERT INTO blocks VALUES ('from:jahat@x.com'), ('from:@spam.net'), ('to:info@domainku.com')");
+  db.run("INSERT INTO blocks VALUES ('from:evil@x.com'), ('from:@spam.net'), ('to:info@domainku.com')");
   for (const m of [
-    { from: "JAHAT@x.com" },
-    { from: "bounce@mailer.com", header: '"Bank" <jahat@X.com>' },
-    { from: "siapa@spam.net" },
+    { from: "EVIL@x.com" },
+    { from: "bounce@mailer.com", header: '"Bank" <evil@X.com>' },
+    { from: "anyone@spam.net" },
     { to: "Info@domainku.com" },
   ]) {
     rejected = undefined;
@@ -254,53 +254,53 @@ test("terlalu besar dan diblokir: ditolak permanen, tidak disimpan", async () =>
   }
   expect(objects.size).toBe(0);
   expect(db.query("SELECT count(*) n FROM counters").get()).toEqual({ n: 0 });
-  expect(await handleEmail(mail({ from: "baik@x.com" }), env)).not.toBeNull();
+  expect(await handleEmail(mail({ from: "good@x.com" }), env)).not.toBeNull();
 });
 
-test("daftar blokir dari ACK diterapkan, dan versinya dikirim pada email berikutnya", async () => {
+test("the block list from the ACK is applied, and its version is sent with the next email", async () => {
   const versions: number[] = [];
-  let rules: any = { version: 5, block: ["from:a@luar.com", "bukan aturan", 7], unblock: [] };
+  let rules: any = { version: 5, block: ["from:a@outside.com", "not a rule", 7], unblock: [] };
   onFetch((_, init) => {
     const m = JSON.parse(decodeURIComponent(init.headers["x-mail-meta"]));
     versions.push(m.rules_version);
     return Response.json({ ok: true, id: m.id, size: m.size, rules });
   });
   await receive();
-  expect(db.query("SELECT value FROM blocks").all()).toEqual([{ value: "from:a@luar.com" }]);
+  expect(db.query("SELECT value FROM blocks").all()).toEqual([{ value: "from:a@outside.com" }]);
   expect(await handleEmail(mail(), env)).toBeNull();
-  rules = { version: 6, block: [], unblock: ["from:a@luar.com"] };
-  await receive(mail({ from: "b@luar.com" }));
+  rules = { version: 6, block: [], unblock: ["from:a@outside.com"] };
+  await receive(mail({ from: "b@outside.com" }));
   await receive();
   expect(versions).toEqual([0, 5, 6]);
 });
 
-test("jumlah byte tertunda tidak berubah kalau D1 gagal menyimpan", async () => {
+test("pending bytes do not change if D1 fails to store", async () => {
   await handleEmail(mail(), env);
   failInsert = true;
   await expect(handleEmail(mail(), env)).rejects.toThrow();
   expect(pendingBytes()).toBe(19);
 });
 
-test("alamat tidak terdaftar ditolak tanpa menulis apa pun", async () => {
+test("an unregistered address is rejected without writing anything", async () => {
   const asked: string[] = [];
   onCheck = (url, init) => {
     asked.push(`${url} ${init.headers.authorization} ${init.body}`);
     return Response.json({ ok: true, known: false });
   };
-  expect(await handleEmail(mail({ to: "Asal@domainku.com" }), env)).toBeNull();
+  expect(await handleEmail(mail({ to: "Random@domainku.com" }), env)).toBeNull();
   expect(rejected).toBe("Address not found");
-  expect(asked).toEqual(['https://satu.test/check Bearer s1 {"to":"asal@domainku.com"}']);
+  expect(asked).toEqual(['https://one.test/check Bearer s1 {"to":"random@domainku.com"}']);
   expect(objects.size).toBe(0);
   expect(db.query("SELECT count(*) n FROM counters").get()).toEqual({ n: 0 });
 });
 
-test("alamat tetap diterima kalau terdaftar atau server tidak menjawab dengan jelas", async () => {
+test("an address is accepted if it is registered or the server gives no clear answer", async () => {
   const replies = [
     () => Response.json({ ok: true, known: true }),
-    () => Response.json({ ok: false, error: "secret salah" }, { status: 401 }),
+    () => Response.json({ ok: false, error: "wrong secret" }, { status: 401 }),
     () => Response.json({ known: false }),
     () => new Response("<html>Login</html>"),
-    () => { throw new Error("putus"); },
+    () => { throw new Error("dropped"); },
   ];
   for (const reply of replies) {
     onCheck = reply;
@@ -310,22 +310,22 @@ test("alamat tetap diterima kalau terdaftar atau server tidak menjawab dengan je
   expect(objects.size).toBe(replies.length);
 });
 
-test("tunnel pertama mati: alamat ditanyakan lewat tunnel kedua", async () => {
-  onCheck = (url) => (url.includes("satu") ? new Response("", { status: 530 }) : Response.json({ ok: true, known: false }));
+test("first tunnel down: the address is checked through the second tunnel", async () => {
+  onCheck = (url) => (url.includes("one") ? new Response("", { status: 530 }) : Response.json({ ok: true, known: false }));
   expect(await handleEmail(mail(), env)).toBeNull();
   expect(rejected).toBe("Address not found");
 });
 
-test("database kosong: tabel dibuat sendiri, gagal sekali dicoba lagi, dan aman untuk tabel lama", async () => {
+test("empty database: tables create themselves, one failure is retried, and old tables are safe", async () => {
   const columns = () =>
     ["queue", "usage", "counters", "blocks"].map((t) => db.query(`SELECT name, type, "notnull", dflt_value, pk FROM pragma_table_info('${t}')`).all());
   const old = columns();
   db = new Database(":memory:");
   const batch = env.DB.batch;
   env.DB.batch = async () => {
-    throw new Error("D1 mati");
+    throw new Error("D1 is down");
   };
-  await expect(worker.email!(mail(), env, {} as any)).rejects.toThrow("D1 mati");
+  await expect(worker.email!(mail(), env, {} as any)).rejects.toThrow("D1 is down");
   env.DB.batch = batch;
   onFetch((_, init) => ack(init));
   let sent: Promise<unknown> | undefined;
@@ -337,14 +337,14 @@ test("database kosong: tabel dibuat sendiri, gagal sekali dicoba lagi, dan aman 
   await prepareDatabase(env);
 });
 
-test("tujuan di dalam kode didahulukan, TARGETS tetap dipakai", () => {
-  const a = JSON.stringify([{ url: "https://kode.test/ingest", secret: "s1" }]);
+test("the target in the code comes first, TARGETS is still used", () => {
+  const a = JSON.stringify([{ url: "https://code.test/ingest", secret: "s1" }]);
   const b = JSON.stringify([{ url: "https://env.test/ingest", secret: "s2" }]);
   const hosts = (code: string, env?: string) => targetList(code, env).map((t) => new URL(t.url).host);
   expect(hosts("__MAILTO_TARGETS__", b)).toEqual(["env.test"]);
-  expect(hosts(a)).toEqual(["kode.test"]);
-  expect(hosts(a, b)).toEqual(["kode.test", "env.test"]);
-  expect(hosts(a, "rusak")).toEqual(["kode.test"]);
-  expect(() => hosts("__MAILTO_TARGETS__")).toThrow("TARGETS kosong");
-  expect(() => hosts("__MAILTO_TARGETS__", "rusak")).toThrow();
+  expect(hosts(a)).toEqual(["code.test"]);
+  expect(hosts(a, b)).toEqual(["code.test", "env.test"]);
+  expect(hosts(a, "broken")).toEqual(["code.test"]);
+  expect(() => hosts("__MAILTO_TARGETS__")).toThrow("TARGETS is empty");
+  expect(() => hosts("__MAILTO_TARGETS__", "broken")).toThrow();
 });

@@ -13,15 +13,15 @@ export function shortDate(iso: string) {
   return (d.getFullYear() === now.getFullYear() ? day : dayYear).format(d)
 }
 
-/** Judul kelompok di daftar email. */
+/** Group headings in the email list. */
 export function dayGroup(iso: string) {
   const d = new Date(iso)
   const now = new Date()
   const start = (t: Date) => new Date(t.getFullYear(), t.getMonth(), t.getDate()).getTime()
   const days = Math.round((start(now) - start(d)) / 86_400_000)
-  if (days <= 0) return tr("Hari ini")
-  if (days === 1) return tr("Kemarin")
-  if (days < 7) return tr("7 hari terakhir")
+  if (days <= 0) return tr("Today")
+  if (days === 1) return tr("Yesterday")
+  if (days < 7) return tr("Last 7 days")
   return month.format(d)
 }
 
@@ -29,10 +29,10 @@ export const fullDate = (iso: string) => full.format(new Date(iso))
 
 const relative = new Intl.RelativeTimeFormat(LOCALE, { numeric: "auto" })
 
-/** "2 jam yang lalu" */
+/** "2 hours ago" */
 export function ago(time: string | number) {
   const seconds = (Date.now() - new Date(typeof time === "number" ? time * 1000 : time).getTime()) / 1000
-  if (seconds < 60) return tr("baru saja")
+  if (seconds < 60) return tr("just now")
   if (seconds < 3600) return relative.format(-Math.floor(seconds / 60), "minute")
   if (seconds < 86_400) return relative.format(-Math.floor(seconds / 3600), "hour")
   return relative.format(-Math.floor(seconds / 86_400), "day")
@@ -45,10 +45,10 @@ export function fileSize(bytes: number) {
   return `${(bytes / 1024 ** 3).toFixed(1)} GB`
 }
 
-/** Lama waktu, dalam satuan yang paling pas. */
+/** A duration, in the unit that fits best. */
 export function duration(seconds: number) {
-  if (seconds < 60) return tr("{0} detik", seconds)
-  if (seconds < 3600) return tr("{0} menit", Math.round(seconds / 60))
-  if (seconds < 172_800) return tr("{0} jam", Math.round(seconds / 3600))
-  return tr("{0} hari", Math.round(seconds / 86_400))
+  if (seconds < 60) return tr("{0} second|{0} seconds", seconds)
+  if (seconds < 3600) return tr("{0} minute|{0} minutes", Math.round(seconds / 60))
+  if (seconds < 172_800) return tr("{0} hour|{0} hours", Math.round(seconds / 3600))
+  return tr("{0} day|{0} days", Math.round(seconds / 86_400))
 }

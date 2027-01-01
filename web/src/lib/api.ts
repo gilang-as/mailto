@@ -27,7 +27,7 @@ export type Message = {
   spam_score: number
   spam_reasons: string
   verified: "pass" | "fail" | "unknown"
-  /** ID tag milik sendiri */
+  /** IDs of the person's own tags */
   tags: number[]
 }
 
@@ -37,7 +37,7 @@ export type Tag = { id: number; name: string; color: TagColor; parent: number | 
 export type Rule = {
   value: string
   action: "block" | "spam" | "allow"
-  /** Aturan super admin untuk semua user */
+  /** A super admin rule for everyone */
   global: boolean
 }
 export type BlockScope = "sender" | "domain" | "recipient"
@@ -50,18 +50,18 @@ export type Content = {
   html: string | null
   text: string
   attachments: Attachment[]
-  /** Dari yang paling atas, yaitu yang ditambahkan terakhir. */
+  /** From the top, which is the one that was added last. */
   headers: [name: string, value: string][]
 }
-/** inline: gambar yang sudah tampil di dalam isi email. */
+/** inline: an image that is already shown inside the email body. */
 export type Attachment = { index: number; name: string; mime: string; size: number; dangerous: boolean; inline: boolean }
 
-/** super: semuanya. admin: user dan alamat di domain yang dikelolanya. */
+/** super: everything. admin: users and addresses in the domains they manage. */
 export type Role = "super" | "admin" | "user"
 
 export type User = {
   id: number
-  /** Email utama. Akun lama bisa masih berupa username. */
+  /** Primary email. Old accounts may still have a username. */
   login: string
   name: string
   role: Role
@@ -69,17 +69,17 @@ export type User = {
   create_domains: string[]
   max_addresses: number
   created_addresses: number
-  /** Masuk dengan password sementara dan harus menggantinya dulu. */
+  /** Signed in with a temporary password and has to replace it first. */
   must_change: boolean
-  /** Verifikasi dua langkah menyala. */
+  /** Two-step verification is on. */
   totp: boolean
-  /** `null`: wajah bawaan, dibuat dari email utamanya. */
+  /** `null`: the default face, made from the primary email. */
   face: Face | null
 }
 
-/** `must_totp`: dibuka dari internet dan harus menyalakan dua langkah dulu. */
+/** `must_totp`: opened from the internet and has to turn on two-step verification first. */
 export type Session = { setup: boolean; user: User | null; must_totp: boolean; version: string | null }
-/** `qr`: gambar kotak-kotak hitam sebagai path SVG. */
+/** `qr`: the black squares as an SVG path. */
 export type TotpStart = { secret: string; uri: string; qr: { size: number; path: string } }
 export type Member = User & { disabled: boolean; pending: boolean; addresses: string[] }
 export type Overview = {
@@ -91,7 +91,7 @@ export type UserInput = Pick<
   Member,
   "login" | "name" | "role" | "disabled" | "manage_domains" | "create_domains" | "max_addresses" | "addresses"
 >
-/** Cara masuk pertama kali. Rahasianya hanya dijawab server sekali. */
+/** How someone signs in the first time. The server returns the secret only once. */
 export type AccessMode = "link" | "password"
 export type Access = { token: string } | { password: string }
 export type Activity = { id: number; at: number; actor: string; action: string; target: string; detail: string }
@@ -99,46 +99,46 @@ export type Activity = { id: number; at: number; actor: string; action: string; 
 export type Tunnel = {
   id: number
   name: string
-  /** Alamat yang dihubungi Worker. Kosong kalau belum diisi. */
+  /** The address the Worker contacts. Empty if it was not filled in yet. */
   hostname: string
-  /** `false` kalau tokennya harus ditempel ulang. */
+  /** `false` if the token has to be pasted again. */
   readable: boolean
-  /** `false` kalau sengaja dihentikan. */
+  /** `false` if it was stopped on purpose. */
   enabled: boolean
   status: {
     state: "starting" | "connected" | "stopped"
-    /** Detik sejak 1970 */
+    /** Seconds since 1970 */
     since: number
     restarts: number
     last_error: string | null
-    /** Pusat data Cloudflare, satu per sambungan. */
+    /** Cloudflare data centres, one per connection. */
     locations: string[]
   } | null
 }
 
-/** Akun Cloudflare yang mengirim email ke server ini. */
+/** A Cloudflare account that sends mail to this server. */
 export type Source = {
   id: string
   name: string
   last_seen: number | null
-  /** Secret baru sudah dibuat, tetapi belum dipakai. */
+  /** A new secret exists, but it is not in use yet. */
   renewing: boolean
-  /** Jalur yang dipakai. Kosong berarti jalur pertama. */
+  /** The tunnel in use. Empty means the first tunnel. */
   tunnel: number | null
 }
 
 export type Status = {
   spam_unread: number
-  /** Kolom berikut hanya dikirim ke super admin. */
+  /** The fields below are only sent to super admins. */
   storage?: boolean
   tunnels?: Tunnel[]
   sources?: Source[]
 }
 
-/** `source`: akun Cloudflare tempat domain ini berada. */
+/** `source`: the Cloudflare account this domain is in. */
 export type DomainInfo = { name: string; source: string | null; mails: number; last_mail: string | null }
 
-/** Angka untuk Ringkasan, hanya untuk super admin. */
+/** Figures for Overview, only for super admins. */
 export type Summary = {
   mails: number
   bytes: number
@@ -151,7 +151,7 @@ export type Summary = {
 }
 
 type DayStats = { day: string; mails: number; spam: number; rejected: number; bytes: number }
-/** Satu kartu di halaman Workspace: 14 hari terakhir. */
+/** One card on the Workspace page: the last 14 days. */
 export type DomainCard = DomainInfo & { bytes: number; days: DayStats[] }
 type Total = { mails: number; spam: number; bytes: number; files: number; rejected: number; delay: number | null; slowest: number | null; late: number }
 export type DomainStats = {
@@ -163,17 +163,17 @@ export type DomainStats = {
   verified: { name: string; count: number }[]
   reasons: { name: string; count: number }[]
   last_mail: string | null
-  /** `all_bytes` hanya dikirim ke super admin. */
+  /** `all_bytes` is only sent to super admins. */
   storage: { mails: number; bytes: number; spam_bytes: number; file_bytes: number; largest: number; all_bytes: number | null }
 }
 export type ApiKey = { id: number; name: string; created_at: number; last_used: number | null }
 
-/** `domain` bisa juga berisi satu alamat lengkap. */
+/** `domain` can also hold one full address. */
 export type Filter = { domain: string | null; q: string; unread: boolean; spam: boolean; tag: number | null }
 
 export const PAGE = 50
 
-/** Dipanggil saat sesi habis atau akun dinonaktifkan. */
+/** Called when the session ends or the account is disabled. */
 export const SIGNED_OUT = "mailto:signed-out"
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -182,7 +182,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     if (res.status === 401 && path !== "/api/login") dispatchEvent(new Event(SIGNED_OUT))
     const body = await res.json().catch(() => null)
     if (init?.method) feel("error")
-    throw new Error(body?.error ? fromServer(body.error) : tr("Server menjawab HTTP {0}", res.status))
+    throw new Error(body?.error ? fromServer(body.error) : tr("The server answered HTTP {0}", res.status))
   }
   if (init?.method && !path.endsWith("/read")) feel("saved")
   return res.status === 204 ? (undefined as T) : res.json()
@@ -195,7 +195,7 @@ const post = <T = void>(path: string, body: unknown = {}, method = "POST") =>
     body: JSON.stringify(body),
   })
 
-/** Selisih menit dari UTC */
+/** Difference from UTC in minutes */
 const offset = () => -new Date().getTimezoneOffset()
 
 export const api = {
@@ -219,7 +219,7 @@ export const api = {
   removeRule: ({ value, global }: Rule) => post("/api/rules/remove", { value, global }),
   session: () => request<Session>("/api/session"),
   setup: (b: { code: string; email: string; name: string; password: string }) => post("/api/setup", b),
-  /** Jawaban berisi `code_needed` kalau passwordnya benar tetapi masih perlu kode. */
+  /** The answer contains `code_needed` if the password is correct but a code is still required. */
   login: (login: string, password: string, code?: string) => post<{ code_needed: true } | undefined>("/api/login", { login, password, code }),
   logout: () => post("/api/logout"),
   linkInfo: (token: string) => post<{ login: string }>("/api/link", { token }),

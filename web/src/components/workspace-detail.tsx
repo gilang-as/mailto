@@ -22,16 +22,16 @@ const day = new Intl.DateTimeFormat(LOCALE, { day: "numeric", month: "short" })
 const dayLabel = (iso: string) => day.format(new Date(`${iso}T00:00`))
 const percent = (part: number, all: number) => (all > 0 ? `${Math.round((part / all) * 100)}%` : "0%")
 
-/** Perubahan dari masa sebelumnya. Naik belum tentu baik, jadi tidak diberi warna. */
+/** The change from the previous period. Going up is not always good, so it gets no colour. */
 function Change({ now, before }: { now: number; before: number }) {
-  if (before === 0) return <span>{now === 0 ? tr("Sama seperti sebelumnya") : tr("Sebelumnya belum ada")}</span>
+  if (before === 0) return <span>{now === 0 ? tr("Same as before") : tr("None before")}</span>
   const diff = Math.round(((now - before) / before) * 100)
-  if (diff === 0) return <span>{tr("Sama seperti sebelumnya")}</span>
+  if (diff === 0) return <span>{tr("Same as before")}</span>
   const Icon = diff > 0 ? ArrowUpIcon : ArrowDownIcon
   return (
     <span className="flex items-center gap-1">
       <Icon className="size-3.5 shrink-0" aria-hidden />
-      {diff > 0 ? tr("Naik {0}%", diff) : tr("Turun {0}%", -diff)}
+      {diff > 0 ? tr("Up {0}%", diff) : tr("Down {0}%", -diff)}
     </span>
   )
 }
@@ -39,13 +39,13 @@ function Change({ now, before }: { now: number; before: number }) {
 function Tiles({ s }: { s: DomainStats }) {
   const { total: t, previous: p } = s
   const tiles = [
-    { label: tr("Email masuk"), value: number(t.mails), note: <Change now={t.mails} before={p.mails} /> },
-    { label: "Spam", value: percent(t.spam, t.mails), note: tr("{0} email, sebelumnya {1}", number(t.spam), number(p.spam)) },
-    { label: tr("Ditolak"), value: number(t.rejected), note: tr("Ke alamat yang tidak terdaftar") },
+    { label: tr("Received##mail"), value: number(t.mails), note: <Change now={t.mails} before={p.mails} /> },
+    { label: "Spam", value: percent(t.spam, t.mails), note: tr("{0} emails, {1} before", number(t.spam), number(p.spam)) },
+    { label: tr("Rejected"), value: number(t.rejected), note: tr("To addresses that do not exist") },
     {
-      label: tr("Waktu sampai"),
+      label: tr("Delivery time"),
       value: t.delay === null ? "-" : duration(t.delay),
-      note: t.delay === null ? tr("Dicatat mulai email berikutnya") : t.late > 0 ? tr("{0} sempat tertahan, paling lama {1}", number(t.late), duration(t.slowest ?? 0)) : tr("Rata-rata, tidak ada yang tertahan"),
+      note: t.delay === null ? tr("Recorded from the next email on") : t.late > 0 ? tr("{0} were held up, {1} at most", number(t.late), duration(t.slowest ?? 0)) : tr("Average, nothing was held up"),
     },
   ]
   return (
@@ -61,7 +61,7 @@ function Tiles({ s }: { s: DomainStats }) {
   )
 }
 
-/** Jalan email domain ini: akun, jalur, server, penyimpanan. */
+/** The mail route of this domain: account, tunnel, server, storage. */
 function Path({ source: id }: { source: string | null }) {
   const { status, summary, go } = useWorkspace()
   if (!status?.tunnels || !status.sources) return null
@@ -71,23 +71,23 @@ function Path({ source: id }: { source: string | null }) {
   const line = tunnel && tunnelState(tunnel)
   const places = tunnel?.status?.locations.length ?? 0
   const stops: { icon: LucideIcon; title: string; tone: Tone; text: string }[] = [
-    { icon: CloudIcon, title: source?.name ?? tr("Akun Cloudflare"), tone: account?.tone ?? "todo", text: account?.text ?? tr("Belum masuk akun mana pun") },
+    { icon: CloudIcon, title: source?.name ?? tr("Cloudflare accounts"), tone: account?.tone ?? "todo", text: account?.text ?? tr("Not in any account yet") },
     {
       icon: WaypointsIcon,
-      title: tunnel ? tr("Jalur {0}", tunnel.name) : tr("Jalur masuk"),
+      title: tunnel ? tr("Tunnel {0}##short", tunnel.name) : tr("Tunnel"),
       tone: line?.tone ?? "off",
-      text: line ? (places > 0 ? `${line.text} · ${tr("{0} sambungan", places)}` : line.text) : tr("Belum dipasang"),
+      text: line ? (places > 0 ? `${line.text} · ${tr("{0} connection|{0} connections", places)}` : line.text) : tr("Not set up"),
     },
-    { icon: InboxIcon, title: tr("Server Mailto"), tone: "ok", text: summary ? tr("Menyala sejak {0}", ago(summary.server.started)) : tr("Menyala") },
-    { icon: HardDriveIcon, title: tr("Penyimpanan"), tone: status.storage ? "ok" : "bad", text: status.storage ? tr("Siap") : tr("Tidak menyala") },
+    { icon: InboxIcon, title: tr("Mailto server"), tone: "ok", text: summary ? tr("Started {0}", ago(summary.server.started)) : tr("On") },
+    { icon: HardDriveIcon, title: tr("Storage"), tone: status.storage ? "ok" : "bad", text: status.storage ? tr("Ready") : tr("Not running") },
   ]
   return (
     <Panel
       boxed
-      title={tr("Jalan email saat ini")}
+      title={tr("Mail route right now")}
       action={
         <Button variant="outline" size="sm" onClick={() => go("tunnels")}>
-          {tr("Atur jalur")}
+          {tr("Manage tunnels")}
         </Button>
       }
     >
@@ -117,13 +117,13 @@ function Storage({ s, days }: { s: DomainStats; days: number }) {
   const top = s.addresses.filter((a) => a.bytes > 0).sort((a, b) => b.bytes - a.bytes)
   const rest = top.slice(6).reduce((n, a) => n + a.bytes, 0)
   const facts = [
-    [tr("Terpakai"), fileSize(storage.bytes), storage.all_bytes ? tr("{0} dari semua domain", percent(storage.bytes, storage.all_bytes)) : tr("{0} email", number(storage.mails))],
-    [tr("Bertambah"), fileSize(added), tr("Sekitar {0} per bulan", fileSize(Math.round(perDay * 30)))],
-    [tr("Email berlampiran"), fileSize(storage.file_bytes), tr("{0} dari yang terpakai", percent(storage.file_bytes, storage.bytes))],
-    [tr("Spam tersimpan"), fileSize(storage.spam_bytes), tr("Email terbesar {0}", fileSize(storage.largest))],
+    [tr("Used"), fileSize(storage.bytes), storage.all_bytes ? tr("{0} of all domains", percent(storage.bytes, storage.all_bytes)) : tr("{0} email|{0} emails", number(storage.mails))],
+    [tr("Added"), fileSize(added), tr("About {0} per month", fileSize(Math.round(perDay * 30)))],
+    [tr("Mail with attachments"), fileSize(storage.file_bytes), tr("{0} of what is used", percent(storage.file_bytes, storage.bytes))],
+    [tr("Stored spam"), fileSize(storage.spam_bytes), tr("Largest email {0}", fileSize(storage.largest))],
   ]
   return (
-    <Panel boxed title={tr("Penyimpanan")} description={tr("Ruang yang dipakai email domain ini sejak awal.")}>
+    <Panel boxed title={tr("Storage")} description={tr("Space used by all mail this domain ever received.")}>
       <dl className="grid grid-cols-2 gap-4 @3xl:grid-cols-4">
         {facts.map(([label, value, note]) => (
           <div key={label}>
@@ -135,24 +135,24 @@ function Storage({ s, days }: { s: DomainStats; days: number }) {
       </dl>
       <div className="grid gap-6 border-t pt-4 @3xl:grid-cols-2">
         <Columns
-          title={tr("Total terpakai per hari")}
-          names={[tr("Terpakai")]}
+          title={tr("Total used per day")}
+          names={[tr("Used")]}
           data={s.days.map((d, i) => ({ label: dayLabel(d.day), values: [running[i]] }))}
           format={fileSize}
           height="h-32"
-          unit={tr("Hari")}
-          empty={tr("Belum ada email tersimpan.")}
+          unit={tr("Day")}
+          empty={tr("No stored mail yet.")}
         />
         <div className="flex flex-col gap-3">
-          <h3 className="text-sm font-medium">{tr("Pemakaian per alamat")}</h3>
+          <h3 className="text-sm font-medium">{tr("Use per address")}</h3>
           {top.length === 0 ? (
-            <p className="text-sm text-muted-foreground">{tr("Belum ada email tersimpan.")}</p>
+            <p className="text-sm text-muted-foreground">{tr("No stored mail yet.")}</p>
           ) : (
             <Bars
               format={fileSize}
               items={[
-                ...top.slice(0, 6).map((a) => ({ name: a.address, value: a.bytes, note: tr("{0} email", number(a.stored)) })),
-                ...(rest > 0 ? [{ name: tr("{0} alamat lain", top.length - 6), value: rest }] : []),
+                ...top.slice(0, 6).map((a) => ({ name: a.address, value: a.bytes, note: tr("{0} email|{0} emails", number(a.stored)) })),
+                ...(rest > 0 ? [{ name: tr("{0} other address|{0} other addresses", top.length - 6), value: rest }] : []),
               ]}
             />
           )}
@@ -168,20 +168,20 @@ function Addresses({ data, domain, stats }: { data: Overview; domain: string; st
   const list = data.addresses.filter((a) => a.domain === domain)
   return (
     <Panel
-      title={tr("Alamat dan pembacanya")}
-      description={tr("Hanya alamat di daftar ini yang menerima email.")}
+      title={tr("Addresses and readers")}
+      description={tr("Only addresses on this list receive mail.")}
       action={
         <div className="flex flex-wrap justify-end gap-2">
           <Button variant="outline" onClick={() => open({ kind: "address", domain })}>
-            <PlusIcon /> {tr("Grup")}
+            <PlusIcon /> {tr("Group")}
           </Button>
           <Button variant="outline" onClick={() => open({ kind: "person", domain })}>
-            <UserPlusIcon /> {tr("Orang##satu")}
+            <UserPlusIcon /> {tr("Person")}
           </Button>
         </div>
       }
     >
-      {list.length === 0 && <p className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">{tr("Belum ada alamat. Email ke domain ini ditolak sampai ada alamatnya.")}</p>}
+      {list.length === 0 && <p className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">{tr("No addresses yet. Mail to this domain is rejected until it has one.")}</p>}
       <ul className="divide-y rounded-xl border empty:hidden">
         {list.map((a) => {
           const n = found.get(a.address)
@@ -194,22 +194,22 @@ function Addresses({ data, domain, stats }: { data: Overview; domain: string; st
                 <p className="font-medium wrap-anywhere">{a.address}</p>
                 <p className="text-xs text-muted-foreground">
                   {a.primary
-                    ? tr("Email utama {0}", readers[0] ?? "")
-                    : [a.name, readers.length > 0 ? tr("Dibaca {0}", readers.join(", ")) : tr("Belum ada yang bisa membacanya.")].filter(Boolean).join(" · ")}
+                    ? tr("Primary email of {0}", readers[0] ?? "")
+                    : [a.name, readers.length > 0 ? tr("Read by {0}", readers.join(", ")) : tr("Nobody can read it yet.")].filter(Boolean).join(" · ")}
                 </p>
               </div>
               <p className="text-xs text-muted-foreground tabular-nums @2xl:w-56 @2xl:text-right">
-                {n && n.mails > 0 ? tr("{0} email, {1} spam", number(n.mails), number(n.spam)) : tr("Tidak ada email")}
+                {n && n.mails > 0 ? tr("{0} emails, {1} spam", number(n.mails), number(n.spam)) : tr("No mail")}
                 <br />
-                {n?.last_mail ? tr("Terakhir {0}", ago(n.last_mail)) : tr("Belum pernah menerima email")}
+                {n?.last_mail ? tr("Last {0}", ago(n.last_mail)) : tr("Has not received mail yet")}
               </p>
               <div className="flex">
                 <Button
                   variant="ghost"
                   size="icon"
                   disabled={a.primary && !owner}
-                  aria-label={tr("Ubah {0}", a.address)}
-                  title={tr("Ubah")}
+                  aria-label={tr("Edit {0}", a.address)}
+                  title={tr("Edit")}
                   onClick={() => (a.primary ? owner && open({ kind: "person", member: owner }) : open({ kind: "address", address: a.address }))}
                 >
                   <PencilIcon />
@@ -219,8 +219,8 @@ function Addresses({ data, domain, stats }: { data: Overview; domain: string; st
                   size="icon"
                   className="text-destructive"
                   disabled={a.primary}
-                  aria-label={tr("Hapus {0}", a.address)}
-                  title={a.primary ? tr("Email utama ikut terhapus bersama orangnya") : tr("Hapus")}
+                  aria-label={tr("Delete {0}", a.address)}
+                  title={a.primary ? tr("A primary email is removed together with its person") : tr("Delete")}
                   onClick={() => open({ kind: "confirm", ask: deleteAddress(a.address, reload) })}
                 >
                   <Trash2Icon />
@@ -235,9 +235,9 @@ function Addresses({ data, domain, stats }: { data: Overview; domain: string; st
 }
 
 const VERIFIED: Record<string, { label: string; tone: Tone }> = {
-  pass: { label: tr("Pengirimnya terbukti asli"), tone: "ok" },
-  fail: { label: tr("Alamat pengirim kemungkinan palsu"), tone: "bad" },
-  unknown: { label: tr("Tidak bisa diperiksa"), tone: "off" },
+  pass: { label: tr("Sender proven genuine"), tone: "ok" },
+  fail: { label: tr("Sender address probably forged"), tone: "bad" },
+  unknown: { label: tr("Could not be checked"), tone: "off" },
 }
 
 export function WorkspaceDetail({ data, domain }: { data: Overview; domain: string }) {
@@ -251,18 +251,18 @@ export function WorkspaceDetail({ data, domain }: { data: Overview; domain: stri
   const state = domainHealth({ source: info?.source ?? null, last_mail: s.last_mail }, status)
   const empty = data.addresses.every((a) => a.domain !== domain)
   const menu: MenuEntry[] = [
-    { label: tr("Panduan menghubungkan"), run: () => go("connect", domain) },
+    { label: tr("Connection guide"), run: () => go("connect", domain) },
     ...(status?.sources ?? [])
       .filter((x) => x.id !== info?.source)
       .map((x) => ({
-        label: tr("Pindahkan ke {0}", x.name),
+        label: tr("Move to {0}", x.name),
         run: () =>
           open({
             kind: "confirm",
             ask: {
-              title: tr("Pindahkan {0} ke {1}?", domain, x.name),
-              text: tr("Ini hanya mengubah susunan di Mailto. Domainnya sendiri dipindah lewat Cloudflare."),
-              action: tr("Pindahkan"),
+              title: tr("Move {0} to {1}?", domain, x.name),
+              text: tr("This only changes how things are arranged in Mailto. The domain itself is moved in Cloudflare."),
+              action: tr("Move"),
               run: async () => {
                 await api.admin.moveDomain(domain, x.id)
                 await reloadAll()
@@ -271,15 +271,15 @@ export function WorkspaceDetail({ data, domain }: { data: Overview; domain: stri
           }),
       })),
     {
-      label: tr("Hapus domain"),
+      label: tr("Delete domain"),
       danger: true,
       run: () =>
         open({
           kind: "confirm",
           ask: {
-            title: tr("Hapus domain {0}?", domain),
-            text: empty ? tr("Email baru ke domain ini ditolak. Pengaturan di Cloudflare tidak ikut berubah.") : tr("Hapus dulu semua alamat di domain ini, baru domainnya bisa dihapus."),
-            action: tr("Hapus"),
+            title: tr("Delete domain {0}?", domain),
+            text: empty ? tr("New mail to this domain is rejected. Your Cloudflare settings do not change.") : tr("Delete all addresses in this domain first, then the domain can be deleted."),
+            action: tr("Delete"),
             run: async () => {
               await api.admin.deleteDomain(domain)
               go("workspace")
@@ -297,7 +297,7 @@ export function WorkspaceDetail({ data, domain }: { data: Overview; domain: stri
         <p role="status" className="flex flex-1 basis-60 items-center gap-2 text-sm">
           <StatusIcon tone={state.tone} /> {state.text}
         </p>
-        <div className="flex rounded-lg border p-0.5" role="group" aria-label={tr("Rentang waktu")}>
+        <div className="flex rounded-lg border p-0.5" role="group" aria-label={tr("Time range")}>
           {RANGES.map((r) => (
             <button
               key={r}
@@ -306,11 +306,11 @@ export function WorkspaceDetail({ data, domain }: { data: Overview; domain: stri
               onClick={() => setDays(r)}
               className="rounded-md px-2.5 py-1 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50 aria-pressed:bg-accent aria-pressed:font-medium"
             >
-              {tr("{0} hari", r)}
+              {tr("{0} day|{0} days", r)}
             </button>
           ))}
         </div>
-        {owner && <Menu label={tr("Menu domain {0}", domain)} items={menu} />}
+        {owner && <Menu label={tr("Menu for domain {0}", domain)} items={menu} />}
       </div>
       <FormError>{error}</FormError>
 
@@ -320,30 +320,30 @@ export function WorkspaceDetail({ data, domain }: { data: Overview; domain: stri
 
         <section className="rounded-xl border p-4 sm:p-5">
           <Columns
-            title={tr("Email masuk per hari")}
-            names={[tr("Bukan spam"), "Spam"]}
+            title={tr("Mail received per day")}
+            names={[tr("Not spam"), "Spam"]}
             data={s.days.map((d) => ({ label: dayLabel(d.day), values: [d.mails - d.spam, d.spam] }))}
             format={number}
-            unit={tr("Hari")}
-            empty={tr("Belum ada email di rentang ini.")}
+            unit={tr("Day")}
+            empty={tr("No mail in this range.")}
           />
         </section>
 
         <div className="grid gap-6 @3xl:grid-cols-2">
           <section className="rounded-xl border p-4 sm:p-5">
             <Columns
-              title={tr("Jam ramai")}
+              title={tr("Busy hours")}
               names={["Email"]}
               data={s.hours.map((n, h) => ({ label: hour(h), values: [n] }))}
               format={number}
               height="h-32"
-              unit={tr("Jam")}
-              empty={tr("Belum ada email di rentang ini.")}
+              unit={tr("Hour")}
+              empty={tr("No mail in this range.")}
             >
-              {s.total.mails > 0 && <p className="text-sm text-muted-foreground">{tr("Paling ramai sekitar jam {0}.", hour(busiest))}</p>}
+              {s.total.mails > 0 && <p className="text-sm text-muted-foreground">{tr("Busiest around {0}.", hour(busiest))}</p>}
             </Columns>
           </section>
-          <Panel boxed title={tr("Keamanan")} description={tr("Dari {0} email di rentang ini.", number(s.total.mails))}>
+          <Panel boxed title={tr("Security")} description={tr("From {0} emails in this range.", number(s.total.mails))}>
             <ul className="flex flex-col gap-2 text-sm">
               {Object.entries(VERIFIED).map(([id, v]) => {
                 const n = s.verified.find((x) => x.name === id)?.count ?? 0
@@ -357,9 +357,9 @@ export function WorkspaceDetail({ data, domain }: { data: Overview; domain: stri
               })}
             </ul>
             <div className="flex flex-col gap-3 border-t pt-4">
-              <h3 className="text-sm font-medium">{tr("Kenapa masuk Spam")}</h3>
+              <h3 className="text-sm font-medium">{tr("Why mail went to Spam")}</h3>
               {s.reasons.length === 0 ? (
-                <p className="text-sm text-muted-foreground">{s.total.spam > 0 ? tr("Semuanya ditandai spam dengan tangan.") : tr("Tidak ada spam di rentang ini.")}</p>
+                <p className="text-sm text-muted-foreground">{s.total.spam > 0 ? tr("All of it was marked as spam by hand.") : tr("No spam in this range.")}</p>
               ) : (
                 <Bars format={number} items={s.reasons.slice(0, 5).map((r) => ({ name: fromServer(r.name), value: r.count }))} />
               )}

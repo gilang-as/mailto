@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import { tr } from "@/lib/i18n"
 
-/** Satu bagian tampilan tiruan. `hit` menandai yang diklik atau diisi pada gambar itu. */
+/** One part of the mock screen. `hit` marks what is clicked or filled in on that picture. */
 type Part = {
   as: "button" | "input" | "row" | "tab" | "toggle" | "code" | "text"
   text: string
@@ -15,7 +15,7 @@ type Part = {
 }
 
 export type Frame = {
-  /** Letak menu, dari kiri ke kanan. */
+  /** Where the menu is, from left to right. */
   menu: string[]
   parts: Part[]
   caption: string
@@ -78,7 +78,7 @@ function PartView({ part, hit }: { part: Part; hit: Ref<HTMLSpanElement> }) {
   }
 }
 
-/** Ilustrasi bergerak dari dashboard Cloudflare. Berhenti sendiri kalau perangkat meminta gerakan dikurangi. */
+/** Animated illustrations of the Cloudflare dashboard. They stop by themselves if the device asks for reduced motion. */
 export function GuideScene({ frames }: { frames: Frame[] }) {
   const [index, setIndex] = useState(0)
   const [playing, setPlaying] = useState(() => !matchMedia("(prefers-reduced-motion: reduce)").matches)
@@ -93,7 +93,7 @@ export function GuideScene({ frames }: { frames: Frame[] }) {
     return () => clearTimeout(timer)
   }, [playing, index, frames.length])
 
-  // Kursor diletakkan dari posisi elemen yang sebenarnya, jadi tetap pas di layar sempit.
+  // The cursor is placed from the real position of the element, so it stays right on narrow screens.
   useLayoutEffect(() => {
     const box = stage.current
     if (!box) return
@@ -161,13 +161,13 @@ export function GuideScene({ frames }: { frames: Frame[] }) {
         </p>
         {frames.length > 1 && (
           <div className="flex shrink-0">
-            <Button variant="ghost" size="icon" aria-label={tr("Gambar sebelumnya")} onClick={() => show(index - 1)}>
+            <Button variant="ghost" size="icon" aria-label={tr("Previous picture")} onClick={() => show(index - 1)}>
               <ChevronLeftIcon />
             </Button>
-            <Button variant="ghost" size="icon" aria-label={playing ? tr("Jeda animasi") : tr("Putar animasi")} onClick={() => setPlaying(!playing)}>
+            <Button variant="ghost" size="icon" aria-label={playing ? tr("Pause animation") : tr("Play animation")} onClick={() => setPlaying(!playing)}>
               {playing ? <PauseIcon /> : <PlayIcon />}
             </Button>
-            <Button variant="ghost" size="icon" aria-label={tr("Gambar berikutnya")} onClick={() => show(index + 1)}>
+            <Button variant="ghost" size="icon" aria-label={tr("Next picture")} onClick={() => show(index + 1)}>
               <ChevronRightIcon />
             </Button>
           </div>

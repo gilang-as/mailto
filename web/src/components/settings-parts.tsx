@@ -66,7 +66,7 @@ export function CopyField({ label, value }: { label: string; value: string }) {
   )
 }
 
-/** Huruf depan nama. Selalu didampingi namanya sendiri, kecuali `label` diisi. */
+/** The initials of a name. Always next to the name itself, unless `label` is set. */
 export function Avatar({ name, label, className }: { name: string; label?: boolean; className?: string }) {
   return (
     <span
@@ -81,7 +81,7 @@ export function Avatar({ name, label, className }: { name: string; label?: boole
   )
 }
 
-/** Isi yang membuka dan menutup dengan halus. */
+/** Content that opens and closes smoothly. */
 export function Collapse({ open, id, children }: { open: boolean; id?: string; children: ReactNode }) {
   return (
     <div
@@ -97,7 +97,7 @@ export function Collapse({ open, id, children }: { open: boolean; id?: string; c
 export function Technical({ text }: { text: string }) {
   return (
     <details className="mt-1 text-xs">
-      <summary className="w-fit cursor-pointer text-muted-foreground hover:text-foreground">{tr("Detail teknis")}</summary>
+      <summary className="w-fit cursor-pointer text-muted-foreground hover:text-foreground">{tr("Technical details")}</summary>
       <code className="mt-1 block rounded bg-muted p-2 font-mono wrap-anywhere">{text}</code>
     </details>
   )
@@ -126,7 +126,7 @@ export function Menu({ label, items, className }: { label: string; items: MenuEn
 
 export type Ask = { title: string; text: string; action: string; run: () => Promise<unknown> }
 
-/** Dialog tetap terbuka kalau gagal, supaya pesannya terbaca. */
+/** The dialog stays open on failure, so its message can be read. */
 export function Confirm({ ask, onClose }: { ask: Ask | null; onClose: () => void }) {
   const form = useSubmit(async () => {
     await ask?.run()
@@ -141,7 +141,7 @@ export function Confirm({ ask, onClose }: { ask: Ask | null; onClose: () => void
         </AlertDialogHeader>
         <FormError>{form.error}</FormError>
         <AlertDialogFooter>
-          <AlertDialogCancel>{tr("Batal")}</AlertDialogCancel>
+          <AlertDialogCancel>{tr("Cancel")}</AlertDialogCancel>
           <AlertDialogAction
             disabled={form.busy}
             onClick={(e) => {

@@ -21,7 +21,7 @@ function TagForm({ tag, suggested, onDone }: { tag?: Tag; suggested: TagColor; o
   const [name, setName] = useState(tag?.name ?? "")
   const [picked, setPicked] = useState<TagColor | null>(tag?.color ?? null)
   const color = picked ?? suggested
-  // Dirinya dan semua yang di bawahnya tidak bisa menjadi induk, begitu juga yang membuat susunannya terlalu dalam.
+  // A tag and everything below it cannot become its parent, and neither can one that would nest too deep.
   const nodes = flatTags(tagTree(tags))
   const self = nodes.find((n) => n.tag.id === tag?.id)
   const own = self ? flatTags([self]) : []
@@ -43,21 +43,21 @@ function TagForm({ tag, suggested, onDone }: { tag?: Tag; suggested: TagColor; o
       }}
     >
       <div className="flex gap-2">
-        <Input className="h-9" value={name} onChange={(e) => setName(e.target.value)} placeholder={tr("Nama tag, misalnya Tagihan")} aria-label={tr("Nama tag")} maxLength={30} required autoFocus={!!tag} />
+        <Input className="h-9" value={name} onChange={(e) => setName(e.target.value)} placeholder={tr("Tag name, for example Invoices")} aria-label={tr("Tag name")} maxLength={30} required autoFocus={!!tag} />
         {onDone && (
           <Button type="button" variant="ghost" className="h-9" onClick={onDone}>
-            {tr("Batal")}
+            {tr("Cancel")}
           </Button>
         )}
         <Button type="submit" className="h-9" disabled={form.busy}>
-          {tag ? tr("Simpan") : tr("Buat tag")}
+          {tag ? tr("Save") : tr("Create tag")}
         </Button>
       </div>
       {parents.length > 0 && (
         <label className="flex items-center gap-3 text-sm">
-          <span className="shrink-0">{tr("Di bawah tag")}</span>
+          <span className="shrink-0">{tr("Under tag")}</span>
           <select className={SELECT} value={parent ?? ""} onChange={(e) => setParent(e.target.value ? Number(e.target.value) : null)}>
-            <option value="">{tr("Tidak ada, tag utama")}</option>
+            <option value="">{tr("None, top-level tag")}</option>
             {parents.map((n) => (
               <option key={n.tag.id} value={n.tag.id}>
                 {tagPath(tags, n.tag)}
@@ -66,7 +66,7 @@ function TagForm({ tag, suggested, onDone }: { tag?: Tag; suggested: TagColor; o
           </select>
         </label>
       )}
-      <div className="flex flex-wrap gap-1" role="group" aria-label={tr("Warna tag")}>
+      <div className="flex flex-wrap gap-1" role="group" aria-label={tr("Tag color")}>
         {COLORS.map((c) => (
           <button
             key={c}
@@ -87,10 +87,10 @@ function TagForm({ tag, suggested, onDone }: { tag?: Tag; suggested: TagColor; o
 }
 
 function describe(f: TagFilter) {
-  return [f.sender && tr("Dari {0}", f.sender), f.recipient && tr("Ke {0}", f.recipient), f.words && tr("Berisi \"{0}\"", f.words)].filter(Boolean).join(" + ")
+  return [f.sender && tr("From {0}", f.sender), f.recipient && tr("To {0}", f.recipient), f.words && tr("Contains \"{0}\"", f.words)].filter(Boolean).join(" + ")
 }
 
-/** `editing`: filter yang diubah beserta tagnya. Kosong berarti membuat yang baru. */
+/** `editing`: the filter being changed and its tag. Empty means creating a new one. */
 function FilterForm({ tags, sender: initial = "", editing, onDone }: { tags: Tag[]; sender?: string; editing?: { tag: Tag; filter: TagFilter }; onDone?: () => void }) {
   const old = editing?.filter
   const { reloadTags } = useWorkspace()
@@ -113,7 +113,7 @@ function FilterForm({ tags, sender: initial = "", editing, onDone }: { tags: Tag
     setSender("")
     setRecipient("")
     setWords("")
-    setResult(existing ? tr("Filter tersimpan. {0} email lama ikut diberi tag.", tagged) : tr("Filter tersimpan untuk email berikutnya."))
+    setResult(existing ? tr("Filter saved. {0} existing email was tagged.|Filter saved. {0} existing emails were tagged.", tagged) : tr("Filter saved for new mail."))
   })
   return (
     <form
@@ -124,20 +124,20 @@ function FilterForm({ tags, sender: initial = "", editing, onDone }: { tags: Tag
       }}
     >
       <div className="grid gap-4 @lg:grid-cols-2">
-        <Field label={tr("Pengirim")} value={sender} onChange={(e) => setSender(e.target.value)} placeholder={tr("nama@contoh.com atau @contoh.com")} maxLength={200} />
+        <Field label={tr("Sender")} value={sender} onChange={(e) => setSender(e.target.value)} placeholder={tr("name@example.com or @example.com")} maxLength={200} />
         <label className="flex flex-col gap-1.5 text-sm font-medium">
-          {tr("Alamat tujuan")}
+          {tr("Sent to")}
           <select className={cn(SELECT, "font-normal")} value={recipient} onChange={(e) => setRecipient(e.target.value)}>
-            <option value="">{tr("Semua alamatku")}</option>
-            {/* Alamat yang sudah dilepas dari akun ini tetap tampil, supaya tidak diam-diam berubah. */}
+            <option value="">{tr("All my addresses")}</option>
+            {/* Addresses that were removed from this account stay visible, so nothing changes silently. */}
             {[...new Set([...addresses, ...(recipient ? [recipient] : [])])].map((a) => (
               <option key={a}>{a}</option>
             ))}
           </select>
         </label>
-        <Field label={tr("Kata di subjek atau isi")} value={words} onChange={(e) => setWords(e.target.value)} placeholder={tr("misalnya invoice")} maxLength={200} />
+        <Field label={tr("Words in the subject or body")} value={words} onChange={(e) => setWords(e.target.value)} placeholder={tr("for example invoice")} maxLength={200} />
         <label className="flex flex-col gap-1.5 text-sm font-medium">
-          {tr("Beri tag")}
+          {tr("Add tag")}
           <select className={cn(SELECT, "font-normal")} value={chosen} onChange={(e) => setTag(Number(e.target.value))}>
             {flatTags(tagTree(tags)).map(({ tag: t }) => (
               <option key={t.id} value={t.id}>
@@ -150,20 +150,20 @@ function FilterForm({ tags, sender: initial = "", editing, onDone }: { tags: Tag
       <div className="flex flex-wrap items-center justify-between gap-3">
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" className="size-4 accent-primary" checked={existing} onChange={(e) => setExisting(e.target.checked)} />
-          {tr("Terapkan juga ke email yang sudah ada")}
+          {tr("Also apply to existing mail")}
         </label>
         <div className="ml-auto flex gap-2">
           {onDone && (
             <Button type="button" variant="ghost" className="h-9" onClick={onDone}>
-              {tr("Batal")}
+              {tr("Cancel")}
             </Button>
           )}
           <Button type="submit" className="h-9" disabled={form.busy || !(sender.trim() || recipient || words.trim())}>
-            {old ? null : <PlusIcon />} {old ? tr("Simpan") : tr("Tambah filter")}
+            {old ? null : <PlusIcon />} {old ? tr("Save") : tr("Add filter")}
           </Button>
         </div>
       </div>
-      {old && <p className="text-xs text-muted-foreground">{tr("Tag yang sudah terpasang di email lama tidak dilepas.")}</p>}
+      {old && <p className="text-xs text-muted-foreground">{tr("Tags already on existing mail are not removed.")}</p>}
       <FormError>{form.error}</FormError>
       {result && (
         <p role="status" className="text-sm text-muted-foreground">
@@ -192,10 +192,10 @@ function FilterRow({ tags, tag, filter }: { tags: Tag[]; tag: Tag; filter: TagFi
       <div className="flex items-center gap-3">
         <span className="min-w-0 flex-1 wrap-anywhere">{describe(filter)}</span>
         <TagChip tag={tag} className="shrink-0" />
-        <Button variant="ghost" size="icon" className="-mr-2" aria-label={tr("Ubah filter {0}", describe(filter))} onClick={() => setEditing(true)}>
+        <Button variant="ghost" size="icon" className="-mr-2" aria-label={tr("Edit filter {0}", describe(filter))} onClick={() => setEditing(true)}>
           <PencilIcon />
         </Button>
-        <Button variant="ghost" size="icon" disabled={removal.busy} aria-label={tr("Hapus filter {0}", describe(filter))} onClick={() => void removal.submit()}>
+        <Button variant="ghost" size="icon" disabled={removal.busy} aria-label={tr("Delete filter {0}", describe(filter))} onClick={() => void removal.submit()}>
           <Trash2Icon />
         </Button>
       </div>
@@ -204,14 +204,14 @@ function FilterRow({ tags, tag, filter }: { tags: Tag[]; tag: Tag; filter: TagFi
   )
 }
 
-/** `sender`: pengirim dari email yang sedang dibuka, supaya filternya tinggal disimpan. */
+/** `sender`: the sender of the open email, so the filter only has to be saved. */
 export function SettingsTags({ sender }: { sender: string | null }) {
   const { tags, reloadTags, open } = useWorkspace()
   const [editing, setEditing] = useState<number | null>(null)
   const filters = tags.flatMap((tag) => tag.filters.map((filter) => ({ tag, filter })))
   return (
     <>
-      <Panel boxed title={tr("Tag")} description={tr("Penanda untuk mengelompokkan email. Hanya kamu yang melihatnya.")}>
+      <Panel boxed title={tr("Tags")} description={tr("Labels for grouping your mail. Only you can see them.")}>
         {tags.length > 0 && (
           <ul className="divide-y rounded-xl border">
             {flatTags(tagTree(tags)).map(({ tag: t, depth }) => (
@@ -225,19 +225,19 @@ export function SettingsTags({ sender }: { sender: string | null }) {
                     <TagDot color={t.color} />
                     <span className="min-w-0 flex-1 truncate font-medium">{t.name}</span>
                     <Menu
-                      label={tr("Tindakan untuk {0}", t.name)}
+                      label={tr("Actions for {0}", t.name)}
                       items={[
-                        { label: tr("Ubah"), run: () => setEditing(t.id) },
+                        { label: tr("Edit"), run: () => setEditing(t.id) },
                         {
-                          label: tr("Hapus"),
+                          label: tr("Delete"),
                           danger: true,
                           run: () =>
                             open({
                               kind: "confirm",
                               ask: {
-                                title: tr("Hapus tag {0}?", t.name),
-                                text: tags.some((c) => c.parent === t.id) ? tr("Filternya ikut terhapus. Tag di bawahnya naik menjadi tag utama, dan emailnya tetap ada.") : tr("Filternya ikut terhapus. Emailnya tetap ada."),
-                                action: tr("Hapus"),
+                                title: tr("Delete the tag {0}?", t.name),
+                                text: tags.some((c) => c.parent === t.id) ? tr("Its filters are deleted too. Tags under it become top-level tags, and your emails stay.") : tr("Its filters are deleted too. Your emails stay."),
+                                action: tr("Delete"),
                                 run: async () => {
                                   await api.deleteTag(t.id)
                                   await reloadTags()
@@ -256,8 +256,8 @@ export function SettingsTags({ sender }: { sender: string | null }) {
         <TagForm suggested={COLORS[tags.length % COLORS.length]} />
       </Panel>
 
-      <Panel boxed title={tr("Filter otomatis")} description={tr("Email yang cocok langsung diberi tag saat datang. Kalau mengisi beberapa syarat, semuanya harus cocok.")}>
-        {tags.length === 0 ? <p className="text-sm">{tr("Buat satu tag dulu di atas.")}</p> : <FilterForm key={sender} tags={tags} sender={sender ?? undefined} />}
+      <Panel boxed title={tr("Automatic filters")} description={tr("Matching mail is tagged as it arrives. If you fill in more than one condition, all of them must match.")}>
+        {tags.length === 0 ? <p className="text-sm">{tr("Create a tag above first.")}</p> : <FilterForm key={sender} tags={tags} sender={sender ?? undefined} />}
         {filters.length > 0 && (
           <ul className="divide-y rounded-xl border">
             {filters.map(({ tag, filter }) => (

@@ -1,4 +1,4 @@
-// Kode yang disalin dari dashboard, dijalankan apa adanya: database kosong, tanpa TARGETS, ke server sungguhan.
+// The code copied from the dashboard, run as it is: an empty database, without TARGETS, against a real server.
 import { Database } from "bun:sqlite"
 import { afterAll, beforeAll, expect, test } from "bun:test"
 import { readFileSync, writeFileSync } from "node:fs"
@@ -14,7 +14,7 @@ beforeAll(async () => {
   server.storage = `http://127.0.0.1:${storage.port}`
   await server.start()
   boss = new Client(server.ui)
-  await boss.post("/api/setup", { code: server.setupCode(), name: "Bos", email: "bos@luar.net", password: "sandi-untuk-tes" })
+  await boss.post("/api/setup", { code: server.setupCode(), name: "Boss", email: "boss@outside.net", password: "password-for-tests" })
 })
 afterAll(async () => {
   globalThis.fetch = realFetch
@@ -22,7 +22,7 @@ afterAll(async () => {
   await server.remove()
 })
 
-test("salin, tempel, lalu email masuk; kode baru menggantikan yang lama", async () => {
+test("copy, paste, then mail arrives; new code replaces the old", async () => {
   const made = (await boss.post("/api/admin/sources", { name: "Toko", tunnel: null, domains: ["domainku.com"] })).body
   await boss.post("/api/admin/addresses", { address: "cs@domainku.com", users: [1] })
 
@@ -49,9 +49,9 @@ test("salin, tempel, lalu email masuk; kode baru menggantikan yang lama", async 
     return (await import(file)).default
   }
   const receive = async (worker: any, to: string) => {
-    const body = "From: a@luar.com\r\nSubject: hai\r\n\r\nisi"
+    const body = "From: a@outside.com\r\nSubject: hi\r\n\r\nbody"
     let refused = "", sent: Promise<unknown> | undefined
-    const message = { from: "a@luar.com", to, headers: new Headers({ from: "a@luar.com" }), rawSize: body.length, raw: new Response(body).body, setReject: (r: string) => void (refused = r) }
+    const message = { from: "a@outside.com", to, headers: new Headers({ from: "a@outside.com" }), rawSize: body.length, raw: new Response(body).body, setReject: (r: string) => void (refused = r) }
     await worker.email(message, env, { waitUntil: (p: Promise<unknown>) => void (sent = p) })
     await sent
     return refused
@@ -60,7 +60,7 @@ test("salin, tempel, lalu email masuk; kode baru menggantikan yang lama", async 
 
   const first = await paste(made.secret)
   expect(await receive(first, "cs@domainku.com")).toBe("")
-  expect(await receive(first, "asal@domainku.com")).toBe("Address not found")
+  expect(await receive(first, "random@domainku.com")).toBe("Address not found")
   expect(await inbox()).toBe(1)
 
   const renewed = (await boss.post(`/api/admin/sources/${made.id}/secret`)).body
@@ -68,7 +68,7 @@ test("salin, tempel, lalu email masuk; kode baru menggantikan yang lama", async 
   expect(await inbox()).toBe(2)
   expect(await receive(await paste(renewed.secret), "cs@domainku.com")).toBe("")
   expect(await inbox()).toBe(3)
-  // Setelah yang baru dipakai, kode lama tidak berlaku: emailnya menunggu di antrean, tidak hilang.
+  // Once the new one is used, the old code stops working: its mail waits in the queue and is not lost.
   await receive(first, "cs@domainku.com")
   expect(await inbox()).toBe(3)
   expect([db.query("SELECT count(*) n FROM queue").get(), files.size]).toEqual([{ n: 1 }, 1])

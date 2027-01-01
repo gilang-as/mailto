@@ -21,9 +21,9 @@ const STORAGE = "mailto:panduan-cloudflare"
 
 type Group = string
 const GROUPS: { name: Group; hint: string }[] = [
-  { name: tr("Jalur"), hint: tr("Sekali saja") },
-  { name: tr("Akun"), hint: tr("Tiap akun Cloudflare") },
-  { name: "Domain", hint: tr("Tiap domain") },
+  { name: tr("Tunnel##short"), hint: tr("Only once") },
+  { name: tr("Account"), hint: tr("Once per Cloudflare account") },
+  { name: "Domain", hint: tr("Once per domain") },
 ]
 
 type Step = {
@@ -68,7 +68,7 @@ function Snippet({ label, text, hidden }: { label: string; text: string; hidden?
   )
 }
 
-/** Menyimpan alamat ke jalur pertama, lalu bisa langsung dites. */
+/** Saves the address for the first tunnel, so it can be tested right away. */
 function HostForm({ tunnel, host, onHost, onChanged }: { tunnel: Tunnel | undefined; host: string; onHost: (v: string) => void; onChanged: () => Promise<void> }) {
   const form = useSubmit(async () => {
     if (!tunnel) return
@@ -81,8 +81,8 @@ function HostForm({ tunnel, host, onHost, onChanged }: { tunnel: Tunnel | undefi
       <div className="flex items-end gap-2">
         <div className="min-w-0 flex-1">
           <Field
-            label={tr("Alamat jalur")}
-            placeholder={tr("mail-in.domainku.com")}
+            label={tr("Tunnel address")}
+            placeholder={tr("mail-in.example.com")}
             value={host}
             onChange={(e) => onHost(e.target.value)}
             autoCapitalize="none"
@@ -92,10 +92,10 @@ function HostForm({ tunnel, host, onHost, onChanged }: { tunnel: Tunnel | undefi
           />
         </div>
         <Button type="submit" disabled={form.busy || !tunnel || saved}>
-          {saved ? tr("Tersimpan") : tr("Simpan")}
+          {saved ? tr("Saved") : tr("Save")}
         </Button>
       </div>
-      {!tunnel && <p className="text-sm text-destructive">{tr("Pasang dulu token jalurnya di langkah sebelumnya.")}</p>}
+      {!tunnel && <p className="text-sm text-destructive">{tr("Add the tunnel's token in the previous step first.")}</p>}
       <FormError>{form.error}</FormError>
       {saved && <TestTunnel tunnel={tunnel} />}
     </form>
@@ -112,13 +112,13 @@ function SecretForm({ source, onSecret }: { source: Source; onSecret: (v: string
     <form className="flex flex-col gap-3" onSubmit={form.submit}>
       <FormError>{form.error}</FormError>
       <Button type="submit" className="w-fit" disabled={form.busy}>
-        {tr("Siapkan kode untuk {0}", source.name)}
+        {tr("Prepare the code for {0}", source.name)}
       </Button>
     </form>
   )
 }
 
-/** Alamat di domain ini, dibuat tanpa keluar dari panduan. */
+/** An address in this domain, created without leaving the guide. */
 function DomainPeople({ domain }: { domain: string }) {
   const { data, open } = useWorkspace()
   const addresses = data?.addresses.filter((a) => a.domain === domain) ?? []
@@ -136,17 +136,17 @@ function DomainPeople({ domain }: { domain: string }) {
       )}
       <div className="flex flex-wrap gap-2">
         <Button type="button" variant={addresses.length === 0 ? "default" : "outline"} onClick={() => open({ kind: "person", domain })}>
-          <UserPlusIcon />{tr(" Tambah orang")}
+          <UserPlusIcon />{tr(" Add person")}
         </Button>
         <Button type="button" variant="outline" onClick={() => open({ kind: "address", domain })}>
-          <PlusIcon />{tr(" Tambah alamat bersama")}
+          <PlusIcon />{tr(" Add shared address")}
         </Button>
       </div>
     </div>
   )
 }
 
-/** Hanya menampilkan langkah yang belum beres: jalur dan akun yang sudah jalan dilewati. */
+/** Only shows the steps that are not done: tunnels and accounts that already work are skipped. */
 export function CloudflareGuide(props: { domain: DomainInfo; source: Source; secret: string; onSecret: (v: string) => void }) {
   const { source, secret, onSecret } = props
   const { status, reload: onChanged, go: openSection } = useWorkspace()
@@ -161,7 +161,7 @@ export function CloudflareGuide(props: { domain: DomainInfo; source: Source; sec
     try {
       localStorage.setItem(storage, JSON.stringify(next))
     } catch {
-      // Hanya tanda centang; panduan tetap bisa dipakai.
+      // Only the check marks; the guide still works.
     }
   }
 
@@ -172,7 +172,7 @@ export function CloudflareGuide(props: { domain: DomainInfo; source: Source; sec
   const domain = props.domain.name
   const connected = tunnels.filter(isUp).map((t) => t.name)
   const hostForm = <HostForm tunnel={tunnel} host={host} onHost={setHost} onChanged={onChanged} />
-  // Ditentukan sekali saat dibuka, supaya langkah tidak hilang begitu selesai dikerjakan.
+  // Decided once when it opens, so steps do not disappear as soon as they are done.
   const [skip] = useState(() => [
     ...(tunnel && isUp(tunnel) ? ["tunnel", "token", ...(tunnel.hostname ? ["route"] : [])] : []),
     ...(!neverSeen(source) ? ["r2", "d1", "worker", "bindings", "code", "cron"] : []),
@@ -181,49 +181,49 @@ export function CloudflareGuide(props: { domain: DomainInfo; source: Source; sec
   const all: Step[] = [
     {
       id: "tunnel",
-      group: tr("Jalur"),
-      title: tr("Buat tunnel"),
-      why: tr("Tunnel adalah jalan dari Cloudflare ke server ini, tanpa membuka port. Satu tunnel cukup untuk semua akun."),
+      group: tr("Tunnel##short"),
+      title: tr("Create a tunnel"),
+      why: tr("A tunnel is the way from Cloudflare to this server, without opening a port. One tunnel is enough for all accounts."),
       link: "https://dash.cloudflare.com/?to=/:account/tunnels",
       todo: [
-        <>{tr("Buka ")}<B>Networking › Tunnels</B>{tr(", klik ")}<B>Create Tunnel</B>.</>,
-        <>{tr("Beri nama, misalnya ")}<Code>mailto</Code>{tr(", lalu ")}<B>Create Tunnel</B>.</>,
-        <>{tr("Muncul perintah pemasangan. ")}<B>{tr("Salin perintah itu")}</B>{tr(", tapi jangan dijalankan. Nanti ditempel di Mailto.")}</>,
+        <>{tr("Open ")}<B>Networking › Tunnels</B>{tr(", click ")}<B>Create Tunnel</B>.</>,
+        <>{tr("Give it a name, for example ")}<Code>mailto</Code>{tr(", then ")}<B>Create Tunnel</B>.</>,
+        <>{tr("An install command appears. ")}<B>{tr("Copy that command")}</B>{tr(", but do not run it. You will paste it into Mailto.")}</>,
       ],
       frames: [
-        { menu: ["Networking", "Tunnels"], parts: [{ as: "text", text: tr("Belum ada tunnel") }, { as: "button", text: "Create Tunnel", hit: true }], caption: tr("Klik Create Tunnel.") },
-        { menu: ["Networking", "Tunnels"], parts: [{ as: "input", text: "Tunnel name", value: "mailto", hit: true }, { as: "button", text: "Create Tunnel" }], caption: tr("Isi nama, lalu buat.") },
-        { menu: ["Networking", "Tunnels"], parts: [{ as: "text", text: "Install and Run" }, { as: "code", text: "sudo cloudflared service install" }, { as: "code", text: "eyJhIjoiNWFiNGU5Zi4uLg...", hit: true }], caption: tr("Salin perintahnya, jangan dijalankan.") },
+        { menu: ["Networking", "Tunnels"], parts: [{ as: "text", text: tr("No tunnels yet") }, { as: "button", text: "Create Tunnel", hit: true }], caption: tr("Click Create Tunnel.") },
+        { menu: ["Networking", "Tunnels"], parts: [{ as: "input", text: "Tunnel name", value: "mailto", hit: true }, { as: "button", text: "Create Tunnel" }], caption: tr("Enter a name, then create it.") },
+        { menu: ["Networking", "Tunnels"], parts: [{ as: "text", text: "Install and Run" }, { as: "code", text: "sudo cloudflared service install" }, { as: "code", text: "eyJhIjoiNWFiNGU5Zi4uLg...", hit: true }], caption: tr("Copy the command, do not run it.") },
       ],
     },
     {
       id: "token",
-      group: tr("Jalur"),
-      title: tr("Tempel di Mailto"),
-      why: tr("Mailto menjalankan tunnelnya sendiri, jadi tidak ada yang perlu dipasang di server."),
+      group: tr("Tunnel##short"),
+      title: tr("Paste it into Mailto"),
+      why: tr("Mailto runs the tunnel itself, so there is nothing to install on the server."),
       todo: [
-        <>{tr("Tempel perintah yang tadi disalin ke kolom di bawah.")}</>,
-        <>{tr("Klik ")}<B>{tr("Sambungkan")}</B>{tr(", lalu tunggu sampai tertulis tersambung.")}</>,
+        <>{tr("Paste the command you copied into the field below.")}</>,
+        <>{tr("Click ")}<B>{tr("Connect")}</B>{tr(", then wait until it says connected.")}</>,
       ],
       extra: tunnels.length === 0 && <TunnelForm tunnel={null} count={0} onSaved={onChanged} />,
-      check: connected.length > 0 ? <>{tr("Tersambung sekarang: ")}<B>{connected.join(", ")}</B>.</> : <>{tr("Belum ada yang tersambung. Status ini berubah sendiri setelah tokennya benar.")}</>,
+      check: connected.length > 0 ? <>{tr("Connected now: ")}<B>{connected.join(", ")}</B>.</> : <>{tr("Nothing is connected yet. This updates by itself once the token is correct.")}</>,
     },
     {
       id: "route",
-      group: tr("Jalur"),
-      title: tr("Arahkan hostname ke Mailto"),
-      why: tr("Worker akan mengirim email ke alamat ini."),
+      group: tr("Tunnel##short"),
+      title: tr("Point a hostname to Mailto"),
+      why: tr("The Worker will send mail to this address."),
       link: "https://dash.cloudflare.com/?to=/:account/tunnels",
       todo: [
-        <>{tr("Buka tunnel tadi, tab ")}<B>Routes › Add route › Published application</B>.</>,
-        <>{tr("Isi subdomain satu tingkat, misalnya ")}<Code>mail-in</Code>{tr(", lalu pilih domainmu.")}</>,
-        <>Service URL: <Code>http://127.0.0.1:8787</Code>{tr(". Jangan 8788, karena itu inbox-mu.")}</>,
+        <>{tr("Open the tunnel, tab ")}<B>Routes › Add route › Published application</B>.</>,
+        <>{tr("Enter a one-level subdomain, for example ")}<Code>mail-in</Code>{tr(", then choose your domain.")}</>,
+        <>Service URL: <Code>http://127.0.0.1:8787</Code>{tr(". Not 8788, because that is your inbox.")}</>,
       ],
       frames: [
-        { menu: ["Networking", "Tunnels", "mailto"], parts: [{ as: "tab", text: "Routes" }, { as: "button", text: "Add route", hit: true }], caption: tr("Di tab Routes, klik Add route.") },
-        { menu: ["Networking", "Tunnels", "mailto"], parts: [{ as: "row", text: "Published application", hit: true }, { as: "row", text: "Tunnel CIDR" }], caption: tr("Pilih Published application.") },
-        { menu: ["Networking", "Tunnels", "mailto"], parts: [{ as: "input", text: "Subdomain", value: "mail-in", hit: true }, { as: "input", text: "Domain", value: domain }], caption: tr("Isi subdomain dan pilih domain.") },
-        { menu: ["Networking", "Tunnels", "mailto"], parts: [{ as: "input", text: "Service URL", value: "http://127.0.0.1:8787", hit: true }, { as: "button", text: "Add route" }], caption: tr("Port 8787, lalu Add route.") },
+        { menu: ["Networking", "Tunnels", "mailto"], parts: [{ as: "tab", text: "Routes" }, { as: "button", text: "Add route", hit: true }], caption: tr("In the Routes tab, click Add route.") },
+        { menu: ["Networking", "Tunnels", "mailto"], parts: [{ as: "row", text: "Published application", hit: true }, { as: "row", text: "Tunnel CIDR" }], caption: tr("Choose Published application.") },
+        { menu: ["Networking", "Tunnels", "mailto"], parts: [{ as: "input", text: "Subdomain", value: "mail-in", hit: true }, { as: "input", text: "Domain", value: domain }], caption: tr("Enter a subdomain and choose a domain.") },
+        { menu: ["Networking", "Tunnels", "mailto"], parts: [{ as: "input", text: "Service URL", value: "http://127.0.0.1:8787", hit: true }, { as: "button", text: "Add route" }], caption: tr("Port 8787, then Add route.") },
       ],
       extra: (
         <>
@@ -231,98 +231,98 @@ export function CloudflareGuide(props: { domain: DomainInfo; source: Source; sec
           {hostForm}
         </>
       ),
-      check: <>{tr("Simpan alamatnya, lalu klik ")}<B>{tr("Tes jalur")}</B>{tr(". Hasilnya harus berhasil.")}</>,
+      check: <>{tr("Save the address, then click ")}<B>{tr("Test tunnel")}</B>{tr(". It should succeed.")}</>,
     },
     {
       id: "r2",
-      group: tr("Akun"),
-      title: tr("Buat bucket R2"),
-      why: tr("R2 menampung email sementara selama server ini mati."),
+      group: tr("Account"),
+      title: tr("Create an R2 bucket"),
+      why: tr("R2 holds mail temporarily while this server is offline."),
       link: "https://dash.cloudflare.com/?to=/:account/r2/overview",
       todo: [
-        <>{tr("Pastikan akun yang benar sedang terbuka di dashboard.")}</>,
-        <>{tr("Buka ")}<B>Storage & databases › R2</B>{tr(". Kalau diminta, selesaikan checkout. Ada kuota gratis bulanan.")}</>,
-        <>{tr("Klik ")}<B>Create bucket</B>{tr(", beri nama ")}<Code>mailto-pending</Code>{tr(". Jangan buka akses publiknya.")}</>,
+        <>{tr("Make sure the right account is open in the dashboard.")}</>,
+        <>{tr("Open ")}<B>Storage & databases › R2</B>{tr(". If asked, complete the checkout. There is a free monthly allowance.")}</>,
+        <>{tr("Click ")}<B>Create bucket</B>{tr(", name it ")}<Code>mailto-pending</Code>{tr(". Do not enable public access.")}</>,
       ],
       frames: [
-        { menu: ["Storage & databases", "R2"], parts: [{ as: "text", text: tr("Kalau baru pertama kali, selesaikan checkout dulu") }, { as: "button", text: "Create bucket", hit: true }], caption: tr("Klik Create bucket.") },
-        { menu: ["Storage & databases", "R2"], parts: [{ as: "input", text: "Bucket name", value: "mailto-pending", hit: true }, { as: "button", text: "Create bucket" }], caption: tr("Isi nama persis, lalu buat.") },
+        { menu: ["Storage & databases", "R2"], parts: [{ as: "text", text: tr("The first time, complete the checkout first") }, { as: "button", text: "Create bucket", hit: true }], caption: tr("Click Create bucket.") },
+        { menu: ["Storage & databases", "R2"], parts: [{ as: "input", text: "Bucket name", value: "mailto-pending", hit: true }, { as: "button", text: "Create bucket" }], caption: tr("Enter this exact name, then create it.") },
       ],
-      extra: <Snippet label={tr("Nama bucket")} text="mailto-pending" />,
+      extra: <Snippet label={tr("Bucket name")} text="mailto-pending" />,
     },
     {
       id: "d1",
-      group: tr("Akun"),
-      title: tr("Buat database D1"),
-      why: tr("D1 mencatat email mana yang belum sampai ke server."),
+      group: tr("Account"),
+      title: tr("Create a D1 database"),
+      why: tr("D1 keeps track of mail that has not reached your server yet."),
       link: "https://dash.cloudflare.com/?to=/:account/workers/d1",
       todo: [
-        <>{tr("Buka ")}<B>Storage & databases › D1 SQL database</B>{tr(", klik ")}<B>Create Database</B>{tr(", beri nama ")}<Code>mailto-queue</Code>.</>,
-        <>{tr("Biarkan kosong. Tabelnya dibuat sendiri oleh Worker.")}</>,
+        <>{tr("Open ")}<B>Storage & databases › D1 SQL database</B>{tr(", click ")}<B>Create Database</B>{tr(", name it ")}<Code>mailto-queue</Code>.</>,
+        <>{tr("Leave it empty. The Worker creates its own tables.")}</>,
       ],
       frames: [
-        { menu: ["Storage & databases", "D1 SQL database"], parts: [{ as: "button", text: "Create Database", hit: true }], caption: tr("Klik Create Database.") },
-        { menu: ["Storage & databases", "D1 SQL database"], parts: [{ as: "input", text: "Name", value: "mailto-queue", hit: true }, { as: "button", text: "Create" }], caption: tr("Isi nama persis, lalu Create.") },
+        { menu: ["Storage & databases", "D1 SQL database"], parts: [{ as: "button", text: "Create Database", hit: true }], caption: tr("Click Create Database.") },
+        { menu: ["Storage & databases", "D1 SQL database"], parts: [{ as: "input", text: "Name", value: "mailto-queue", hit: true }, { as: "button", text: "Create" }], caption: tr("Enter this exact name, then Create.") },
       ],
-      extra: <Snippet label={tr("Nama database")} text="mailto-queue" />,
+      extra: <Snippet label={tr("Database name")} text="mailto-queue" />,
     },
     {
       id: "worker",
-      group: tr("Akun"),
-      title: tr("Buat Worker"),
-      why: tr("Worker menerima email dari Cloudflare lalu meneruskannya ke server ini."),
+      group: tr("Account"),
+      title: tr("Create the Worker"),
+      why: tr("The Worker receives mail from Cloudflare and passes it to this server."),
       link: "https://dash.cloudflare.com/?to=/:account/workers-and-pages",
       todo: [
-        <>{tr("Buka ")}<B>Workers & Pages</B>{tr(", klik ")}<B>Create application</B>.</>,
-        <>{tr("Pilih ")}<B>Start with Hello World! › Get started</B>.</>,
-        <>{tr("Beri nama ")}<Code>mailto-inbound</Code>{tr(", lalu ")}<B>Deploy</B>.</>,
+        <>{tr("Open ")}<B>Workers & Pages</B>{tr(", click ")}<B>Create application</B>.</>,
+        <>{tr("Choose ")}<B>Start with Hello World! › Get started</B>.</>,
+        <>{tr("Name it ")}<Code>mailto-inbound</Code>{tr(", then ")}<B>Deploy</B>.</>,
       ],
       frames: [
-        { menu: ["Workers & Pages"], parts: [{ as: "button", text: "Create application", hit: true }], caption: tr("Klik Create application.") },
-        { menu: ["Workers & Pages"], parts: [{ as: "row", text: "Start with Hello World!", value: "Get started", hit: true }, { as: "row", text: "Select a template" }], caption: tr("Pilih Hello World.") },
-        { menu: ["Workers & Pages"], parts: [{ as: "input", text: "Worker name", value: "mailto-inbound" }, { as: "button", text: "Deploy", hit: true }], caption: tr("Isi nama, lalu Deploy.") },
+        { menu: ["Workers & Pages"], parts: [{ as: "button", text: "Create application", hit: true }], caption: tr("Click Create application.") },
+        { menu: ["Workers & Pages"], parts: [{ as: "row", text: "Start with Hello World!", value: "Get started", hit: true }, { as: "row", text: "Select a template" }], caption: tr("Choose Hello World.") },
+        { menu: ["Workers & Pages"], parts: [{ as: "input", text: "Worker name", value: "mailto-inbound" }, { as: "button", text: "Deploy", hit: true }], caption: tr("Enter the name, then Deploy.") },
       ],
-      extra: <Snippet label={tr("Nama Worker")} text="mailto-inbound" />,
+      extra: <Snippet label={tr("Worker name")} text="mailto-inbound" />,
     },
     {
       id: "bindings",
-      group: tr("Akun"),
-      title: tr("Sambungkan R2 dan D1"),
-      why: tr("Supaya Worker bisa memakai bucket dan database tadi."),
+      group: tr("Account"),
+      title: tr("Connect R2 and D1"),
+      why: tr("So the Worker can use that bucket and database."),
       todo: [
-        <>{tr("Di Worker, buka tab ")}<B>Bindings › Add binding</B>.</>,
-        <>{tr("Pilih ")}<B>R2 bucket</B>. Variable name <Code>BUCKET</Code>, bucket <Code>mailto-pending</Code>.</>,
-        <>{tr("Tambah lagi, pilih ")}<B>D1 database</B>. Variable name <Code>DB</Code>, database <Code>mailto-queue</Code>.</>,
+        <>{tr("In the Worker, open the tab ")}<B>Bindings › Add binding</B>.</>,
+        <>{tr("Choose ")}<B>R2 bucket</B>. Variable name <Code>BUCKET</Code>, bucket <Code>mailto-pending</Code>.</>,
+        <>{tr("Add another one, choose ")}<B>D1 database</B>. Variable name <Code>DB</Code>, database <Code>mailto-queue</Code>.</>,
       ],
       frames: [
-        { menu: ["Workers & Pages", "mailto-inbound"], parts: [{ as: "tab", text: "Bindings" }, { as: "button", text: "Add binding", hit: true }], caption: tr("Di tab Bindings, klik Add binding.") },
-        { menu: ["Workers & Pages", "mailto-inbound"], parts: [{ as: "text", text: "R2 bucket" }, { as: "input", text: "Variable name", value: "BUCKET", hit: true }, { as: "input", text: "R2 bucket", value: "mailto-pending" }], caption: tr("BUCKET, huruf besar semua.") },
-        { menu: ["Workers & Pages", "mailto-inbound"], parts: [{ as: "text", text: "D1 database" }, { as: "input", text: "Variable name", value: "DB", hit: true }, { as: "input", text: "D1 database", value: "mailto-queue" }], caption: tr("Ulangi untuk DB.") },
-        { menu: ["Workers & Pages", "mailto-inbound"], parts: [{ as: "tab", text: "Bindings" }, { as: "row", text: "BUCKET", value: "mailto-pending" }, { as: "row", text: "DB", value: "mailto-queue" }], caption: tr("Hasil akhirnya dua baris ini.") },
+        { menu: ["Workers & Pages", "mailto-inbound"], parts: [{ as: "tab", text: "Bindings" }, { as: "button", text: "Add binding", hit: true }], caption: tr("In the Bindings tab, click Add binding.") },
+        { menu: ["Workers & Pages", "mailto-inbound"], parts: [{ as: "text", text: "R2 bucket" }, { as: "input", text: "Variable name", value: "BUCKET", hit: true }, { as: "input", text: "R2 bucket", value: "mailto-pending" }], caption: tr("BUCKET, all capitals.") },
+        { menu: ["Workers & Pages", "mailto-inbound"], parts: [{ as: "text", text: "D1 database" }, { as: "input", text: "Variable name", value: "DB", hit: true }, { as: "input", text: "D1 database", value: "mailto-queue" }], caption: tr("Repeat for DB.") },
+        { menu: ["Workers & Pages", "mailto-inbound"], parts: [{ as: "tab", text: "Bindings" }, { as: "row", text: "BUCKET", value: "mailto-pending" }, { as: "row", text: "DB", value: "mailto-queue" }], caption: tr("You should end up with these two rows.") },
       ],
     },
     {
       id: "code",
-      group: tr("Akun"),
-      title: tr("Tempel kode Worker"),
-      why: tr("Kode ini sudah berisi alamat jalur dan secret akun ini, jadi tidak ada yang perlu diisi lagi."),
+      group: tr("Account"),
+      title: tr("Paste the Worker code"),
+      why: tr("This code already contains the tunnel address and the secret for this account, so there is nothing else to fill in."),
       todo: [
-        <>{tr("Di Worker, klik ")}<B>Edit code</B>.</>,
-        <>{tr("Hapus ")}<B>{tr("seluruh")}</B>{tr(" isinya, lalu tempel kode dari tombol di bawah.")}</>,
-        <>{tr("Klik ")}<B>Deploy</B>.</>,
+        <>{tr("In the Worker, click ")}<B>Edit code</B>.</>,
+        <>{tr("Delete ")}<B>{tr("everything")}</B>{tr(" in it, then paste the code from the button below.")}</>,
+        <>{tr("Click ")}<B>Deploy</B>.</>,
       ],
       frames: [
-        { menu: ["Workers & Pages", "mailto-inbound"], parts: [{ as: "button", text: "Edit code", hit: true }], caption: tr("Klik Edit code.") },
-        { menu: ["mailto-inbound", "Edit code"], parts: [{ as: "code", text: 'return new Response("Hello World!")', hit: true }], caption: tr("Pilih semua, lalu hapus.") },
-        { menu: ["mailto-inbound", "Edit code"], parts: [{ as: "code", text: '// src/relay.ts\nvar PREFIX = "pending/";\n...' }, { as: "button", text: "Deploy", hit: true }], caption: tr("Tempel kode Mailto, lalu Deploy.") },
+        { menu: ["Workers & Pages", "mailto-inbound"], parts: [{ as: "button", text: "Edit code", hit: true }], caption: tr("Click Edit code.") },
+        { menu: ["mailto-inbound", "Edit code"], parts: [{ as: "code", text: 'return new Response("Hello World!")', hit: true }], caption: tr("Select all, then delete.") },
+        { menu: ["mailto-inbound", "Edit code"], parts: [{ as: "code", text: '// src/relay.ts\nvar PREFIX = "pending/";\n...' }, { as: "button", text: "Deploy", hit: true }], caption: tr("Paste the Mailto code, then Deploy.") },
       ],
       extra: !hostname ? (
         hostForm
       ) : secret ? (
         <>
-          <Snippet label={tr("Kode Worker")} text={workerCode(hostname, secret)} hidden />
+          <Snippet label={tr("Worker code")} text={workerCode(hostname, secret)} hidden />
           <p role="status" className="text-sm">
-            {tr("Kodenya siap disalin dan hanya untuk akun ini. Jangan dibagikan, karena di dalamnya ada secret.")}
+            {tr("The code is ready to copy and is only for this account. Do not share it, because it contains a secret.")}
           </p>
         </>
       ) : (
@@ -331,80 +331,80 @@ export function CloudflareGuide(props: { domain: DomainInfo; source: Source; sec
     },
     {
       id: "cron",
-      group: tr("Akun"),
-      title: tr("Pasang jadwal"),
-      why: tr("Jadwal ini mengirim ulang email yang tertunda. Tanpanya, email yang masuk saat server mati tidak pernah terkirim."),
+      group: tr("Account"),
+      title: tr("Add the schedules"),
+      why: tr("These schedules resend waiting mail. Without them, mail that arrives while your server is offline is never delivered."),
       todo: [
-        <>{tr("Di Worker, buka ")}<B>Settings › Triggers › Cron Triggers</B>.</>,
-        <>{tr("Tambahkan kedua jadwal di bawah, satu per satu.")}</>,
-        <>{tr("Di ")}<B>Settings › Domains & Routes</B>{tr(", matikan ")}<Code>workers.dev</Code>{tr(". Worker ini tidak perlu alamat web.")}</>,
+        <>{tr("In the Worker, open ")}<B>Settings › Triggers › Cron Triggers</B>.</>,
+        <>{tr("Add both schedules below, one at a time.")}</>,
+        <>{tr("In ")}<B>Settings › Domains & Routes</B>{tr(", turn off ")}<Code>workers.dev</Code>{tr(". This Worker does not need a web address.")}</>,
       ],
       frames: [
-        { menu: ["mailto-inbound", "Settings"], parts: [{ as: "text", text: "Cron Triggers" }, { as: "input", text: "Cron expression", value: "* * * * *", hit: true }], caption: tr("Jadwal pertama: tiap menit.") },
-        { menu: ["mailto-inbound", "Settings"], parts: [{ as: "text", text: "Cron Triggers" }, { as: "row", text: "* * * * *" }, { as: "input", text: "Cron expression", value: "17 * * * *", hit: true }], caption: tr("Jadwal kedua: tiap jam.") },
-        { menu: ["mailto-inbound", "Settings"], parts: [{ as: "text", text: "Domains & Routes" }, { as: "toggle", text: "workers.dev", hit: true }], caption: tr("Matikan workers.dev.") },
+        { menu: ["mailto-inbound", "Settings"], parts: [{ as: "text", text: "Cron Triggers" }, { as: "input", text: "Cron expression", value: "* * * * *", hit: true }], caption: tr("First schedule: every minute.") },
+        { menu: ["mailto-inbound", "Settings"], parts: [{ as: "text", text: "Cron Triggers" }, { as: "row", text: "* * * * *" }, { as: "input", text: "Cron expression", value: "17 * * * *", hit: true }], caption: tr("Second schedule: every hour.") },
+        { menu: ["mailto-inbound", "Settings"], parts: [{ as: "text", text: "Domains & Routes" }, { as: "toggle", text: "workers.dev", hit: true }], caption: tr("Turn off workers.dev.") },
       ],
       extra: (
         <>
-          <Snippet label={tr("Jadwal 1")} text="* * * * *" />
-          <Snippet label={tr("Jadwal 2")} text="17 * * * *" />
+          <Snippet label={tr("Schedule 1")} text="* * * * *" />
+          <Snippet label={tr("Schedule 2")} text="17 * * * *" />
         </>
       ),
     },
     {
       id: "register",
       group: "Domain",
-      title: tr("Siapa yang memakai domain ini?"),
-      why: tr("Email ke alamat yang belum ada di Mailto ditolak, jadi buat dulu alamatnya."),
+      title: tr("Who uses this domain?"),
+      why: tr("Mail to an address that is not in Mailto is rejected, so create the addresses first."),
       todo: [
-        <><B>{tr("Tambah orang")}</B>{tr(": tulis namanya, emailnya dibuat otomatis.")}</>,
-        <><B>{tr("Alamat bersama")}</B>{tr(": untuk yang dibaca beberapa orang, misalnya ")}<Code>{tr("halo")}</Code>.</>,
+        <><B>{tr("Add person")}</B>{tr(": type a name, and the email is created for you.")}</>,
+        <><B>{tr("Shared address")}</B>{tr(": for mail that several people read, for example ")}<Code>{tr("hello")}</Code>.</>,
       ],
       extra: <DomainPeople domain={domain} />,
     },
     {
       id: "onboard",
       group: "Domain",
-      title: tr("Aktifkan Email Routing"),
-      why: tr("Cloudflare mulai menerima email untuk domain ini."),
+      title: tr("Turn on Email Routing"),
+      why: tr("Cloudflare starts receiving mail for this domain."),
       link: "https://dash.cloudflare.com/?to=/:account/email-service/routing",
       todo: [
-        <><B>{tr("Cek dulu:")}</B>{tr(" kalau domain ini masih menerima email di Google Workspace, Zoho, atau cPanel, email masuknya pindah ke Mailto.")}</>,
-        <>{tr("Buka ")}<B>Compute › Email Service › Email Routing</B>{tr(", klik ")}<B>Onboard Domain</B>.</>,
-        <>{tr("Pilih domainnya, periksa record DNS yang akan ditambahkan, lalu ")}<B>Done</B>.</>,
+        <><B>{tr("Check first:")}</B>{tr(" if this domain still receives mail at Google Workspace, Zoho or cPanel, incoming mail moves to Mailto.")}</>,
+        <>{tr("Open ")}<B>Compute › Email Service › Email Routing</B>{tr(", click ")}<B>Onboard Domain</B>.</>,
+        <>{tr("Choose the domain, check the DNS records that will be added, then ")}<B>Done</B>.</>,
       ],
       frames: [
-        { menu: ["Compute", "Email Service", "Email Routing"], parts: [{ as: "button", text: "Onboard Domain", hit: true }], caption: tr("Klik Onboard Domain.") },
-        { menu: ["Compute", "Email Service", "Email Routing"], parts: [{ as: "input", text: "Domain", value: domain, hit: true }], caption: tr("Pilih domainnya.") },
-        { menu: ["Compute", "Email Service", "Email Routing"], parts: [{ as: "row", text: "MX", value: "mx.cloudflare.net" }, { as: "row", text: "TXT", value: "v=spf1 ..." }, { as: "button", text: "Done", hit: true }], caption: tr("Periksa record, lalu Done.") },
+        { menu: ["Compute", "Email Service", "Email Routing"], parts: [{ as: "button", text: "Onboard Domain", hit: true }], caption: tr("Click Onboard Domain.") },
+        { menu: ["Compute", "Email Service", "Email Routing"], parts: [{ as: "input", text: "Domain", value: domain, hit: true }], caption: tr("Choose the domain.") },
+        { menu: ["Compute", "Email Service", "Email Routing"], parts: [{ as: "row", text: "MX", value: "mx.cloudflare.net" }, { as: "row", text: "TXT", value: "v=spf1 ..." }, { as: "button", text: "Done", hit: true }], caption: tr("Check the records, then Done.") },
       ],
     },
     {
       id: "catchall",
       group: "Domain",
-      title: tr("Arahkan semua email ke Worker"),
-      why: tr("Catch-all menangkap semua alamat di domain. Mailto yang menentukan mana yang diterima."),
+      title: tr("Send all mail to the Worker"),
+      why: tr("The catch-all receives every address in the domain. Mailto decides which ones are accepted."),
       link: "https://dash.cloudflare.com/?to=/:account/email-service/routing",
       todo: [
-        <>{tr("Buka domain itu, tab ")}<B>Routing Rules</B>.</>,
-        <>{tr("Aktifkan ")}<B>Catch-all rule</B>.</>,
-        <>Action <B>Send to a Worker</B>{tr(", pilih ")}<Code>mailto-inbound</Code>{tr(", lalu ")}<B>Save</B>.</>,
-        <>{tr("Kalau ada aturan alamat khusus yang lama, hapus atau arahkan juga ke Worker, karena aturan itu didahulukan.")}</>,
+        <>{tr("Open that domain, tab ")}<B>Routing Rules</B>.</>,
+        <>{tr("Turn on ")}<B>Catch-all rule</B>.</>,
+        <>Action <B>Send to a Worker</B>{tr(", choose ")}<Code>mailto-inbound</Code>{tr(", then ")}<B>Save</B>.</>,
+        <>{tr("If there are older rules for single addresses, delete them or point them to the Worker too, because they come first.")}</>,
       ],
       frames: [
-        { menu: ["Email Routing", domain], parts: [{ as: "tab", text: "Routing Rules" }, { as: "toggle", text: "Catch-all rule", hit: true }], caption: tr("Aktifkan Catch-all rule.") },
-        { menu: ["Email Routing", domain], parts: [{ as: "toggle", text: "Catch-all rule", on: true }, { as: "input", text: "Action", value: "Send to a Worker", hit: true }], caption: tr("Pilih Send to a Worker.") },
-        { menu: ["Email Routing", domain], parts: [{ as: "input", text: "Destination", value: "mailto-inbound" }, { as: "button", text: "Save", hit: true }], caption: tr("Pilih mailto-inbound, lalu Save.") },
+        { menu: ["Email Routing", domain], parts: [{ as: "tab", text: "Routing Rules" }, { as: "toggle", text: "Catch-all rule", hit: true }], caption: tr("Turn on the catch-all rule.") },
+        { menu: ["Email Routing", domain], parts: [{ as: "toggle", text: "Catch-all rule", on: true }, { as: "input", text: "Action", value: "Send to a Worker", hit: true }], caption: tr("Choose Send to a Worker.") },
+        { menu: ["Email Routing", domain], parts: [{ as: "input", text: "Destination", value: "mailto-inbound" }, { as: "button", text: "Save", hit: true }], caption: tr("Choose mailto-inbound, then Save.") },
       ],
     },
     {
       id: "test",
       group: "Domain",
-      title: tr("Kirim email percobaan"),
-      why: tr("Memastikan semuanya tersambung."),
+      title: tr("Send a test email"),
+      why: tr("Makes sure everything is connected."),
       todo: [
-        <>{tr("Dari email lain, misalnya Gmail, kirim ke alamat yang ")}<B>{tr("terdaftar")}</B>{tr(". Harus masuk dalam beberapa detik.")}</>,
-        <>{tr("Kirim juga ke alamat ")}<B>{tr("asal-asalan")}</B>{tr(". Pengirim harus mendapat balasan gagal ")}<Code>Address not found</Code>.</>,
+        <>{tr("From another account, such as Gmail, send a message to an address that is ")}<B>{tr("registered")}</B>{tr(". It should arrive within seconds.")}</>,
+        <>{tr("Also send one to an address that ")}<B>{tr("does not exist")}</B>{tr(". The sender should get a failure notice saying ")}<Code>Address not found</Code>.</>,
       ],
       extra: (
         <>
@@ -412,25 +412,25 @@ export function CloudflareGuide(props: { domain: DomainInfo; source: Source; sec
             <StatusIcon tone={props.domain.last_mail ? "ok" : "wait"} className="size-7" />
             {props.domain.last_mail ? (
               <span>
-                <B>{domain}{tr(" sudah terhubung.")}</B>{tr(" Email terakhir masuk ")}{ago(props.domain.last_mail)}.
+                <B>{domain}{tr(" is connected.")}</B>{tr(" Last email arrived ")}{ago(props.domain.last_mail)}.
               </span>
             ) : (
               <span>
-                <B>{tr("Menunggu email pertama ke ")}{domain}.</B>{tr(" Halaman ini berubah sendiri begitu emailnya masuk.")}
+                <B>{tr("Waiting for the first email to ")}{domain}.</B>{tr(" This page updates by itself as soon as it arrives.")}
               </span>
             )}
           </p>
           <p className="text-sm">
-            {tr("Tidak masuk? Jalankan ini di D1 › ")}<Code>mailto-queue</Code> › Console:
+            {tr("Nothing arriving? Run this in D1 › ")}<Code>mailto-queue</Code> › Console:
           </p>
-          <Snippet label={tr("Lihat antrean")} text="SELECT rcpt_to, attempts, last_error FROM queue;" />
+          <Snippet label={tr("Show the queue")} text="SELECT rcpt_to, attempts, last_error FROM queue;" />
           <dl className="grid gap-x-4 gap-y-1 text-sm sm:grid-cols-[auto_1fr]">
-            <dt className="font-medium">secret salah</dt>
-            <dd className="text-muted-foreground">{tr("Kode di Worker memakai secret lama. Di Jalur masuk, pilih Kode Worker pada akun ini, lalu tempel yang baru.")}</dd>
-            <dt className="font-medium">bukan jawaban server lokal</dt>
-            <dd className="text-muted-foreground">{tr("Tunnel mati, Service URL salah, atau ditolak Access.")}</dd>
-            <dt className="font-medium">{tr("Antrean kosong")}</dt>
-            <dd className="text-muted-foreground">{tr("Email tidak sampai ke Worker. Periksa catch-all.")}</dd>
+            <dt className="font-medium">wrong secret</dt>
+            <dd className="text-muted-foreground">{tr("Wrong secret. The Worker runs old code. In Tunnels, choose Worker code on this account, then paste the new one.")}</dd>
+            <dt className="font-medium">not an answer from the local server</dt>
+            <dd className="text-muted-foreground">{tr("Not an answer from your server. The tunnel is down, the Service URL is wrong, or Access refused it.")}</dd>
+            <dt className="font-medium">{tr("Empty queue")}</dt>
+            <dd className="text-muted-foreground">{tr("The mail does not reach the Worker. Check the catch-all.")}</dd>
           </dl>
         </>
       ),
@@ -445,7 +445,7 @@ export function CloudflareGuide(props: { domain: DomainInfo; source: Source; sec
 
   const go = (id: string) => {
     setCurrent(id)
-    // Tunggu langkah baru tampil, lalu mulai dari judulnya.
+    // Wait for the new step to show, then start at its heading.
     requestAnimationFrame(() => {
       heading.current?.focus({ preventScroll: true })
       heading.current?.scrollIntoView({ block: "start" })
@@ -462,7 +462,7 @@ export function CloudflareGuide(props: { domain: DomainInfo; source: Source; sec
     <div className="flex flex-col gap-4 @3xl:grid @3xl:grid-cols-[14rem_1fr] @3xl:items-start @3xl:gap-8">
       <select
         className="h-9 rounded-lg border border-input bg-background px-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 @3xl:hidden"
-        aria-label={tr("Pilih langkah")}
+        aria-label={tr("Choose a step")}
         value={step.id}
         onChange={(e) => go(e.target.value)}
       >
@@ -477,7 +477,7 @@ export function CloudflareGuide(props: { domain: DomainInfo; source: Source; sec
           </optgroup>
         ))}
       </select>
-      <nav className="hidden flex-col gap-4 @3xl:flex" aria-label={tr("Langkah##banyak")}>
+      <nav className="hidden flex-col gap-4 @3xl:flex" aria-label={tr("Steps")}>
         {groups.map((g) => (
           <div key={g.name}>
             <p className="px-2 text-sm font-semibold">
@@ -501,7 +501,7 @@ export function CloudflareGuide(props: { domain: DomainInfo; source: Source; sec
                         done.includes(s.id) && "border-primary bg-primary text-primary-foreground"
                       )}
                     >
-                      {done.includes(s.id) ? <CheckIcon className="size-3" aria-label={tr("Selesai")} /> : steps.indexOf(s) + 1}
+                      {done.includes(s.id) ? <CheckIcon className="size-3" aria-label={tr("Done")} /> : steps.indexOf(s) + 1}
                     </span>
                     {s.title}
                   </button>
@@ -518,12 +518,12 @@ export function CloudflareGuide(props: { domain: DomainInfo; source: Source; sec
             <p className="mb-2 flex items-center gap-2 rounded-lg bg-muted p-3 text-sm">
               <StatusIcon tone="ok" />
               <span>
-                {[tunnel && skip.includes("tunnel") && tr("Jalur masuk"), skip.includes("worker") && tr("akun {0}", source.name)].filter(Boolean).join(tr(" dan ")) || tr("Sebagian")}{tr(" sudah siap, jadi tinggal ")}{steps.length}{tr(" langkah.")}
+                {[tunnel && skip.includes("tunnel") && tr("Tunnel"), skip.includes("worker") && tr("{0} account", source.name)].filter(Boolean).join(tr(" and ")) || tr("Part of this")}{tr(" already set up. Only ")}{steps.length}{tr(" steps left.")}
               </span>
             </p>
           )}
           <p className="text-sm text-muted-foreground">
-            {tr("Langkah ")}{index + 1}{tr(" dari ")}{steps.length} · {step.group}
+            {tr("Step ")}{index + 1}{tr(" of ")}{steps.length} · {step.group}
           </p>
           <h2 ref={heading} tabIndex={-1} className="scroll-mt-12 text-xl font-semibold outline-none">
             {step.title}
@@ -534,7 +534,7 @@ export function CloudflareGuide(props: { domain: DomainInfo; source: Source; sec
         {step.frames && (
           <div className="flex flex-col gap-1.5">
             <GuideScene key={step.id} frames={step.frames} />
-            <p className="text-xs text-muted-foreground">{tr("Ilustrasi. Tampilan Cloudflare yang asli bisa sedikit berbeda.")}</p>
+            <p className="text-xs text-muted-foreground">{tr("Illustration. The real Cloudflare pages may look a little different.")}</p>
           </div>
         )}
 
@@ -546,23 +546,23 @@ export function CloudflareGuide(props: { domain: DomainInfo; source: Source; sec
         {step.link && (
           <Button asChild variant="outline" className="w-fit">
             <a href={step.link} target="_blank" rel="noreferrer">
-              <ExternalLinkIcon />{tr(" Buka di Cloudflare")}
+              <ExternalLinkIcon />{tr(" Open in Cloudflare")}
             </a>
           </Button>
         )}
         {step.extra && <div className="flex flex-col gap-4">{step.extra}</div>}
         {step.check && (
           <p className="rounded-lg border bg-muted/50 p-3 text-sm">
-            <B>{tr("Periksa:")}</B> {step.check}
+            <B>{tr("Check:")}</B> {step.check}
           </p>
         )}
 
         <footer className="flex flex-wrap items-center gap-2 border-t pt-4">
           <Button type="button" variant="outline" disabled={index === 0} onClick={() => go(steps[index - 1].id)}>
-            {tr("Kembali")}
+            {tr("Back")}
           </Button>
           <Button type="button" onClick={next}>
-            {index === steps.length - 1 ? tr("Selesai") : tr("Sudah, lanjut")}
+            {index === steps.length - 1 ? tr("Done") : tr("Done, continue")}
           </Button>
         </footer>
       </article>

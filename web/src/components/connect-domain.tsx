@@ -17,19 +17,19 @@ const NEW = ""
 
 function AccountChoice({ sources, value, onChange }: { sources: Source[]; value: string; onChange: (id: string) => void }) {
   const options = [
-    ...sources.map((s) => ({ id: s.id, icon: CloudIcon, label: s.name, hint: neverSeen(s) ? tr("Belum selesai dipasang") : tr("Sudah terhubung, tinggal sedikit langkah") })),
-    { id: NEW, icon: PlusIcon, label: tr("Akun lain"), hint: tr("Dipandu dari awal") },
+    ...sources.map((s) => ({ id: s.id, icon: CloudIcon, label: s.name, hint: neverSeen(s) ? tr("Setup is not finished") : tr("Already connected, only a few steps left") })),
+    { id: NEW, icon: PlusIcon, label: tr("Another account"), hint: tr("Guided from the start") },
   ]
   return (
     <fieldset>
-      <legend className="mb-1.5 text-sm font-medium">{tr("Domain ini ada di akun Cloudflare yang mana?")}</legend>
+      <legend className="mb-1.5 text-sm font-medium">{tr("Which Cloudflare account is this domain in?")}</legend>
       <div className="grid gap-2 @lg:grid-cols-2">
         {options.map(({ icon: Icon, ...o }) => (
           <label
             key={o.id}
             className="flex cursor-pointer items-center gap-3 rounded-xl border p-3 text-sm has-checked:border-primary has-checked:bg-accent has-focus-visible:ring-3 has-focus-visible:ring-ring/50"
           >
-            <input type="radio" name="akun" className="sr-only" checked={value === o.id} onChange={() => onChange(o.id)} />
+            <input type="radio" name="account" className="sr-only" checked={value === o.id} onChange={() => onChange(o.id)} />
             <Icon className="size-5 shrink-0 text-primary" aria-hidden />
             <span className="min-w-0 flex-1">
               <span className="block font-medium wrap-anywhere">{o.label}</span>
@@ -43,7 +43,7 @@ function AccountChoice({ sources, value, onChange }: { sources: Source[]; value:
   )
 }
 
-/** Satu alur untuk semuanya: domain, akun, jalur, sampai email pertama masuk. `arg` berisi domain atau `account:<id>`. */
+/** One flow for everything: domain, account, tunnel, until the first email arrives. `arg` holds a domain or `account:<id>`. */
 export function ConnectDomain({ arg }: { arg: string | null }) {
   const { status, summary, data, reload, go } = useWorkspace()
   const sources = status?.sources ?? []
@@ -53,7 +53,7 @@ export function ConnectDomain({ arg }: { arg: string | null }) {
   const [typed, setTyped] = useState("")
   const [choice, setChoice] = useState<string | null>(null)
   const [account, setAccount] = useState("")
-  /** Hanya ada di halaman ini, untuk menyusun kode Worker. */
+  /** Only on this page, to put the Worker code together. */
   const [secret, setSecret] = useState<{ source: string; value: string } | null>(null)
 
   const picked = choice ?? preset ?? sources.find((s) => !neverSeen(s))?.id ?? sources[0]?.id ?? NEW
@@ -86,13 +86,13 @@ export function ConnectDomain({ arg }: { arg: string | null }) {
     <form className="flex max-w-2xl flex-col gap-6" onSubmit={form.submit}>
       {name ? (
         <p className="text-sm">
-          <strong>{name}</strong>{tr(" sudah terdaftar. Tinggal pilih akunnya.")}
+          <strong>{name}</strong>{tr(" is already added. Just choose its account.")}
         </p>
       ) : (
         <Field
-          label={tr("Nama domain")}
-          hint={tr("Domain yang kamu punya di Cloudflare. Tidak perlu www.")}
-          placeholder={tr("domainku.com")}
+          label={tr("Domain name")}
+          hint={tr("A domain you have in Cloudflare. Leave out www.")}
+          placeholder={tr("example.com")}
           className={cn("h-11 text-base")}
           value={typed}
           onChange={(e) => setTyped(e.target.value)}
@@ -106,8 +106,8 @@ export function ConnectDomain({ arg }: { arg: string | null }) {
       {sources.length > 0 && <AccountChoice sources={sources} value={picked} onChange={setChoice} />}
       {picked === NEW ? (
         <Field
-          label={tr("Nama untuk akun Cloudflare-nya")}
-          hint={tr("Bebas, supaya kamu ingat akun yang mana. Misalnya: Toko, Kantor. Password Cloudflare tidak diminta.")}
+          label={tr("A name for the Cloudflare account")}
+          hint={tr("Anything that helps you remember which one it is, such as Shop or Office. Your Cloudflare password is not needed.")}
           value={account}
           onChange={(e) => setAccount(e.target.value)}
           maxLength={50}
@@ -119,7 +119,7 @@ export function ConnectDomain({ arg }: { arg: string | null }) {
       )}
       <FormError>{form.error}</FormError>
       <Button type="submit" size="lg" className="w-fit" disabled={form.busy}>
-        {tr("Lanjut")}
+        {tr("Continue")}
       </Button>
     </form>
   )

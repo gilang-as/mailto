@@ -1,4 +1,4 @@
-// Dimuat sebelum halaman digambar supaya tema tidak berkedip. File terpisah karena CSP melarang script inline.
+// Loaded before the page is drawn so the theme does not flicker. A separate file because the CSP forbids inline scripts.
 ;(() => {
   const KEY = "mailto-theme"
   const COLORS = ["default", "sakura", "spring", "winter", "summer", "fall", "java"]
@@ -10,10 +10,10 @@
     try {
       saved = JSON.parse(localStorage.getItem(KEY))
     } catch {
-      // Pengaturan rusak atau penyimpanan diblokir: pakai bawaan.
+      // The setting is damaged or storage is blocked: use the default.
     }
     const mode = ["light", "dark"].includes(saved?.mode) ? saved.mode : "system"
-    // Dulu warna terang dan gelap dipilih terpisah; yang dipakai mode itu menjadi warnanya.
+    // Light and dark colours used to be chosen separately; the one of the current mode becomes the colour.
     const color = saved?.color ?? (mode === "dark" ? saved?.dark : saved?.light)
     return { mode, color: COLORS.includes(color) ? color : "default" }
   }
@@ -27,7 +27,7 @@
     favicon()
   }
 
-  // Ikon tab: logo yang sama dengan warna tema saat ini. Sebelum halaman siap, dipakai ikon bawaan.
+  // Tab icon: the same logo in the colours of the current theme. Until the page is ready, the default icon is used.
   function favicon() {
     const logo = document.getElementById("logo")
     const css = getComputedStyle(root)
@@ -49,7 +49,7 @@
       try {
         localStorage.setItem(KEY, JSON.stringify(theme))
       } catch {
-        // Tetap diterapkan untuk sesi ini.
+        // Still applied for this session.
       }
       apply(theme)
     },

@@ -29,7 +29,7 @@ export default function App({ user, onAccount }: { user: User; onAccount: () => 
   const owner = user.role === "super"
   const manager = user.role !== "user"
   const requested = useRoute()
-  // Tautan ke bagian yang bukan haknya kembali ke kotak masuk.
+  // Links to a section they have no right to go back to the inbox.
   const route = requested && sectionInfo(user, requested.section) ? requested : null
   const [dialog, setDialog] = useState<DialogState | null>(null)
   const [palette, setPalette] = useState(false)
@@ -51,7 +51,7 @@ export default function App({ user, onAccount }: { user: User; onAccount: () => 
   const [loadingMore, setLoadingMore] = useState(false)
   const [selected, setSelected] = useState<Message | null>(null)
   const [error, setError] = useState<string | null>(null)
-  // Jawaban untuk filter lama diabaikan.
+  // Answers for an old filter are ignored.
   const current = useRef(filter)
   const newest = useRef<{ filter: Filter; seq: number } | null>(null)
   useReactions()
@@ -81,7 +81,7 @@ export default function App({ user, onAccount }: { user: User; onAccount: () => 
       setError(null)
       setMessages((old) => {
         const last = page.at(-1)
-        // Halaman lama yang sudah dimuat dipertahankan saat menyegarkan.
+        // Older pages that are already loaded are kept when refreshing.
         const older =
           old && last && page.length === PAGE
             ? old.filter(
@@ -111,7 +111,7 @@ export default function App({ user, onAccount }: { user: User; onAccount: () => 
   const reloadTags = useCallback(async () => {
     const t = await api.tags()
     setTags(t)
-    // Tag yang sedang dibuka bisa baru saja dihapus.
+    // The open tag may have just been deleted.
     const { tag } = current.current
     if (tag !== null && !t.some((x) => x.id === tag)) changeFilter({ tag: null })
     else void refresh()
@@ -133,7 +133,7 @@ export default function App({ user, onAccount }: { user: User; onAccount: () => 
     await Promise.all([loadWorkspace(), onAccount()])
   }, [loadWorkspace, onAccount])
 
-  // Di halaman kelola orang menunggu hasilnya, jadi lebih sering, apalagi selagi jalur menyambung.
+  // On the manage pages people wait for the result, so more often, especially while a tunnel is connecting.
   const managing = route !== null
   const starting = status?.tunnels?.some((t) => t.status?.state === "starting") ?? false
   useEffect(() => {
@@ -192,7 +192,7 @@ export default function App({ user, onAccount }: { user: User; onAccount: () => 
     }
   }
 
-  /** Email pindah folder, jadi hilang dari daftar yang sedang dibuka. */
+  /** The email moves to another folder, so it disappears from the list that is open. */
   const moveAway = async (message: Message, action: Promise<void>) => {
     try {
       await action
@@ -214,7 +214,7 @@ export default function App({ user, onAccount }: { user: User; onAccount: () => 
 
   const go = (change: Partial<Filter>) => {
     if (Object.keys(change).length > 0) {
-      // Pindah kotak masuk mengakhiri pencarian dan tag.
+      // Moving to another mailbox ends the search and the tag.
       changeFilter({ q: "", tag: null, ...change })
       setSelected(null)
     }
@@ -260,13 +260,13 @@ export default function App({ user, onAccount }: { user: User; onAccount: () => 
   const issues = useMemo(() => findIssues(user, status), [user, status])
   const workspace: Workspace = { user, owner, manager, data, summary, status, issues, tags, reloadTags, error: manageError, reload, open: setDialog, go: goTo }
 
-  const inbox = { label: tr("Semua email"), onClick: () => go({ domain: null, spam: false }) }
+  const inbox = { label: tr("All mail"), onClick: () => go({ domain: null, spam: false }) }
   const info = route && sectionInfo(user, route.section)
   const path = route
     ? [
         inbox,
         ...(route.section === "connect" ? [{ label: "Workspace", onClick: () => goTo("workspace") }] : []),
-        ...(info?.area === "personal" ? [{ label: tr("Akun saya"), onClick: () => goTo("account") }] : []),
+        ...(info?.area === "personal" ? [{ label: tr("My account"), onClick: () => goTo("account") }] : []),
         { label: info!.label },
       ]
     : filter.spam || filter.domain !== null || filter.tag !== null
@@ -278,19 +278,19 @@ export default function App({ user, onAccount }: { user: User; onAccount: () => 
       <TooltipProvider>
         <SidebarProvider style={{ "--sidebar-width": "17.5rem", "--header-height": "calc(var(--spacing) * 14)" } as CSSProperties}>
           <AppSidebar filter={filter} domains={domains} route={route} onMail={go} />
-          {/* Varian inset punya margin 0.5rem atas dan bawah mulai layar md. */}
+          {/* The inset variant has a 0.5rem margin above and below from the md breakpoint. */}
           <SidebarInset className="h-svh min-w-0 overflow-hidden md:h-[calc(100svh-1rem)]">
             <SiteHeader path={path} onSearch={() => setPalette(true)} />
             {error && (
               <Alert variant="destructive" className="m-4 mb-0 w-auto">
-                <AlertTitle>{tr("Gagal menghubungi server")}</AlertTitle>
+                <AlertTitle>{tr("Could not reach the server")}</AlertTitle>
                 <AlertDescription>{error}</AlertDescription>
               </Alert>
             )}
             {route ? (
               <Settings section={route.section} arg={route.arg} onAccount={onAccount} />
             ) : (
-              // Kalau sempit, daftar dan isi email bergantian.
+              // When narrow, the list and the email take turns.
               <div className="@container flex min-h-0 flex-1">
                 <div className={cn("min-h-0 w-full shrink-0 @4xl:block @4xl:w-96 @4xl:border-r", selected && "hidden")}>
                   <MailPanel filter={filter} title={filterTitle(filter, tags)} onClear={() => changeFilter({ q: "" })} onUnread={(unread) => changeFilter({ unread })}>
@@ -309,7 +309,7 @@ export default function App({ user, onAccount }: { user: User; onAccount: () => 
                     />
                   </MailPanel>
                 </div>
-                <section className={cn("min-h-0 min-w-0 flex-1 @4xl:block", !selected && "hidden")} aria-label={tr("Isi email")}>
+                <section className={cn("min-h-0 min-w-0 flex-1 @4xl:block", !selected && "hidden")} aria-label={tr("Email content")}>
                   {selected ? (
                     <MessageView
                       key={selected.seq}

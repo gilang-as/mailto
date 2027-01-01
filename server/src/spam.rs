@@ -1,4 +1,4 @@
-//! Penilaian spam dari hasil pemeriksaan Cloudflare dan isi email.
+//! Spam scoring from Cloudflare's checks and the content of the email.
 
 use mail_parser::MessageParser;
 
@@ -27,13 +27,13 @@ impl Verdict {
 pub struct Report {
     pub score: i64,
     pub reasons: Vec<&'static str>,
-    /// Apakah alamat pengirim terbukti asli.
+    /// Whether the sender address is proven to be genuine.
     pub verified: Verdict,
-    /// Skor Cloudflare. Skalanya tidak didokumentasikan, jadi hanya dicatat.
+    /// Cloudflare's score. Its scale is not documented, so it is only recorded.
     pub cf_score: Option<String>,
 }
 
-/// Semua header sesuai urutannya, dengan baris lanjutan digabung.
+/// All headers in their order, with continuation lines joined.
 pub fn headers(raw: &[u8]) -> Vec<(String, String)> {
     let mut found: Vec<(String, String)> = vec![];
     for line in raw.split(|b| *b == b'\n') {
@@ -54,13 +54,13 @@ pub fn headers(raw: &[u8]) -> Vec<(String, String)> {
     found
 }
 
-/// Header pertama dengan nama itu. Cloudflare menaruh header-nya paling atas, sehingga header palsu
-/// buatan pengirim selalu ada di bawahnya.
+/// The first header with that name. Cloudflare puts its headers at the very top, so fake headers
+/// made by the sender are always below them.
 fn first_header(raw: &[u8], name: &str) -> Option<String> {
     headers(raw).into_iter().find(|(key, _)| key.eq_ignore_ascii_case(name)).map(|(_, value)| value)
 }
 
-/// Komentar dalam kurung bisa memuat teks dari pengirim, jadi dibuang.
+/// Comments in parentheses can contain text from the sender, so they are dropped.
 fn without_comments(value: &str) -> String {
     let mut depth = 0;
     value
@@ -104,7 +104,7 @@ pub fn check(raw: &[u8]) -> Report {
         let passed = |name: &'static str| method(name).any(|r| r == "pass");
         let dmarc = method("dmarc=").next().unwrap_or("none");
         let authenticated = passed("spf=") || passed("dkim=");
-        // Hanya DMARC yang membuktikan alamat "Dari"; SPF/DKIM bisa lolos untuk domain lain.
+        // Only DMARC proves the "From" address; SPF/DKIM can pass for another domain.
         report.verified = match dmarc {
             "pass" => Verdict::Pass,
             "fail" => Verdict::Fail,
@@ -112,28 +112,28 @@ pub fn check(raw: &[u8]) -> Report {
             _ => Verdict::Unknown,
         };
         if dmarc == "fail" {
-            add(3, "Alamat pengirim gagal diverifikasi (DMARC)");
+            add(3, "The sender address failed verification (DMARC)");
         }
         if !authenticated {
-            add(2, "SPF dan DKIM tidak lolos");
+            add(2, "SPF and DKIM did not pass");
         }
     }
 
     if let Some(m) = MessageParser::new().parse(raw) {
         if m.parts().any(|p| p.attachment_name().is_some_and(is_dangerous)) {
-            add(3, "Lampiran berisiko");
+            add(3, "Risky attachment");
         }
         if let Some(from) = m.from().and_then(|f| f.first()) {
             let domain = |a: &str| a.trim_matches(['<', '>', '"', '\'', ' ']).rsplit_once('@').map(|(_, d)| d.to_lowercase());
             let shown = from.name().unwrap_or_default().split_whitespace().find(|w| w.contains('@')).and_then(domain);
             if shown.is_some_and(|d| d.contains('.') && Some(d) != from.address().and_then(domain)) {
-                add(3, "Nama pengirim memuat alamat email lain");
+                add(3, "The sender name contains a different email address");
             }
         } else {
-            add(1, "Tanpa alamat pengirim");
+            add(1, "No sender address");
         }
         if m.message_id().is_none() || m.date().is_none() {
-            add(1, "Header email tidak lengkap");
+            add(1, "Incomplete email headers");
         }
     }
     report
@@ -149,35 +149,35 @@ mod tests {
 
     #[test]
     fn trusts_verified_sender() {
-        let r = check(mail("Authentication-Results: mx.cloudflare.net; dkim=pass header.d=a.com;\r\n dmarc=pass header.from=a.com; spf=none (dmarc=fail) smtp.helo=x; spf=pass smtp.mailfrom=b@a.com\r\n", "A <b@a.com>", "\r\nhai").as_bytes());
+        let r = check(mail("Authentication-Results: mx.cloudflare.net; dkim=pass header.d=a.com;\r\n dmarc=pass header.from=a.com; spf=none (dmarc=fail) smtp.helo=x; spf=pass smtp.mailfrom=b@a.com\r\n", "A <b@a.com>", "\r\nhi").as_bytes());
         assert_eq!((r.score, r.verified, r.cf_score.as_deref()), (0, Verdict::Pass, Some("7")), "{r:?}");
     }
 
     #[test]
     fn flags_forged_sender() {
-        // Header palsu dari pengirim ada di bawah milik Cloudflare, komentar juga tidak dipercaya.
-        let r = check(mail("Authentication-Results: mx.cloudflare.net; dkim=none; dmarc=fail header.from=bank.com; spf=softfail (x; dmarc=pass; spf=pass)\r\nAuthentication-Results: mx.cloudflare.net; dmarc=pass; spf=pass; dkim=pass\r\n", "Bank <cs@bank.com>", "\r\nhai").as_bytes());
+        // The sender's fake header is below Cloudflare's, and comments are not trusted either.
+        let r = check(mail("Authentication-Results: mx.cloudflare.net; dkim=none; dmarc=fail header.from=bank.com; spf=softfail (x; dmarc=pass; spf=pass)\r\nAuthentication-Results: mx.cloudflare.net; dmarc=pass; spf=pass; dkim=pass\r\n", "Bank <cs@bank.com>", "\r\nhi").as_bytes());
         assert_eq!((r.score, r.verified), (5, Verdict::Fail), "{r:?}");
         assert!(r.score >= THRESHOLD);
     }
 
     #[test]
     fn forwarded_mail_stays_in_inbox() {
-        let r = check(mail("Authentication-Results: mx.cloudflare.net; dkim=fail; dmarc=fail; spf=pass\r\n", "a@b.com", "\r\nhai").as_bytes());
+        let r = check(mail("Authentication-Results: mx.cloudflare.net; dkim=fail; dmarc=fail; spf=pass\r\n", "a@b.com", "\r\nhi").as_bytes());
         assert!(r.score < THRESHOLD, "{r:?}");
     }
 
     #[test]
     fn ignores_other_verifiers() {
-        let r = check(mail("Authentication-Results: palsu.com; dmarc=pass\r\n", "a@b.com", "\r\nhai").as_bytes());
+        let r = check(mail("Authentication-Results: fake.com; dmarc=pass\r\n", "a@b.com", "\r\nhi").as_bytes());
         assert_eq!((r.score, r.verified), (0, Verdict::Unknown));
     }
 
     #[test]
     fn flags_content() {
-        let r = check(mail("", "\"cs@bank.com\" <x@jahat.net>", "Content-Type: application/zip; name=\"faktur.pdf.EXE\"\r\nContent-Disposition: attachment; filename=\"faktur.pdf.EXE\"\r\n\r\nx").as_bytes());
+        let r = check(mail("", "\"cs@bank.com\" <x@evil.net>", "Content-Type: application/zip; name=\"invoice.pdf.EXE\"\r\nContent-Disposition: attachment; filename=\"invoice.pdf.EXE\"\r\n\r\nx").as_bytes());
         assert_eq!(r.score, 6, "{r:?}");
-        assert!(is_dangerous("a.js. ") && !is_dangerous("laporan.pdf") && !is_dangerous("exe"));
+        assert!(is_dangerous("a.js. ") && !is_dangerous("report.pdf") && !is_dangerous("exe"));
         check(b"");
     }
 }

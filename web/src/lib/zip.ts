@@ -1,4 +1,4 @@
-// ZIP tanpa kompresi, cukup untuk mengunduh semua lampiran sekaligus. Lampiran umumnya sudah terkompresi.
+// ZIP without compression, enough to download all attachments at once. Attachments are usually compressed already.
 const TABLE = Uint32Array.from({ length: 256 }, (_, n) => {
   for (let k = 0; k < 8; k++) n = n & 1 ? 0xedb88320 ^ (n >>> 1) : n >>> 1
   return n
@@ -9,7 +9,7 @@ function crc32(data: Uint8Array) {
   return (c ^ 0xffffffff) >>> 0
 }
 
-/** Nama file tanpa folder, dan tidak ada yang kembar. */
+/** File names without folders, and no duplicates. */
 export function uniqueNames(names: string[]) {
   const used = new Set<string>()
   return names.map((raw) => {
@@ -31,7 +31,7 @@ export function zip(files: { name: string; data: Uint8Array<ArrayBuffer> }[]): B
   files.forEach(({ data }, i) => {
     const name = new TextEncoder().encode(names[i])
     const crc = crc32(data)
-    // Bagian yang sama di kedua catatan: versi, nama UTF-8, tanpa kompresi, tanggal 1 Januari 1980.
+    // The part both records share: version, UTF-8 names, no compression, date 1 January 1980.
     const common = (v: DataView, at: number) => {
       v.setUint16(at, 20, true)
       v.setUint16(at + 2, 0x0800, true)

@@ -1,9 +1,9 @@
-// Undangan (.ics) dan kontak (.vcf) yang dikirim lewat email. Hanya bagian yang ditampilkan yang dibaca.
+// Invitations (.ics) and contacts (.vcf) sent by email. Only the parts that are shown are read.
 type Line = { name: string; params: Record<string, string>; value: string }
 
 function lines(text: string): Line[] {
   return text.replace(/\r?\n[ \t]/g, "").split(/\r?\n/).flatMap((raw) => {
-    // Titik dua di dalam tanda kutip milik parameter, bukan pemisah.
+    // A colon inside quotes belongs to the parameter, it is not a separator.
     const m = raw.match(/^([\w.-]+)((?:;[\w-]+(?:=(?:"[^"]*"|[^;:"]*))*(?:,(?:"[^"]*"|[^;:"]*))*)*):(.*)$/)
     if (!m) return []
     const params: Record<string, string> = {}
@@ -13,7 +13,7 @@ function lines(text: string): Line[] {
 }
 const plain = (v: string) => v.replace(/\\n/gi, "\n").replace(/\\([,;\\])/g, "$1").trim()
 
-/** `at`: waktu pasti. `wall`: waktu seperti tertulis, kalau zonanya tidak dikenal. */
+/** `at`: an exact time. `wall`: the time as written, when its zone is unknown. */
 export type When = { at: Date; allDay: boolean; wall: string | null }
 export type Invite = {
   method: string
@@ -28,7 +28,7 @@ export type Invite = {
   repeats: boolean
 }
 
-/** Selisih zona waktu itu dari UTC pada saat `t`. */
+/** The offset of that time zone from UTC at `t`. */
 function zoneOffset(t: number, timeZone: string) {
   const parts = new Intl.DateTimeFormat("en-US", { timeZone, hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric", second: "numeric" }).formatToParts(t)
   const n = (type: string) => Number(parts.find((p) => p.type === type)!.value)
@@ -48,7 +48,7 @@ function when(line: Line, all: Line[]): When | null {
     const guess = utc - zoneOffset(utc, zone)
     return { at: new Date(utc - zoneOffset(guess, zone)), allDay: false, wall: null }
   } catch {
-    // Nama zona buatan Outlook. Tanpa waktu musim panas, selisihnya cukup dari VTIMEZONE.
+    // Zone names made up by Outlook. Without daylight saving time, the offset from VTIMEZONE is enough.
     const from = all.findIndex((l) => l.name === "TZID" && l.value === zone)
     const until = all.findIndex((l, i) => i > from && l.name === "END" && l.value === "VTIMEZONE")
     const offsets = new Set(all.slice(from, until).filter((l) => l.name === "TZOFFSETTO").map((l) => l.value))
@@ -105,7 +105,7 @@ const stamp = (w: When) =>
     ? `${w.at.getFullYear()}${String(w.at.getMonth() + 1).padStart(2, "0")}${String(w.at.getDate()).padStart(2, "0")}`
     : w.at.toISOString().replace(/[-:]|\.\d+/g, "")
 
-/** Halaman Google Kalender yang sudah terisi. Tidak ada yang tersimpan sebelum orangnya menekan Simpan di sana. */
+/** A Google Calendar page that is already filled in. Nothing is saved until the person presses Save there. */
 export function googleCalendar(i: Invite) {
   const q = new URLSearchParams({ action: "TEMPLATE", text: i.title, dates: `${stamp(i.start)}/${stamp(i.end ?? i.start)}`, location: i.location, details: i.description.slice(0, 1000) })
   return `https://calendar.google.com/calendar/render?${q}`

@@ -29,7 +29,7 @@ export function Settings({ section, arg, onAccount }: { section: Section; arg: s
   const scroller = useRef<HTMLDivElement>(null)
   const info = sectionInfo(user, section)!
   useEffect(() => {
-    // Pakai kurung kurawal: di Chrome baru scrollTo mengembalikan Promise, dan React mengira itu fungsi pembersih.
+    // Use braces: in recent Chrome scrollTo returns a Promise, and React takes it for a cleanup function.
     void scroller.current?.scrollTo(0, 0)
   }, [section, arg])
 
@@ -49,8 +49,8 @@ export function Settings({ section, arg, onAccount }: { section: Section; arg: s
               <ChevronLeftIcon className="size-4" aria-hidden /> Workspace
             </button>
           )}
-          <h1 className="text-2xl font-semibold tracking-tight wrap-anywhere">{connecting ? tr("Hubungkan {0}", arg) : inside ? arg : info.label}</h1>
-          <p className="text-sm text-muted-foreground">{inside ? tr("Pemantauan dan alamat di domain ini") : info.hint}</p>
+          <h1 className="text-2xl font-semibold tracking-tight wrap-anywhere">{connecting ? tr("Connect {0}", arg) : inside ? arg : info.label}</h1>
+          <p className="text-sm text-muted-foreground">{inside ? tr("Monitoring and addresses for this domain") : info.hint}</p>
         </header>
         <FormError>{error}</FormError>
         {section === "overview" && <SettingsOverview />}

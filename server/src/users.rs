@@ -1,4 +1,4 @@
-//! User, sesi, undangan, domain, dan alamat email.
+//! Users, sessions, invitations, domains and email addresses.
 
 use std::collections::BTreeMap;
 
@@ -8,21 +8,21 @@ use serde::{Deserialize, Serialize};
 
 use crate::db::Db;
 
-/// Kesalahan yang boleh dibaca user, terpisah dari kesalahan database.
+/// Mistakes the user may read, separate from database errors.
 pub type Checked<T> = std::result::Result<T, &'static str>;
 
 pub const SESSION_SECS: i64 = 30 * 86_400;
 pub const LINK_SECS: i64 = 7 * 86_400;
 
-/// Password sementara dari admin.
+/// A temporary password from an admin.
 pub const TEMP_SECS: i64 = 7 * 86_400;
 
 #[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Role {
-    /// Semua hal, termasuk domain, tunnel, dan peran orang lain.
+    /// Everything, including domains, tunnels and other people's roles.
     Super,
-    /// User dan alamat di domain yang dikelolanya saja.
+    /// Only users and addresses in the domains they manage.
     Admin,
     User,
 }
@@ -48,30 +48,30 @@ impl Role {
 #[derive(Clone, Serialize)]
 pub struct User {
     pub id: i64,
-    /// Email utama. Akun lama bisa masih berupa username tanpa "@".
+    /// Primary email. Old accounts may still have a username without "@".
     pub login: String,
     pub name: String,
     pub role: Role,
-    /// Domain yang dikelola; untuk super admin berarti semua domain.
+    /// The domains they manage; for a super admin this means every domain.
     pub manage_domains: Vec<String>,
-    /// Domain tempat user boleh membuat alamat sendiri.
+    /// Domains where the user may create their own addresses.
     pub create_domains: Vec<String>,
-    /// Batas alamat yang dibuat sendiri.
+    /// Limit of self-created addresses.
     pub max_addresses: i64,
     pub created_addresses: i64,
-    /// Masih memakai password sementara; hanya boleh menggantinya.
+    /// Still using a temporary password; they may only replace it.
     pub must_change: bool,
-    /// Verifikasi dua langkah menyala.
+    /// Two-step verification is on.
     pub totp: bool,
-    /// Wajah pilihannya. `None`: dibuatkan di web dari email utama.
+    /// The face they chose. `None`: generated in the web app from the primary email.
     pub face: Option<Face>,
 }
 
-/// Wajah untuk avatar. Isinya dipakai browser sebagai pengaturan gambar, jadi bentuknya dibatasi di `valid`.
+/// The face for the avatar. The browser uses its content as drawing settings, so its form is restricted in `valid`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Face {
-    /// Pakai huruf depan nama, bukan wajah.
+    /// Use the initial of the name, not a face.
     pub letter: bool,
     pub shape: String,
     pub skin: Option<u32>,
@@ -80,7 +80,7 @@ pub struct Face {
     pub depth: bool,
     pub follow: bool,
     pub react: bool,
-    /// Kejadian dan ekspresinya, hanya yang berbeda dari bawaan.
+    /// Events and their expressions, only those that differ from the defaults.
     pub reactions: BTreeMap<String, String>,
 }
 
@@ -115,7 +115,7 @@ pub struct Member {
     #[serde(flatten)]
     pub user: User,
     pub disabled: bool,
-    /// Belum pernah membuat password sendiri.
+    /// Has never made their own password.
     pub pending: bool,
     pub addresses: Vec<String>,
 }
@@ -125,9 +125,9 @@ pub struct Address {
     pub address: String,
     pub domain: String,
     pub users: Vec<String>,
-    /// Email utama seseorang, jadi tidak bisa dibagi atau dihapus.
+    /// Someone's primary email, so it cannot be shared or deleted.
     pub primary: bool,
-    /// Nama grup, boleh kosong.
+    /// Group name, may be empty.
     pub name: String,
 }
 
@@ -149,15 +149,15 @@ pub struct UserInput {
     pub manage_domains: Vec<String>,
     pub create_domains: Vec<String>,
     pub max_addresses: i64,
-    /// Email tambahan. Email utama selalu ikut.
+    /// Extra addresses. The primary email is always included.
     pub addresses: Vec<String>,
 }
 
-/// Cara user baru, atau yang lupa password, masuk pertama kali.
+/// How a new user, or one who forgot their password, signs in the first time.
 pub enum Access {
-    /// Hash token undangan.
+    /// Hash of the invitation token.
     Link(String),
-    /// Hash password sementara.
+    /// Hash of the temporary password.
     Temporary(String),
 }
 
@@ -174,10 +174,10 @@ pub struct Activity {
 pub const SCHEMA: &str = "
   BEGIN;
   CREATE TABLE users (
-    id INTEGER PRIMARY KEY AUTOINCREMENT, -- id lama tidak dipakai ulang
+    id INTEGER PRIMARY KEY AUTOINCREMENT, -- old ids are not reused
     username TEXT NOT NULL UNIQUE,
     name TEXT NOT NULL,
-    password TEXT, -- NULL sampai undangan diterima
+    password TEXT, -- NULL until the invitation is accepted
     admin INTEGER NOT NULL,
     disabled INTEGER NOT NULL DEFAULT 0,
     max_addresses INTEGER NOT NULL DEFAULT 0
@@ -188,7 +188,7 @@ pub const SCHEMA: &str = "
     expires_at INTEGER NOT NULL
   );
   CREATE INDEX sessions_user ON sessions (user_id);
-  -- Undangan atau reset password; satu per user, yang baru menggantikan yang lama.
+  -- Invitation or password reset; one per user, a new one replaces the old one.
   CREATE TABLE links (
     user_id INTEGER PRIMARY KEY REFERENCES users ON DELETE CASCADE,
     token TEXT NOT NULL UNIQUE,
@@ -211,41 +211,41 @@ pub const SCHEMA: &str = "
     PRIMARY KEY (address, user_id)
   );
   CREATE INDEX address_users_user ON address_users (user_id);
-  -- Satu alamat bisa dipakai beberapa user, jadi tanda sudah dibaca disimpan per user.
+  -- One address can be used by several users, so the read mark is stored per user.
   CREATE TABLE reads (
     user_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,
     seq INTEGER NOT NULL,
     PRIMARY KEY (user_id, seq)
   ) WITHOUT ROWID;
-  -- Tabel rules yang lama menjadi aturan admin untuk semua; ini aturan milik tiap user.
+  -- The old rules table becomes the admin rules for everyone; these are each user's own rules.
   CREATE TABLE user_rules (
     user_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,
     value TEXT NOT NULL,
     action TEXT NOT NULL,
     PRIMARY KEY (user_id, value)
   );
-  -- Alamat terdaftar yang menerima email ini.
+  -- The registered address that received this email.
   ALTER TABLE messages ADD COLUMN address TEXT NOT NULL DEFAULT '';
   UPDATE messages SET address = lower(rcpt_to);
   CREATE INDEX messages_address ON messages (address, folder, received_at DESC, seq DESC);
   PRAGMA user_version = 2;
   COMMIT;";
 
-/// Peran, pengelola domain, password sementara, dan catatan aktivitas.
+/// Roles, domain managers, temporary passwords and the activity log.
 pub const SCHEMA_3: &str = "
   BEGIN;
   ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'user';
   UPDATE users SET role = 'super' WHERE admin = 1;
   ALTER TABLE users DROP COLUMN admin;
   ALTER TABLE users RENAME COLUMN username TO login;
-  -- Batas waktu password sementara; NULL kalau passwordnya sudah buatan sendiri.
+  -- Time limit of a temporary password; NULL if the password is their own.
   ALTER TABLE users ADD COLUMN temp_until INTEGER;
   CREATE TABLE admin_domains (
     user_id INTEGER NOT NULL REFERENCES users ON DELETE CASCADE,
     domain TEXT NOT NULL REFERENCES domains ON DELETE CASCADE,
     PRIMARY KEY (user_id, domain)
   );
-  -- Nama disimpan sebagai teks, supaya catatannya tetap ada setelah user dihapus.
+  -- Names are stored as text, so the log stays after a user is deleted.
   CREATE TABLE audit (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     at INTEGER NOT NULL,
@@ -272,7 +272,7 @@ pub fn valid_domain(d: &str) -> bool {
         })
 }
 
-/// Tanpa "+", karena nama+apa-saja@ otomatis masuk ke nama@.
+/// Without "+", because name+anything@ automatically arrives at name@.
 fn valid_local(l: &str) -> bool {
     (1..=64).contains(&l.len())
         && !l.starts_with('.')
@@ -281,7 +281,7 @@ fn valid_local(l: &str) -> bool {
         && l.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"._-".contains(&b))
 }
 
-/// Pemilik alamat ini bisa menerbitkan sertifikat TLS atau mengurus domain, jadi hanya admin yang boleh membuatnya.
+/// The owner of these addresses can issue TLS certificates or manage the domain, so only admins may create them.
 const RESERVED: [&str; 9] =
     ["admin", "administrator", "webmaster", "hostmaster", "postmaster", "abuse", "security", "root", "noc"];
 
@@ -335,10 +335,10 @@ pub fn domain_of(address: &str) -> &str {
     address.rsplit_once('@').map_or("", |(_, d)| d)
 }
 
-pub const DENIED: &str = "Kamu tidak punya izin untuk ini";
+pub const DENIED: &str = "You are not allowed to do this";
 
-/// Admin domain hanya boleh mengurus user biasa yang seluruh aksesnya ada di domainnya. Kalau tidak, mereset
-/// password user itu akan membuka email di domain lain.
+/// A domain admin may only manage ordinary users whose whole access lies in their domains. Otherwise, resetting
+/// that user's password would open mail in other domains.
 fn can_manage(actor: &User, m: &Member) -> bool {
     match actor.role {
         Role::Super => true,
@@ -352,7 +352,7 @@ fn can_manage(actor: &User, m: &Member) -> bool {
     }
 }
 
-/// Dibaca ulang di dalam transaksi, supaya hak yang baru dicabut langsung berlaku.
+/// Read again inside the transaction, so a permission that was just removed takes effect at once.
 pub fn actor(tx: &Transaction, id: i64) -> sql::Result<User> {
     tx.query_row("SELECT 1 FROM users WHERE id = ? AND disabled = 0", [id], |_| Ok(()))?;
     load_user(tx, id)
@@ -362,7 +362,7 @@ pub fn find_member(tx: &Transaction, actor: &User, id: i64) -> sql::Result<Check
     Ok(match load_member(tx, id).optional()? {
         Some(m) if can_manage(actor, &m) => Ok(m),
         Some(_) => Err(DENIED),
-        None => Err("User tidak ditemukan"),
+        None => Err("Person not found"),
     })
 }
 
@@ -371,20 +371,20 @@ pub fn log(tx: &Transaction, actor: &str, action: &str, target: &str, detail: &s
     Ok(())
 }
 
-/// Domain yang sudah ada hanya dipindah akunnya. Pemanggil memastikan `by` super admin.
+/// For a domain that already exists only its account changes. The caller makes sure `by` is a super admin.
 pub fn put_domain(tx: &Transaction, by: &User, name: &str, source: Option<&str>) -> sql::Result<Checked<()>> {
     if !valid_domain(name) {
-        return Ok(Err("Nama domain tidak valid"));
+        return Ok(Err("This domain name is not valid"));
     }
     if source.is_some() && !tx.query_row("SELECT EXISTS (SELECT 1 FROM sources WHERE id = ?)", [source], |r| r.get(0))? {
-        return Ok(Err("Akun tidak ditemukan"));
+        return Ok(Err("Account not found"));
     }
     if tx.execute("INSERT INTO domains (name, source) VALUES (?, ?) ON CONFLICT DO NOTHING", params![name, source])? == 0 {
         tx.execute("UPDATE domains SET source = ? WHERE name = ?", params![source, name])?;
         log(tx, &by.login, "domain.move", name, "")?;
         return Ok(Ok(()));
     }
-    // Super admin yang email utamanya di domain ini langsung bisa menerima email.
+    // A super admin whose primary email is in this domain can receive mail right away.
     let waiting: Vec<(i64, String)> = tx
         .prepare("SELECT id, login FROM users WHERE role = 'super' AND login LIKE '%@%'")?
         .query_map((), |r| Ok((r.get(0)?, r.get(1)?)))?
@@ -398,10 +398,10 @@ pub fn put_domain(tx: &Transaction, by: &User, name: &str, source: Option<&str>)
     Ok(Ok(()))
 }
 
-/// Mengganti siapa yang membaca sebuah alamat. Pembaca yang tidak boleh diurus `by` dibiarkan.
+/// Replaces who reads an address. Readers that `by` may not manage are left alone.
 fn set_readers(tx: &Transaction, by: &User, address: &str, users: &[i64]) -> sql::Result<Checked<()>> {
     if tx.query_row("SELECT EXISTS (SELECT 1 FROM users WHERE login = ?)", [address], |r| r.get(0))? {
-        return Ok(Err("Email utama seseorang tidak bisa dibagi"));
+        return Ok(Err("Someone's primary email cannot be shared"));
     }
     let old = tx.prepare("SELECT user_id FROM address_users WHERE address = ?")?.query_map([address], |r| r.get(0))?.collect::<sql::Result<Vec<i64>>>()?;
     for id in old.iter().filter(|id| !users.contains(id)) {
@@ -419,48 +419,48 @@ fn set_readers(tx: &Transaction, by: &User, address: &str, users: &[i64]) -> sql
         .prepare("SELECT u.login FROM address_users a JOIN users u ON u.id = a.user_id WHERE a.address = ? ORDER BY u.login")?
         .query_map([address], |r| r.get(0))?
         .collect::<sql::Result<_>>()?;
-    log(tx, &by.login, "address.edit", address, &if names.is_empty() { "tanpa pembaca".into() } else { format!("dibaca {}", names.join(" ")) })?;
+    log(tx, &by.login, "address.edit", address, &if names.is_empty() { "no readers".into() } else { format!("read by {}", names.join(" ")) })?;
     Ok(Ok(()))
 }
 
 fn name_address(tx: &Transaction, address: &str, name: &str) -> sql::Result<Checked<()>> {
     if name.chars().count() > 50 || name.chars().any(char::is_control) {
-        return Ok(Err("Nama paling panjang 50 karakter"));
+        return Ok(Err("Names can be up to 50 characters"));
     }
     tx.execute("UPDATE addresses SET name = ? WHERE address = ?", [name, address])?;
     Ok(Ok(()))
 }
 
 fn add_address(tx: &Transaction, address: &str, by: Option<i64>) -> sql::Result<Checked<()>> {
-    let Some((local, domain)) = address.rsplit_once('@') else { return Ok(Err("Alamat email tidak valid")) };
+    let Some((local, domain)) = address.rsplit_once('@') else { return Ok(Err("This email address is not valid")) };
     if !valid_local(local) {
-        return Ok(Err("Alamat hanya boleh huruf kecil, angka, titik, - dan _"));
+        return Ok(Err("Addresses can only use lowercase letters, numbers, dots, - and _"));
     }
     if !tx.query_row("SELECT EXISTS (SELECT 1 FROM domains WHERE name = ?)", [domain], |r| r.get(0))? {
-        return Ok(Err("Domain belum terdaftar"));
+        return Ok(Err("This domain is not registered"));
     }
     let n = tx.execute(
         "INSERT INTO addresses (address, domain, created_by) VALUES (?, ?, ?) ON CONFLICT DO NOTHING",
         params![address, domain, by],
     )?;
-    Ok(if n == 1 { Ok(()) } else { Err("Alamat ini sudah dipakai") })
+    Ok(if n == 1 { Ok(()) } else { Err("This address is already in use") })
 }
 
-/// Email utama didaftarkan dan dipasang. Di luar domain Mailto hanya untuk super admin, yang harus tetap bisa masuk
-/// walaupun belum ada domain.
+/// The primary email is registered and attached. Outside Mailto's domains it is only for super admins, who must be able to sign in
+/// even when there is no domain yet.
 fn attach_primary(tx: &Transaction, id: i64, login: &str, role: Role) -> sql::Result<Checked<()>> {
     if !tx.query_row("SELECT EXISTS (SELECT 1 FROM domains WHERE name = ?)", [domain_of(login)], |r| r.get(0))? {
-        return Ok(if role == Role::Super { Ok(()) } else { Err("Domain email utama belum terdaftar") });
+        return Ok(if role == Role::Super { Ok(()) } else { Err("The domain of the primary email is not registered") });
     }
     if tx.query_row("SELECT EXISTS (SELECT 1 FROM address_users WHERE address = ? AND user_id <> ?)", params![login, id], |r| r.get(0))? {
-        return Ok(Err("Email utama tidak bisa dibagi. Lepaskan dulu alamat ini dari user lain."));
+        return Ok(Err("A primary email cannot be shared. Remove this address from the other person first."));
     }
     tx.execute("INSERT INTO addresses (address, domain) VALUES (?, ?) ON CONFLICT DO NOTHING", [login, domain_of(login)])?;
     tx.execute("INSERT INTO address_users (address, user_id) VALUES (?, ?) ON CONFLICT DO NOTHING", params![login, id])?;
     Ok(Ok(()))
 }
 
-/// Seluruh akses diganti dengan isi formulir.
+/// All access is replaced with the content of the form.
 fn set_access(tx: &Transaction, id: i64, input: &UserInput) -> sql::Result<Checked<()>> {
     for table in ["user_domains", "admin_domains", "address_users"] {
         tx.execute(&format!("DELETE FROM {table} WHERE user_id = ?"), [id])?;
@@ -474,14 +474,14 @@ fn set_access(tx: &Transaction, id: i64, input: &UserInput) -> sql::Result<Check
         if tx.execute(&format!("INSERT INTO {table} (user_id, domain) SELECT ?, name FROM domains WHERE name = ? ON CONFLICT DO NOTHING"), params![id, d])? == 0
             && !tx.query_row("SELECT EXISTS (SELECT 1 FROM domains WHERE name = ?)", [d], |r| r.get(0))?
         {
-            return Ok(Err("Domain belum terdaftar"));
+            return Ok(Err("This domain is not registered"));
         }
     }
     for a in &input.addresses {
         if tx.query_row("SELECT EXISTS (SELECT 1 FROM users WHERE login = ? AND id <> ?)", params![a, id], |r| r.get(0))? {
-            return Ok(Err("Salah satu alamat adalah email utama orang lain"));
+            return Ok(Err("One of the addresses is someone else's primary email"));
         }
-        // Alamat baru dibuat sekalian. Hak atas domainnya sudah diperiksa di check_input.
+        // New addresses are created along the way. The right to their domains was already checked in check_input.
         if !tx.query_row("SELECT EXISTS (SELECT 1 FROM addresses WHERE address = ?)", [a], |r| r.get(0))?
             && let Err(e) = add_address(tx, a, None)?
         {
@@ -492,19 +492,19 @@ fn set_access(tx: &Transaction, id: i64, input: &UserInput) -> sql::Result<Check
     if input.login.contains('@') { attach_primary(tx, id, &input.login, input.role) } else { Ok(Ok(())) }
 }
 
-/// `old` berisi login sekarang: username dari versi lama boleh dipertahankan, tetapi yang baru harus email.
+/// `old` holds the current login: a username from an old version may be kept, but a new one must be an email.
 fn check_input(actor: &User, input: &UserInput, old: Option<&str>) -> Checked<()> {
     if old != Some(&input.login) && !valid_email(&input.login) {
-        return Err("Email utama tidak valid");
+        return Err("This primary email is not valid");
     }
     if input.name.trim().is_empty() || input.name.len() > 100 {
-        return Err("Nama wajib diisi");
+        return Err("Enter a name");
     }
     if !(0..=10_000).contains(&input.max_addresses) {
-        return Err("Batas alamat tidak valid");
+        return Err("This address limit is not valid");
     }
     if input.role == Role::Admin && input.manage_domains.is_empty() {
-        return Err("Pilih minimal satu domain untuk dikelola");
+        return Err("Choose at least one domain to manage");
     }
     if actor.role != Role::Super
         && (input.role != Role::User
@@ -517,38 +517,38 @@ fn check_input(actor: &User, input: &UserInput, old: Option<&str>) -> Checked<()
     Ok(())
 }
 
-/// Ringkasan perubahan untuk catatan aktivitas.
+/// A summary of the changes for the activity log.
 fn changes(old: &Member, new: &Member) -> String {
     let mut out = vec![];
     if old.user.login != new.user.login {
-        out.push(format!("email utama {} menjadi {}", old.user.login, new.user.login));
+        out.push(format!("primary email {} to {}", old.user.login, new.user.login));
     }
     if old.user.role != new.user.role {
-        out.push(format!("peran {} menjadi {}", old.user.role.as_str(), new.user.role.as_str()));
+        out.push(format!("role {} to {}", old.user.role.as_str(), new.user.role.as_str()));
     }
     if old.disabled != new.disabled {
-        out.push(if new.disabled { "dinonaktifkan".into() } else { "diaktifkan lagi".into() });
+        out.push(if new.disabled { "disabled".into() } else { "enabled again".into() });
     }
     let mut list = |label: &str, a: &[String], b: &[String]| {
         out.extend(b.iter().filter(|x| !a.contains(x)).map(|x| format!("+{label} {x}")));
         out.extend(a.iter().filter(|x| !b.contains(x)).map(|x| format!("-{label} {x}")));
     };
-    list("alamat", &old.addresses, &new.addresses);
+    list("address", &old.addresses, &new.addresses);
     if new.user.role != Role::Super && old.user.role != Role::Super {
-        list("kelola", &old.user.manage_domains, &new.user.manage_domains);
+        list("manages", &old.user.manage_domains, &new.user.manage_domains);
     }
-    list("boleh membuat di", &old.user.create_domains, &new.user.create_domains);
+    list("may create in", &old.user.create_domains, &new.user.create_domains);
     out.join(", ")
 }
 
-/// Undangan atau password sementara menggantikan semua cara masuk yang lama, kecuali link: password lama tetap
-/// berlaku sampai linknya dipakai.
+/// An invitation or temporary password replaces every old way to sign in, except for a link: the old password keeps
+/// working until the link is used.
 fn give_access(tx: &Transaction, id: i64, access: &Access) -> sql::Result<()> {
     match access {
         Access::Link(digest) => save_link(tx, id, digest)?,
         Access::Temporary(hash) => {
             tx.execute("DELETE FROM sessions WHERE user_id = ?", [id])?;
-            // Biasanya karena akunnya bermasalah, jadi kunci AI-nya juga dicabut.
+            // Usually because the account is in trouble, so its AI keys are revoked too.
             tx.execute("DELETE FROM api_keys WHERE user_id = ?", [id])?;
             tx.execute("DELETE FROM links WHERE user_id = ?", [id])?;
             tx.execute("UPDATE users SET password = ?, temp_until = ? WHERE id = ?", params![hash, now() + TEMP_SECS, id])?
@@ -566,12 +566,12 @@ fn save_session(tx: &Transaction, id: i64, digest: &str) -> sql::Result<usize> {
     tx.execute("INSERT INTO sessions (token, user_id, expires_at) VALUES (?, ?, ?)", params![digest, id, now() + SESSION_SECS])
 }
 
-const LAST_SUPER: &str = "Harus ada minimal satu super admin yang aktif";
+const LAST_SUPER: &str = "There must be at least one active super admin";
 fn has_super(tx: &Transaction) -> sql::Result<bool> {
     tx.query_row("SELECT EXISTS (SELECT 1 FROM users WHERE role = 'super' AND disabled = 0 AND password IS NOT NULL AND temp_until IS NULL)", (), |r| r.get(0))
 }
 
-/// Alamat terdaftar untuk penerima ini; `nama+tag@domain` dianggap `nama@domain`.
+/// The registered address for this recipient; `name+tag@domain` counts as `name@domain`.
 pub fn resolve(c: &Connection, rcpt: &str) -> sql::Result<Option<String>> {
     let rcpt = rcpt.to_lowercase();
     let plain = rcpt.rsplit_once('@').and_then(|(l, d)| Some(format!("{}@{d}", l.split_once('+')?.0)));
@@ -597,7 +597,7 @@ impl Db {
             let out = f(&tx)?;
             if out.is_ok() {
                 tx.commit()?;
-            } // selain itu dibatalkan saat tx dilepas
+            } // anything else is rolled back when tx is dropped
             Ok(out)
         })
         .await
@@ -607,16 +607,16 @@ impl Db {
         self.call(|c| is_setup(c)).await
     }
 
-    /// Sebelum wizard selesai semua alamat diterima, supaya email dari versi lama tidak hilang.
+    /// Until the wizard is finished every address is accepted, so mail from older versions is not lost.
     pub async fn accepts(&self, rcpt: String) -> Result<bool> {
         self.call(move |c| Ok(!is_setup(c)? || resolve(c, &rcpt)?.is_some())).await
     }
 
-    /// Admin pertama mewarisi email yang sudah ada sebelum ada user.
+    /// The first admin inherits the mail that was there before there were users.
     pub async fn create_first_admin(&self, login: String, name: String, password: String, session: String) -> Result<Checked<()>> {
         self.write(move |tx| {
             if is_setup(tx)? {
-                return Ok(Err("Setup sudah selesai"));
+                return Ok(Err("Setup is already finished"));
             }
             tx.execute("INSERT INTO users (login, name, password, role) VALUES (?, ?, ?, 'super')", [&login, &name, &password])?;
             let id = tx.last_id()?;
@@ -676,7 +676,7 @@ impl Db {
         .await
     }
 
-    /// Semua sesi lain ditutup; pemanggil mendapat sesi baru.
+    /// All other sessions are closed; the caller gets a new one.
     pub async fn change_password(&self, id: i64, password: String, session: String) -> Result<Checked<()>> {
         self.write(move |tx| {
             tx.execute("UPDATE users SET password = ?, temp_until = NULL WHERE id = ?", params![password, id])?;
@@ -688,13 +688,13 @@ impl Db {
         .await
     }
 
-    /// `None` mengembalikan wajah bawaannya.
+    /// `None` brings back the default face.
     pub async fn set_face(&self, id: i64, face: Option<Face>) -> Result<Checked<()>> {
         let face = face.map(|f| serde_json::to_string(&f)).transpose()?.unwrap_or_default();
         self.write(move |tx| tx.execute("UPDATE users SET face = ? WHERE id = ?", params![face, id]).map(|_| Ok(()))).await
     }
 
-    /// Id dan email utama pemilik link yang masih berlaku.
+    /// Id and primary email of the owner of a link that is still valid.
     pub async fn link_user(&self, digest: String) -> Result<Option<(i64, String)>> {
         self.call(move |c| {
             c.query_row(
@@ -707,7 +707,7 @@ impl Db {
         .await
     }
 
-    /// `false` kalau akunnya memakai dua langkah: passwordnya sudah diganti, tetapi ia tetap harus masuk dengan kode.
+    /// `false` if the account uses two-step verification: the password was replaced, but they still have to sign in with a code.
     pub async fn accept_link(&self, digest: String, password: String, session: String) -> Result<Checked<bool>> {
         self.write(move |tx| {
             let id: Option<i64> = tx
@@ -717,10 +717,10 @@ impl Db {
                     |r| r.get(0),
                 )
                 .optional()?;
-            let Some(id) = id else { return Ok(Err("Link sudah dipakai atau kedaluwarsa. Minta link baru ke admin.")) };
+            let Some(id) = id else { return Ok(Err("This link was already used or has expired. Ask your admin for a new one.")) };
             tx.execute("UPDATE users SET password = ?, temp_until = NULL WHERE id = ?", params![password, id])?;
             tx.execute("DELETE FROM sessions WHERE user_id = ?", [id])?;
-            // Biasanya karena akunnya bermasalah, jadi kunci AI-nya juga dicabut.
+            // Usually because the account is in trouble, so its AI keys are revoked too.
             tx.execute("DELETE FROM api_keys WHERE user_id = ?", [id])?;
             let totp: bool = tx.query_row("SELECT totp IS NOT NULL FROM users WHERE id = ?", [id], |r| r.get(0))?;
             if !totp {
@@ -741,31 +741,31 @@ impl Db {
             let (local, domain) = address.rsplit_once('@').unwrap_or_default();
             if !user.manages(domain) {
                 if !user.create_domains.iter().any(|d| d == domain) {
-                    return Ok(Err("Kamu tidak punya izin membuat alamat di domain ini"));
+                    return Ok(Err("You are not allowed to create addresses in this domain"));
                 }
                 if RESERVED.contains(&local) {
-                    return Ok(Err("Alamat ini hanya bisa dibuat admin"));
+                    return Ok(Err("Only an admin can create this address"));
                 }
-                // Dihitung di dalam transaksi, supaya dua permintaan bersamaan tidak melewati batas.
+                // Counted inside the transaction, so two requests at the same time cannot pass the limit.
                 if user.created_addresses >= user.max_addresses {
-                    return Ok(Err("Batas jumlah alamatmu sudah tercapai"));
+                    return Ok(Err("You have reached your address limit"));
                 }
-                // Alamat bekas orang lain tidak boleh membuka email lamanya.
+                // Someone else's former address must not open its old mail.
                 if tx.query_row("SELECT EXISTS (SELECT 1 FROM messages WHERE address = ?)", [&address], |r| r.get(0))? {
-                    return Ok(Err("Alamat ini pernah dipakai. Minta admin untuk membukanya."));
+                    return Ok(Err("This address was used before. Ask an admin to open it."));
                 }
             }
             if let Err(e) = add_address(tx, &address, Some(user.id))? {
                 return Ok(Err(e));
             }
             tx.execute("INSERT INTO address_users (address, user_id) VALUES (?, ?)", params![address, user.id])?;
-            log(tx, &user.login, "address.add", &address, "untuk diri sendiri")?;
+            log(tx, &user.login, "address.add", &address, "for themselves")?;
             Ok(Ok(()))
         })
         .await
     }
 
-    /// Admin domain hanya melihat user, domain, dan alamat yang boleh diurusnya.
+    /// A domain admin only sees the users, domains and addresses they may manage.
     pub async fn overview(&self, by: i64) -> Result<Overview> {
         self.call(move |c| {
             let me = load_user(c, by)?;
@@ -805,7 +805,7 @@ impl Db {
                 params![input.login, input.name.trim(), input.role.as_str(), input.disabled, input.max_addresses],
             )?;
             if n == 0 {
-                return Ok(Err("Email utama ini sudah dipakai user lain"));
+                return Ok(Err("This primary email is already used by someone else"));
             }
             let id = tx.last_id()?;
             give_access(tx, id, &access)?;
@@ -813,7 +813,7 @@ impl Db {
                 return Ok(Err(e));
             }
             let m = load_member(tx, id)?;
-            log(tx, &by.login, "user.add", &m.user.login, &format!("peran {}, alamat {}", m.user.role.as_str(), m.addresses.join(" ")))?;
+            log(tx, &by.login, "user.add", &m.user.login, &format!("role {}, addresses {}", m.user.role.as_str(), m.addresses.join(" ")))?;
             Ok(Ok(()))
         })
         .await
@@ -830,7 +830,7 @@ impl Db {
                 return Ok(Err(e));
             }
             if tx.query_row("SELECT EXISTS (SELECT 1 FROM users WHERE login = ? AND id <> ?)", params![input.login, id], |r| r.get(0))? {
-                return Ok(Err("Email utama ini sudah dipakai user lain"));
+                return Ok(Err("This primary email is already used by someone else"));
             }
             tx.execute(
                 "UPDATE users SET login = ?, name = ?, role = ?, disabled = ?, max_addresses = ? WHERE id = ?",
@@ -852,7 +852,7 @@ impl Db {
         .await
     }
 
-    /// Alamat dan emailnya tetap ada, bisa diberikan ke user lain.
+    /// Their addresses and mail stay and can be given to another user.
     pub async fn delete_user(&self, by: i64, id: i64) -> Result<Checked<()>> {
         self.write(move |tx| {
             let by = actor(tx, by)?;
@@ -867,24 +867,24 @@ impl Db {
         .await
     }
 
-    /// Undangan ulang atau reset password.
+    /// A new invitation or a password reset.
     pub async fn renew_access(&self, by: i64, id: i64, access: Access) -> Result<Checked<()>> {
         self.write(move |tx| {
             let by = actor(tx, by)?;
             let m = match find_member(tx, &by, id)? {
-                Ok(m) if m.disabled => return Ok(Err("User ini nonaktif")),
+                Ok(m) if m.disabled => return Ok(Err("This account is disabled")),
                 Ok(m) => m,
                 Err(e) => return Ok(Err(e)),
             };
             give_access(tx, id, &access)?;
-            let detail = if matches!(access, Access::Link(_)) { "link" } else { "password sementara" };
+            let detail = if matches!(access, Access::Link(_)) { "link" } else { "temporary password" };
             log(tx, &by.login, "user.reset", &m.user.login, detail)?;
             Ok(if has_super(tx)? { Ok(()) } else { Err(LAST_SUPER) })
         })
         .await
     }
 
-    /// Mendaftarkan domain, atau memindahkannya ke akun Cloudflare lain.
+    /// Registers a domain, or moves it to another Cloudflare account.
     pub async fn put_domain(&self, by: i64, name: String, source: Option<String>, new: bool) -> Result<Checked<()>> {
         self.write(move |tx| {
             let by = actor(tx, by)?;
@@ -893,7 +893,7 @@ impl Db {
             }
             let exists: bool = tx.query_row("SELECT EXISTS (SELECT 1 FROM domains WHERE name = ?)", [&name], |r| r.get(0))?;
             if exists == new {
-                return Ok(Err(if new { "Domain sudah terdaftar" } else { "Domain tidak ditemukan" }));
+                return Ok(Err(if new { "This domain is already registered" } else { "Domain not found" }));
             }
             put_domain(tx, &by, &name, source.as_deref())
         })
@@ -907,14 +907,14 @@ impl Db {
                 return Ok(Err(DENIED));
             }
             if tx.query_row("SELECT EXISTS (SELECT 1 FROM addresses WHERE domain = ?)", [&name], |r| r.get(0))? {
-                return Ok(Err("Hapus dulu semua alamat di domain ini"));
+                return Ok(Err("Delete all addresses in this domain first"));
             }
             if tx.query_row(
                 "SELECT EXISTS (SELECT 1 FROM admin_domains a WHERE a.domain = ?1 AND NOT EXISTS (SELECT 1 FROM admin_domains b WHERE b.user_id = a.user_id AND b.domain <> ?1))",
                 [&name],
                 |r| r.get(0),
             )? {
-                return Ok(Err("Ada admin yang hanya mengelola domain ini. Ubah perannya dulu."));
+                return Ok(Err("An admin manages only this domain. Change their role first."));
             }
             tx.execute("DELETE FROM domains WHERE name = ?", [&name])?;
             log(tx, &by.login, "domain.delete", &name, "")?;
@@ -927,7 +927,7 @@ impl Db {
         self.write(move |tx| {
             let by = actor(tx, by)?;
             if !by.manages(domain_of(&address)) {
-                // Super admin mengelola semua domain, jadi untuknya pesan "belum terdaftar" datang dari add_address.
+                // A super admin manages every domain, so for them the "not registered" message comes from add_address.
                 return Ok(Err(DENIED));
             }
             if let Err(e) = add_address(tx, &address, None)? {
@@ -949,14 +949,14 @@ impl Db {
                 return Ok(Err(DENIED));
             }
             if !tx.query_row("SELECT EXISTS (SELECT 1 FROM addresses WHERE address = ?)", [&address], |r| r.get(0))? {
-                return Ok(Err("Alamat tidak ditemukan"));
+                return Ok(Err("Address not found"));
             }
             set_readers(tx, &by, &address, &users)
         })
         .await
     }
 
-    /// Mengubah nama atau alamat sebuah grup. Email lamanya ikut ke alamat baru.
+    /// Changes the name or address of a group. Its old mail moves to the new address.
     pub async fn edit_address(&self, by: i64, old: String, new: String, name: String) -> Result<Checked<()>> {
         self.write(move |tx| {
             let by = actor(tx, by)?;
@@ -964,14 +964,14 @@ impl Db {
                 return Ok(Err(DENIED));
             }
             if tx.query_row("SELECT EXISTS (SELECT 1 FROM users WHERE login = ?)", [&old], |r| r.get(0))? {
-                return Ok(Err("Alamat ini email utama seseorang. Ganti email utamanya dulu."));
+                return Ok(Err("This address is someone's primary email. Change their primary email first."));
             }
             let Some(owner) = tx.query_row("SELECT created_by FROM addresses WHERE address = ?", [&old], |r| r.get::<Option<i64>>(0)).optional()? else {
-                return Ok(Err("Alamat tidak ditemukan"));
+                return Ok(Err("Address not found"));
             };
             if old != new {
                 if domain_of(&old) != domain_of(&new) {
-                    return Ok(Err("Alamat hanya bisa diganti di domain yang sama"));
+                    return Ok(Err("An address can only be changed within the same domain"));
                 }
                 if let Err(e) = add_address(tx, &new, owner)? {
                     return Ok(Err(e));
@@ -986,7 +986,7 @@ impl Db {
         .await
     }
 
-    /// Email lamanya tidak ikut dihapus, tetapi tidak terlihat sampai alamatnya dibuat lagi oleh admin.
+    /// The old mail is not deleted, but it is invisible until an admin creates the address again.
     pub async fn delete_address(&self, by: i64, address: String) -> Result<Checked<()>> {
         self.write(move |tx| {
             let by = actor(tx, by)?;
@@ -994,7 +994,7 @@ impl Db {
                 return Ok(Err(DENIED));
             }
             if tx.query_row("SELECT EXISTS (SELECT 1 FROM users WHERE login = ?)", [&address], |r| r.get(0))? {
-                return Ok(Err("Alamat ini email utama seseorang. Ganti email utamanya dulu."));
+                return Ok(Err("This address is someone's primary email. Change their primary email first."));
             }
             if tx.execute("DELETE FROM addresses WHERE address = ?", [&address])? > 0 {
                 log(tx, &by.login, "address.delete", &address, "")?;
@@ -1004,7 +1004,7 @@ impl Db {
         .await
     }
 
-    /// Dipakai untuk aturan blokir yang berlaku bagi semua.
+    /// Used for block rules that apply to everyone.
     pub async fn note(&self, by: String, action: &'static str, target: String) -> Result<()> {
         self.write(move |tx| log(tx, &by, action, &target, "").map(Ok)).await?.map_err(anyhow::Error::msg)
     }

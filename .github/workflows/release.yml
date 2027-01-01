@@ -1,13 +1,13 @@
-# Jalan hanya saat tag vX.Y.Z di-push: paket untuk install.sh dan image Docker.
-# Tag dengan tanda hubung, misalnya v0.1.0-rc.1, adalah versi percobaan: tidak menjadi "latest".
-name: Rilis
+# Runs only when a vX.Y.Z tag is pushed: packages for install.sh and the Docker image.
+# A tag with a hyphen, such as v0.1.0-rc.1, is a test release: it does not become "latest".
+name: Release
 on:
   push:
     tags: ["v*"]
 permissions:
   contents: read
 jobs:
-  paket:
+  build:
     strategy:
       matrix:
         include:
@@ -19,9 +19,9 @@ jobs:
       packages: write
     steps:
       - uses: actions/checkout@v4
-      - run: docker build --target paket --output paket .
+      - run: docker build --target packages --output packages .
       - uses: actions/upload-artifact@v4
-        with: { name: "paket-${{ matrix.arch }}", path: paket, retention-days: 1 }
+        with: { name: "packages-${{ matrix.arch }}", path: packages, retention-days: 1 }
       - name: Image
         env:
           IMAGE: ghcr.io/${{ github.repository }}:${{ github.ref_name }}-${{ matrix.arch }}
@@ -30,8 +30,8 @@ jobs:
           echo "$TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
           docker build --label "org.opencontainers.image.source=https://github.com/${{ github.repository }}" -t "$IMAGE" .
           docker push "$IMAGE"
-  terbit:
-    needs: paket
+  publish:
+    needs: build
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -39,8 +39,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
-        with: { pattern: "paket-*", path: paket, merge-multiple: true }
-      - name: Image gabungan
+        with: { pattern: "packages-*", path: packages, merge-multiple: true }
+      - name: Multi-platform image
         env:
           IMAGE: ghcr.io/${{ github.repository }}
           TAG: ${{ github.ref_name }}
@@ -50,12 +50,12 @@ jobs:
           tags=(-t "$IMAGE:$TAG")
           case $TAG in *-*) ;; *) tags+=(-t "$IMAGE:latest") ;; esac
           docker buildx imagetools create "${tags[@]}" "$IMAGE:$TAG-amd64" "$IMAGE:$TAG-arm64"
-      - name: Rilis GitHub
+      - name: GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
-          tar -czf paket/mailto-docker.tar.gz -C deploy/docker compose.yml .env.example init.sh
+          tar -czf packages/mailto-docker.tar.gz -C deploy/docker compose.yml .env.example init.sh
           flags=(--generate-notes)
           case $TAG in *-*) flags+=(--prerelease) ;; esac
-          gh release create "$TAG" paket/* install.sh "${flags[@]}"
+          gh release create "$TAG" packages/* install.sh "${flags[@]}"

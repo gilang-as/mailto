@@ -9,38 +9,38 @@ import { LOCALE, fromServer, tr } from "@/lib/i18n"
 const PAGE = 50
 
 const ACTIONS: Record<string, string> = {
-  setup: tr("Membuat super admin pertama"),
-  "user.add": tr("Membuat user"),
-  "user.edit": tr("Mengubah user"),
-  "user.delete": tr("Menghapus user"),
-  "user.reset": tr("Memberi akses masuk baru ke"),
-  "address.add": tr("Menambah alamat"),
-  "address.edit": tr("Mengatur pembaca"),
-  "address.rename": tr("Mengganti alamat"),
-  "address.delete": tr("Menghapus alamat"),
-  "domain.add": tr("Menambah domain"),
-  "domain.move": tr("Memindah akun untuk domain"),
-  "domain.delete": tr("Menghapus domain"),
-  "tunnel.add": tr("Menambah jalur masuk"),
-  "tunnel.edit": tr("Mengubah jalur masuk"),
-  "tunnel.start": tr("Menjalankan jalur masuk"),
-  "tunnel.restart": tr("Menyambungkan ulang jalur masuk"),
-  "tunnel.stop": tr("Menghentikan jalur masuk"),
-  "key.add": tr("Membuat kunci AI"),
-  "key.delete": tr("Mencabut kunci AI"),
-  "tunnel.delete": tr("Menghapus jalur masuk"),
-  "source.add": tr("Menambah akun Cloudflare"),
-  "source.edit": tr("Mengubah akun Cloudflare"),
-  "source.renew": tr("Membuat secret baru untuk"),
-  "source.delete": tr("Menghapus akun Cloudflare"),
-  "totp.on": tr("Menyalakan verifikasi dua langkah"),
-  "totp.off": tr("Mematikan verifikasi dua langkah"),
-  "totp.codes": tr("Membuat kode cadangan baru"),
-  "totp.reset": tr("Mematikan verifikasi dua langkah milik"),
-  "inbox.open": tr("Membuka inbox dari internet di"),
-  "inbox.close": tr("Menutup inbox dari internet"),
-  "rule.add": tr("Memblokir untuk semua"),
-  "rule.delete": tr("Membuka blokir"),
+  setup: tr("Created the first super admin"),
+  "user.add": tr("Added person"),
+  "user.edit": tr("Changed person"),
+  "user.delete": tr("Deleted person"),
+  "user.reset": tr("Gave new sign-in access to"),
+  "address.add": tr("Added address"),
+  "address.edit": tr("Set readers for"),
+  "address.rename": tr("Renamed address"),
+  "address.delete": tr("Deleted address"),
+  "domain.add": tr("Added domain"),
+  "domain.move": tr("Changed the account for domain"),
+  "domain.delete": tr("Deleted domain"),
+  "tunnel.add": tr("Added tunnel"),
+  "tunnel.edit": tr("Changed tunnel"),
+  "tunnel.start": tr("Started tunnel"),
+  "tunnel.restart": tr("Reconnected tunnel"),
+  "tunnel.stop": tr("Stopped tunnel"),
+  "key.add": tr("Created AI key"),
+  "key.delete": tr("Revoked AI key"),
+  "tunnel.delete": tr("Deleted tunnel"),
+  "source.add": tr("Added Cloudflare account"),
+  "source.edit": tr("Changed Cloudflare account"),
+  "source.renew": tr("Created a new secret for"),
+  "source.delete": tr("Deleted Cloudflare account"),
+  "totp.on": tr("Turned on two-step verification for"),
+  "totp.off": tr("Turned off two-step verification for"),
+  "totp.codes": tr("Created new recovery codes for"),
+  "totp.reset": tr("Turned off two-step verification for##another person"),
+  "inbox.open": tr("Opened the inbox to the internet at"),
+  "inbox.close": tr("Closed the inbox to the internet"),
+  "rule.add": tr("Blocked for everyone:"),
+  "rule.delete": tr("Unblocked"),
 }
 
 const time = new Intl.DateTimeFormat(LOCALE, { dateStyle: "medium", timeStyle: "short" })
@@ -79,12 +79,12 @@ export function ActivityLog() {
               </p>
             </li>
           ))}
-          {items.length === 0 && <li className="px-4 py-3 text-muted-foreground">{tr("Belum ada aktivitas.")}</li>}
+          {items.length === 0 && <li className="px-4 py-3 text-muted-foreground">{tr("No activity yet.")}</li>}
         </ul>
       )}
       {more && (
         <Button variant="outline" className="self-center" disabled={older.busy} onClick={() => void older.submit()}>
-          {tr("Lebih lama")}
+          {tr("Older")}
         </Button>
       )}
     </section>

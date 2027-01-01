@@ -1,4 +1,4 @@
-//! Menjalankan satu proses cloudflared per tunnel dan menghidupkannya lagi kalau berhenti.
+//! Runs one cloudflared process per tunnel and starts it again when it stops.
 
 use std::{
     collections::{BTreeMap, HashMap, VecDeque},
@@ -28,13 +28,13 @@ pub enum State {
 #[derive(Clone, Serialize)]
 pub struct Status {
     pub state: State,
-    /// Sejak kapan `state` seperti sekarang.
+    /// Since when `state` has been what it is now.
     pub since: i64,
     pub restarts: u32,
     pub last_error: Option<String>,
-    /// Pusat data Cloudflare yang sedang tersambung, satu per koneksi.
+    /// The Cloudflare data centres connected right now, one per connection.
     pub locations: Vec<String>,
-    /// Baris terakhir dari cloudflared, untuk mencari masalah.
+    /// The last lines from cloudflared, for finding problems.
     #[serde(skip)]
     pub log: VecDeque<String>,
 }
@@ -56,13 +56,13 @@ struct Running {
     task: JoinHandle<()>,
 }
 
-/// Semua tunnel yang sedang dijalankan, menurut ID di database.
+/// All tunnels that are running, by their ID in the database.
 #[derive(Clone)]
 pub struct Tunnels {
     program: Arc<str>,
     shutdown: watch::Receiver<bool>,
     running: Arc<Mutex<HashMap<i64, Running>>>,
-    /// Satu perubahan pada satu waktu, supaya satu tunnel tidak pernah punya dua proses.
+    /// One change at a time, so a tunnel never has two processes.
     changing: Arc<AsyncMutex<()>>,
 }
 
@@ -71,7 +71,7 @@ impl Tunnels {
         Self { program: program.into(), shutdown, running: Default::default(), changing: Default::default() }
     }
 
-    /// Menjalankan tunnel, atau menggantinya kalau ID-nya sudah jalan.
+    /// Starts a tunnel, or replaces it if its ID is already running.
     pub async fn start(&self, id: i64, name: String, token: String) {
         let _guard = self.changing.lock().await;
         self.halt(id).await;
@@ -94,12 +94,12 @@ impl Tunnels {
         }
     }
 
-    /// `None` kalau tunnel ini tidak dijalankan.
+    /// `None` if this tunnel is not running.
     pub fn status(&self, id: i64) -> Option<Status> {
         self.running.lock().unwrap().get(&id).map(|r| r.status.lock().unwrap().clone())
     }
 
-    /// Menunggu semua proses berhenti setelah sinyal shutdown.
+    /// Waits for every process to stop after the shutdown signal.
     pub async fn join(&self) {
         let all: Vec<_> = self.running.lock().unwrap().drain().collect();
         for (_, r) in all {
@@ -119,14 +119,14 @@ async fn supervise(
     let update = |f: &dyn Fn(&mut Status)| f(&mut status.lock().unwrap());
     let mut backoff = 1;
     loop {
-        // Selama dicoba lagi statusnya tetap Stopped sampai benar-benar tersambung, supaya masalahnya tidak berkedip di UI.
+        // While retrying, the status stays Stopped until it is really connected, so the problem does not flicker in the UI.
         let started = Instant::now();
         let error = tokio::select! {
             e = run(&name, &token, &program, &update) => e,
-            _ = stop.wait_for(|stop| *stop) => return, // kill_on_drop menghentikan prosesnya
+            _ = stop.wait_for(|stop| *stop) => return, // kill_on_drop stops the process
             _ = shutdown.wait_for(|stop| *stop) => return,
         };
-        tracing::warn!(tunnel = name, error, "tunnel berhenti, dicoba lagi dalam {backoff} detik");
+        tracing::warn!(tunnel = name, error, "tunnel stopped, trying again in {backoff} seconds");
         update(&|s| {
             s.set(State::Stopped);
             s.restarts += 1;
@@ -145,8 +145,8 @@ async fn supervise(
     }
 }
 
-/// cloudflared memakai beberapa koneksi sekaligus dan tetap hidup saat semuanya putus, jadi tiap koneksi dihitung.
-/// `Some(jumlah)` kalau baris log ini mengubahnya.
+/// cloudflared uses several connections at once and stays alive when all of them drop, so each connection is counted.
+/// `Some(count)` if this log line changes it.
 fn track(open: &mut BTreeMap<String, String>, line: &str) -> Option<usize> {
     let index = line.split_once("connIndex=")?.1.split_whitespace().next()?.to_owned();
     if line.contains("Registered tunnel connection") {
@@ -166,7 +166,7 @@ fn track(open: &mut BTreeMap<String, String>, line: &str) -> Option<usize> {
 async fn run(name: &str, token: &str, program: &str, update: &(impl Fn(&dyn Fn(&mut Status)) + Sync)) -> String {
     let child = Command::new(program)
         .args(["tunnel", "--no-autoupdate", "run"])
-        .env("TUNNEL_TOKEN", token) // lewat env agar tidak terlihat di daftar proses
+        .env("TUNNEL_TOKEN", token) // through the environment so it does not show in the process list
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::piped())
@@ -174,9 +174,9 @@ async fn run(name: &str, token: &str, program: &str, update: &(impl Fn(&dyn Fn(&
         .spawn();
     let mut child = match child {
         Ok(c) => c,
-        Err(e) => return format!("tidak bisa menjalankan {program}: {e}"),
+        Err(e) => return format!("cannot run {program}: {e}"),
     };
-    let mut lines = BufReader::new(child.stderr.take().expect("stderr dipipe")).lines();
+    let mut lines = BufReader::new(child.stderr.take().expect("stderr is piped")).lines();
     let mut last = String::new();
     let mut open = BTreeMap::new();
     while let Ok(Some(line)) = lines.next_line().await {
@@ -194,7 +194,7 @@ async fn run(name: &str, token: &str, program: &str, update: &(impl Fn(&dyn Fn(&
             Some(0) => update(&|s| s.set(State::Starting)),
             Some(n) => {
                 if n == 1 && line.contains("Registered tunnel connection") {
-                    tracing::info!(tunnel = name, "tunnel tersambung");
+                    tracing::info!(tunnel = name, "tunnel connected");
                 }
                 update(&|s| {
                     s.set(State::Connected);
@@ -238,7 +238,7 @@ mod tests {
     #[tokio::test]
     async fn starts_replaces_and_stops() {
         let (_tx, rx) = watch::channel(false);
-        let tunnels = Tunnels::new("/tidak/ada".into(), rx);
+        let tunnels = Tunnels::new("/does/not/exist".into(), rx);
         tunnels.start(1, "a".into(), "x".into()).await;
         tunnels.start(1, "a".into(), "y".into()).await;
         tokio::time::timeout(Duration::from_secs(5), async {

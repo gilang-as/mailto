@@ -1,4 +1,4 @@
-//! Penyimpanan .eml lewat S3 API (RustFS).
+//! Storage of .eml files through the S3 API (RustFS).
 
 use std::time::Duration;
 
@@ -31,7 +31,7 @@ impl Store {
             .credentials_provider(Credentials::new(&c.access_key, &c.secret_key, None, None, "config"))
             .request_checksum_calculation(RequestChecksumCalculation::WhenRequired)
             .response_checksum_validation(ResponseChecksumValidation::WhenRequired)
-            // Harus lebih singkat dari batas 60 detik di Worker.
+            // Must be shorter than the 60-second limit in the Worker.
             .timeout_config(
                 TimeoutConfig::builder()
                     .connect_timeout(Duration::from_secs(3))
@@ -57,7 +57,7 @@ impl Store {
             .await
             .map(|_| ())
             .map_err(|e| anyhow::anyhow!("{}", DisplayErrorContext(e)))
-            .with_context(|| format!("bucket {} belum bisa dipakai", self.bucket))
+            .with_context(|| format!("bucket {} cannot be used yet", self.bucket))
     }
 
     pub async fn put(&self, key: &str, body: Vec<u8>) -> Result<()> {

@@ -8,7 +8,7 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   server: {
     proxy: { "/api": "http://127.0.0.1:8788" },
-    // Panduan Cloudflare memuat file Worker. Folder lain di repo, termasuk config.toml, tetap tertutup.
+    // The Cloudflare guide loads the Worker file. Other folders in the repo, config.toml included, stay closed.
     fs: { allow: [".", "../worker/manual"] },
   },
   resolve: {

@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils"
 
 const MIN_ZOOM = 0.45
 
-/** Isi yang lebih sempit dari halamannya ditaruh di tengah, termasuk kalau terbungkus beberapa lapis. */
+/** Content narrower than its page is centred, also when it is wrapped in several layers. */
 function centre(body: HTMLElement) {
   const place = (el: Element) => {
     if (!("style" in el) || el.getBoundingClientRect().width >= (el.parentElement?.clientWidth ?? 0) - 1) return
@@ -28,7 +28,7 @@ function centre(body: HTMLElement) {
   }
 }
 
-/** Email tampil setinggi isinya di tengah halaman. Yang memang lebar memakai seluruh tempat, lalu diperkecil kalau masih tidak muat. */
+/** The email is shown at its full height in the middle of the page. One that is really wide uses all the space, then shrinks if it still does not fit. */
 export function EmailFrame({ html, media }: { html: string; media: boolean }) {
   const frame = useRef<HTMLIFrameElement>(null)
   const observer = useRef<ResizeObserver | null>(null)
@@ -50,7 +50,7 @@ export function EmailFrame({ html, media }: { html: string; media: boolean }) {
         body.style.zoom = "1"
         let need = Math.max(root.scrollWidth, body.scrollWidth)
         if (need > width + 1) {
-          // Jarak kanannya tidak ikut terhitung di lebar gulir.
+          // Its right margin is not counted in the scroll width.
           need += parseFloat(getComputedStyle(body).paddingRight) || 0
           if (!widened) {
             widened = true
@@ -68,13 +68,13 @@ export function EmailFrame({ html, media }: { html: string; media: boolean }) {
     observer.current = new ResizeObserver(fit)
     observer.current.observe(root)
     observer.current.observe(el)
-    // Wajahnya tetap mengikuti kursor dan bereaksi di atas isi email.
+    // The face keeps following the cursor and reacting above the email body.
     watch(doc)
     doc.addEventListener("pointermove", (e) => {
       const at = el.getBoundingClientRect()
       dispatchEvent(new PointerEvent("pointermove", { clientX: at.left + e.clientX, clientY: at.top + e.clientY, pointerType: e.pointerType, pointerId: e.pointerId }))
     }, { passive: true })
-    // Pintasan J, K, dan U tetap bekerja setelah isi emailnya diklik.
+    // The J, K and U shortcuts keep working after the email body was clicked.
     doc.addEventListener("keydown", (e) => window.dispatchEvent(new KeyboardEvent("keydown", { key: e.key, metaKey: e.metaKey, ctrlKey: e.ctrlKey, altKey: e.altKey })))
   }
 
@@ -82,9 +82,9 @@ export function EmailFrame({ html, media }: { html: string; media: boolean }) {
     <div className={cn("mx-auto w-full overflow-hidden rounded-xl border bg-white", !wide && "max-w-3xl")}>
       <iframe
         ref={frame}
-        title={tr("Isi email")}
+        title={tr("Email content")}
         className="block h-40 w-full"
-        // Tanpa allow-scripts. allow-same-origin hanya supaya tingginya bisa diukur dari sini.
+        // Without allow-scripts. allow-same-origin is only there so its height can be measured from here.
         sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"
         srcDoc={source}
         onLoad={ready}
@@ -95,7 +95,7 @@ export function EmailFrame({ html, media }: { html: string; media: boolean }) {
 
 const LINKS = /(https?:\/\/[^\s<>"]+[^\s<>".,;:!?)\]}'])|([\w.+-]+@[\w-]+(?:\.[\w-]+)+)/g
 
-/** Teks biasa, dengan alamat web dan email yang bisa diklik. */
+/** Plain text, with web and email addresses that can be clicked. */
 export function PlainText({ text }: { text: string }) {
   const parts: React.ReactNode[] = []
   let last = 0
@@ -110,12 +110,12 @@ export function PlainText({ text }: { text: string }) {
   }
   return (
     <div className="mx-auto w-full max-w-3xl rounded-xl border bg-card p-5 text-sm leading-relaxed wrap-anywhere whitespace-pre-wrap sm:p-6">
-      {text ? [...parts, text.slice(last)] : tr("(email tanpa isi)")}
+      {text ? [...parts, text.slice(last)] : tr("(empty email)")}
     </div>
   )
 }
 
-/** Dicetak dari dokumen tersendiri, jadi menu dan tombol tidak ikut. Di dialognya bisa disimpan sebagai PDF. */
+/** Printed from its own document, so menus and buttons are left out. The dialog can save it as a PDF. */
 export function printEmail(email: { title: string; rows: [string, string][]; html: string | null; text: string; media: boolean }) {
   const rows = email.rows.map(([k, v]) => `<div><b>${escapeHtml(k)}:</b> ${escapeHtml(v)}</div>`).join("")
   const intro = `<div style="font:13px/1.5 system-ui,sans-serif;color:#111;border-bottom:1px solid #ccc;padding-bottom:12px;margin-bottom:16px"><h1 style="font-size:18px;margin:0 0 8px">${escapeHtml(email.title)}</h1>${rows}</div>`

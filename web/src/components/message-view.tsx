@@ -47,14 +47,14 @@ import { ago, fullDate } from "@/lib/format"
 import { fromServer, tr } from "@/lib/i18n"
 import { flatTags, tagPath, tagTree } from "@/lib/tags"
 
-/** Di layar sempit tombolnya cukup ikon; namanya tetap dibaca pembaca layar. */
+/** On narrow screens an icon is enough for the button; screen readers still read its name. */
 const LABEL = "sr-only @md:not-sr-only"
 
 export function MessageView(props: {
   message: Message
   admin: boolean
   onBack: () => void
-  /** Kosong kalau sudah di ujung daftar. */
+  /** Empty at the end of the list. */
   onNewer?: () => void
   onOlder?: () => void
   onUnread: (message: Message) => void
@@ -94,11 +94,11 @@ export function MessageView(props: {
   const print = () =>
     content &&
     printEmail({
-      title: m.subject || tr("(tanpa subjek)"),
+      title: m.subject || tr("(no subject)"),
       rows: [
-        [tr("Dari"), content.from.join(", ") || sender],
-        [tr("Masuk ke"), m.rcpt_to],
-        [tr("Diterima"), fullDate(m.received_at)],
+        [tr("From"), content.from.join(", ") || sender],
+        [tr("Delivered to"), m.rcpt_to],
+        [tr("Received"), fullDate(m.received_at)],
       ],
       html: content.html,
       text: content.text,
@@ -107,23 +107,23 @@ export function MessageView(props: {
 
   return (
     <article className="flex h-full min-h-0 flex-col">
-      <div className="flex h-[3.3125rem] shrink-0 items-center gap-1 border-b px-3.5" role="toolbar" aria-label={tr("Tindakan email")}>
-        <Button variant="ghost" size="icon" className="@4xl:hidden" onClick={props.onBack} aria-label={tr("Kembali ke daftar")}>
+      <div className="flex h-[3.3125rem] shrink-0 items-center gap-1 border-b px-3.5" role="toolbar" aria-label={tr("Email actions")}>
+        <Button variant="ghost" size="icon" className="@4xl:hidden" onClick={props.onBack} aria-label={tr("Back to the list")}>
           <ArrowLeftIcon />
         </Button>
         <Button variant="ghost" size="sm" onClick={() => props.onSpam(m, m.folder !== "spam")}>
           {m.folder === "spam" ? <InboxIcon /> : <OctagonAlertIcon />}
-          <span className={LABEL}>{m.folder === "spam" ? tr("Bukan spam") : "Spam"}</span>
+          <span className={LABEL}>{m.folder === "spam" ? tr("Not spam") : "Spam"}</span>
         </Button>
         <Button variant="ghost" size="sm" onClick={() => props.onUnread(m)}>
           <MailIcon />
-          <span className={LABEL}>{tr("Belum dibaca")}</span>
+          <span className={LABEL}>{tr("Unread")}</span>
         </Button>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button variant="ghost" size="sm">
               <TagIcon />
-              <span className={LABEL}>{tr("Tag")}</span>
+              <span className={LABEL}>{tr("Tags")}</span>
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" className="w-auto max-w-80 min-w-56">
@@ -132,7 +132,7 @@ export function MessageView(props: {
                 key={t.id}
                 title={tagPath(tags, t)}
                 checked={m.tags.includes(t.id)}
-                // Menu tetap terbuka supaya bisa memilih beberapa.
+                // The menu stays open so several can be chosen.
                 onSelect={(e) => e.preventDefault()}
                 onCheckedChange={(on) => props.onTag(m, t.id, on)}
               >
@@ -141,51 +141,51 @@ export function MessageView(props: {
               </DropdownMenuCheckboxItem>
             ))}
             {tags.length > 0 && <DropdownMenuSeparator />}
-            {tags.length > 0 && sender && <DropdownMenuItem onSelect={() => go("tags", sender)}>{tr("Beri tag otomatis untuk pengirim ini")}</DropdownMenuItem>}
-            <DropdownMenuItem onSelect={() => go("tags")}>{tags.length > 0 ? tr("Atur tag") : tr("Buat tag pertamamu")}</DropdownMenuItem>
+            {tags.length > 0 && sender && <DropdownMenuItem onSelect={() => go("tags", sender)}>{tr("Always tag mail from this sender")}</DropdownMenuItem>}
+            <DropdownMenuItem onSelect={() => go("tags")}>{tags.length > 0 ? tr("Manage tags") : tr("Create your first tag")}</DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
         <span className="flex-1" />
-        <Button variant="ghost" size="icon" aria-label={tr("Email lebih baru")} title={tr("Lebih baru (K)")} disabled={!props.onNewer} onClick={props.onNewer}>
+        <Button variant="ghost" size="icon" aria-label={tr("Newer email")} title={tr("Newer (K)")} disabled={!props.onNewer} onClick={props.onNewer}>
           <ChevronUpIcon />
         </Button>
-        <Button variant="ghost" size="icon" aria-label={tr("Email lebih lama")} title={tr("Lebih lama (J)")} disabled={!props.onOlder} onClick={props.onOlder}>
+        <Button variant="ghost" size="icon" aria-label={tr("Older email")} title={tr("Older (J)")} disabled={!props.onOlder} onClick={props.onOlder}>
           <ChevronDownIcon />
         </Button>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="icon" aria-label={tr("Unduh dan cetak")} title={tr("Unduh dan cetak")}>
+            <Button variant="ghost" size="icon" aria-label={tr("Download and print")} title={tr("Download and print")}>
               <DownloadIcon />
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-auto max-w-80">
             <DropdownMenuItem asChild>
               <a href={`/api/messages/${seq}/raw`}>
-                <DownloadIcon /> {tr("Unduh email asli (.eml)")}
+                <DownloadIcon /> {tr("Download the original (.eml)")}
               </a>
             </DropdownMenuItem>
             {files.length > 0 && (
               <DropdownMenuItem onSelect={() => void downloadAll(seq, files).catch((e: Error) => setError(e.message))}>
-                <FileArchiveIcon /> {tr("Unduh semua lampiran (.zip)")}
+                <FileArchiveIcon /> {tr("Download all attachments (.zip)")}
               </DropdownMenuItem>
             )}
             <DropdownMenuItem disabled={!content} onSelect={print}>
-              <PrinterIcon /> {tr("Cetak atau simpan PDF")}
+              <PrinterIcon /> {tr("Print or save as PDF")}
             </DropdownMenuItem>
             <DropdownMenuItem disabled={!content} onSelect={() => void navigator.clipboard?.writeText(content?.text ?? "").catch(() => undefined)}>
-              <CopyIcon /> {tr("Salin teks email")}
+              <CopyIcon /> {tr("Copy email text")}
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="icon" aria-label={tr("Tindakan lain")}>
+            <Button variant="ghost" size="icon" aria-label={tr("More actions")}>
               <EllipsisVerticalIcon />
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-auto max-w-80">
             <DropdownMenuItem disabled={!content} onSelect={() => setDetails(true)}>
-              <BracesIcon /> {tr("Detail email")}
+              <BracesIcon /> {tr("Email details")}
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             {(Object.keys(targets) as BlockScope[])
@@ -194,7 +194,7 @@ export function MessageView(props: {
                 <DropdownMenuItem key={scope} variant="destructive" onSelect={() => setBlocking(scope)}>
                   <BanIcon />
                   <span className="truncate">
-                    {scope === "recipient" ? tr("Tutup alamat") : tr("Blokir")} {targets[scope]}
+                    {scope === "recipient" ? tr("Close address") : tr("Block")} {targets[scope]}
                   </span>
                 </DropdownMenuItem>
               ))}
@@ -204,9 +204,9 @@ export function MessageView(props: {
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="@container mx-auto flex max-w-6xl flex-col gap-4 px-4 py-5 @md:px-6">
           <header className="mx-auto flex w-full max-w-3xl flex-col gap-4">
-            <h2 className="text-xl font-semibold tracking-tight text-balance wrap-anywhere">{m.subject || tr("(tanpa subjek)")}</h2>
+            <h2 className="text-xl font-semibold tracking-tight text-balance wrap-anywhere">{m.subject || tr("(no subject)")}</h2>
             {m.tags.length > 0 && (
-              <ul className="flex flex-wrap gap-1.5" aria-label={tr("Tag email ini")}>
+              <ul className="flex flex-wrap gap-1.5" aria-label={tr("Tags on this email")}>
                 {tags.filter((t) => m.tags.includes(t.id)).map((t) => (
                   <li key={t.id} className="flex">
                     <TagChip tag={t} />
@@ -218,13 +218,13 @@ export function MessageView(props: {
               <Avatar name={m.from_name || sender} className="size-10 text-base" />
               <div className="min-w-0 flex-1 basis-48">
                 <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                  <span className="font-medium wrap-anywhere">{m.from_name || sender || tr("(pengirim kosong)")}</span>
-                  {m.verified === "pass" && <Badge variant="secondary">{tr("Terverifikasi")}</Badge>}
-                  {m.verified === "fail" && <Badge variant="destructive">{tr("Mungkin palsu")}</Badge>}
+                  <span className="font-medium wrap-anywhere">{m.from_name || sender || tr("(no sender)")}</span>
+                  {m.verified === "pass" && <Badge variant="secondary">{tr("Verified")}</Badge>}
+                  {m.verified === "fail" && <Badge variant="destructive">{tr("Possibly fake")}</Badge>}
                 </p>
                 <p className="text-muted-foreground wrap-anywhere">
                   {m.from_name && sender ? `${sender} ` : ""}
-                  {tr("ke ")}
+                  {tr("to ")}
                   {m.rcpt_to}
                 </p>
               </div>
@@ -233,14 +233,14 @@ export function MessageView(props: {
                   {ago(m.received_at)}
                 </time>
                 <Button variant="outline" size="sm" disabled={!content} onClick={() => setDetails(true)}>
-                  {tr("Detail")}
+                  {tr("Details")}
                 </Button>
               </div>
             </div>
             {reasons.length > 0 && (
               <Alert variant={m.folder === "spam" ? "destructive" : "default"}>
                 <TriangleAlertIcon />
-                <AlertTitle>{m.folder === "spam" ? tr("Masuk spam karena:") : tr("Perlu hati-hati:")}</AlertTitle>
+                <AlertTitle>{m.folder === "spam" ? tr("In spam because:") : tr("Be careful:")}</AlertTitle>
                 <AlertDescription>
                   <ul className="list-disc pl-4">
                     {reasons.map((r) => (
@@ -254,15 +254,15 @@ export function MessageView(props: {
             {files.filter((f) => kindOf(f).kind === "contact").slice(0, 3).map((f) => <ContactCards key={f.index} seq={seq} file={f} />)}
             {content?.html && !media && hasRemoteMedia(content.html) && (
               <div className="flex flex-wrap items-center gap-3 rounded-xl border p-3 text-sm">
-                <p className="min-w-48 flex-1 text-muted-foreground">{tr("Gambar dari internet diblokir agar pengirim tidak tahu email ini dibuka.")}</p>
+                <p className="min-w-48 flex-1 text-muted-foreground">{tr("Remote images are blocked so the sender cannot tell that you opened this email.")}</p>
                 <Button variant="outline" size="sm" onClick={() => setMedia(true)}>
-                  <ImageIcon /> {tr("Tampilkan gambar")}
+                  <ImageIcon /> {tr("Show images")}
                 </Button>
               </div>
             )}
             {error && (
               <Alert variant="destructive">
-                <AlertTitle>{tr("Email tidak bisa dibuka")}</AlertTitle>
+                <AlertTitle>{tr("This email cannot be opened")}</AlertTitle>
                 <AlertDescription>{error}</AlertDescription>
               </Alert>
             )}
@@ -275,7 +275,7 @@ export function MessageView(props: {
             )
           ) : (
             !error && (
-              <div className="mx-auto flex w-full max-w-3xl flex-col gap-3 rounded-xl border p-6" aria-label={tr("Memuat isi email")}>
+              <div className="mx-auto flex w-full max-w-3xl flex-col gap-3 rounded-xl border p-6" aria-label={tr("Loading the email")}>
                 <Skeleton className="h-4 w-4/5" />
                 <Skeleton className="h-4 w-3/5" />
               </div>
@@ -294,23 +294,23 @@ export function MessageView(props: {
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle className="break-all">
-              {blocking === "recipient" ? tr("Tutup alamat") : tr("Blokir")} {blocking && targets[blocking]}?
+              {blocking === "recipient" ? tr("Close address") : tr("Block")} {blocking && targets[blocking]}?
             </AlertDialogTitle>
             <AlertDialogDescription>
               {!props.admin
-                ? tr("Email berikutnya masuk ke folder Spam.")
+                ? tr("Future mail goes to the Spam folder.")
                 : blocking === "recipient"
-                  ? tr("Semua email ke alamat ini akan ditolak, dari siapa pun pengirimnya.")
+                  ? tr("All mail to this address will be rejected, whoever sends it.")
                   : blocking === "domain"
-                    ? tr("Semua pengirim dari domain ini akan ditolak untuk semua user. Jangan pakai untuk penyedia umum seperti gmail.com.")
-                    : tr("Email berikutnya dari alamat ini akan ditolak untuk semua user.")}{" "}
-              {props.admin && tr("Email yang ditolak tidak tersimpan. ")}{tr("Blokir bisa dibuka lagi di Aturan blokir.")}
+                    ? tr("Everyone who sends from this domain will be rejected for all users. Do not use this for shared providers such as gmail.com.")
+                    : tr("Future mail from this address will be rejected for all users.")}{" "}
+              {props.admin && tr("Rejected mail is not stored. ")}{tr("You can unblock it later in Block rules.")}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>{tr("Batal")}</AlertDialogCancel>
+            <AlertDialogCancel>{tr("Cancel")}</AlertDialogCancel>
             <AlertDialogAction variant="destructive" onClick={() => blocking && props.onBlock(m, blocking)}>
-              {blocking === "recipient" ? tr("Tutup alamat") : tr("Blokir")}
+              {blocking === "recipient" ? tr("Close address") : tr("Block")}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

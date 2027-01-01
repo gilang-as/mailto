@@ -33,10 +33,10 @@ function targetList(builtIn, secret) {
 function parseTargets(text) {
   const list = JSON.parse(text);
   if (!Array.isArray(list) || list.length === 0)
-    throw new Error("TARGETS kosong");
+    throw new Error("TARGETS is empty");
   for (const t of list) {
     if (!/^(https:\/\/|http:\/\/127\.0\.0\.1[:/])/.test(t.url ?? "") || !t.secret)
-      throw new Error("TARGETS: url https dan secret wajib diisi");
+      throw new Error("TARGETS: an https url and a secret are required");
   }
   return list;
 }
@@ -94,9 +94,9 @@ async function admit(env, message) {
   const blockable = [`to:${to}`, ...senders.flatMap((a) => [`from:${a}`, `from:@${domainOf(a)}`])];
   const day = new Date().toISOString().slice(0, 10);
   const counters = [
-    [`${day}:all`, limit(env, "MAX_EMAILS_PER_DAY"), "harian"],
-    [`${day}:d:${domainOf(to)}`, limit(env, "MAX_PER_DOMAIN_PER_DAY"), "harian per domain"],
-    [`${day}:s:${(envelope || header).slice(0, 320)}`, limit(env, "MAX_PER_SENDER_PER_DAY"), "harian per pengirim"]
+    [`${day}:all`, limit(env, "MAX_EMAILS_PER_DAY"), "daily"],
+    [`${day}:d:${domainOf(to)}`, limit(env, "MAX_PER_DOMAIN_PER_DAY"), "daily per domain"],
+    [`${day}:s:${(envelope || header).slice(0, 320)}`, limit(env, "MAX_PER_SENDER_PER_DAY"), "daily per sender"]
   ];
   const [blocked, pending, used] = await env.DB.batch([
     env.DB.prepare("SELECT value FROM blocks WHERE value IN (SELECT value FROM json_each(?))").bind(JSON.stringify(blockable)),
@@ -107,13 +107,13 @@ async function admit(env, message) {
     return "Message refused";
   const now = pending.results[0] ?? { value: 0, count: 0 };
   if (now.value + message.rawSize > limit(env, "MAX_PENDING_MB") * 1e6)
-    throw new Error("batas: ukuran antrean penuh");
+    throw new Error("limit: the queue is too large");
   if (now.count >= limit(env, "MAX_PENDING_EMAILS"))
-    throw new Error("batas: jumlah antrean penuh");
+    throw new Error("limit: too many emails in the queue");
   const values = new Map(used.results.map((u) => [u.key, u.value]));
   for (const [key, max, name] of counters) {
     if ((values.get(key) ?? 0) >= max)
-      throw new Error(`batas: ${name} tercapai`);
+      throw new Error(`limit: ${name} reached`);
   }
   if (await unregistered(env, to))
     return "Address not found";
@@ -206,7 +206,7 @@ async function process(env, row, raw) {
       if (outcome.kind !== "delivered") {
         const wait = outcome.kind === "unreachable" ? RETRY_MS : Math.min(RETRY_MS * 2 ** Math.min(row.attempts, 10), MAX_BACKOFF_MS);
         await env.DB.prepare("UPDATE queue SET attempts = attempts + 1, last_error = ?, next_attempt_at = ? WHERE id = ? AND status = 'pending'").bind(outcome.error, Date.now() + wait, row.id).run();
-        console.warn("pengiriman tertunda", row.id, outcome.kind, outcome.error);
+        console.warn("delivery postponed", row.id, outcome.kind, outcome.error);
         return outcome.kind;
       }
       rules = outcome.rules;
@@ -215,10 +215,10 @@ async function process(env, row, raw) {
     await env.BUCKET.delete(row.r2_key);
     await remove(env, row.id);
     if (rules)
-      await applyRules(env, rules).catch((e) => console.error("daftar blokir gagal diperbarui", errorText(e)));
+      await applyRules(env, rules).catch((e) => console.error("could not update the block list", errorText(e)));
     return "delivered";
   } catch (e) {
-    console.error("proses gagal", row.id, errorText(e));
+    console.error("processing failed", row.id, errorText(e));
     return "rejected";
   }
 }
@@ -242,7 +242,7 @@ async function deliver(env, row, raw) {
   if (!raw) {
     const object = await env.BUCKET.get(row.r2_key);
     if (!object)
-      return { kind: "rejected", error: "file tidak ada di R2" };
+      return { kind: "rejected", error: "the file is not in R2" };
     raw = await object.arrayBuffer();
   }
   const rulesVersion = await env.DB.prepare("SELECT value FROM usage WHERE key = 'rules_version'").first("value") ?? 0;
@@ -285,7 +285,7 @@ async function post(target, row, raw, rulesVersion) {
     try {
       reply = JSON.parse(text);
     } catch {
-      return { kind: "unreachable", error: `HTTP ${status}, bukan jawaban server lokal` };
+      return { kind: "unreachable", error: `HTTP ${status}, not an answer from the local server` };
     }
   } catch (e) {
     return { kind: "unreachable", error: errorText(e) };
@@ -293,7 +293,7 @@ async function post(target, row, raw, rulesVersion) {
   if (status === 200 && reply?.ok === true && reply.id === row.id && reply.size === row.size) {
     return { kind: "delivered", rules: reply.rules };
   }
-  return { kind: "rejected", error: `HTTP ${status}: ${reply?.error ?? "ACK tidak valid"}` };
+  return { kind: "rejected", error: `HTTP ${status}: ${reply?.error ?? "invalid ACK"}` };
 }
 async function requeueOrphans(env) {
   const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);

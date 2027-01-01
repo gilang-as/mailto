@@ -2,7 +2,7 @@ import { handleEmail, prepareDatabase, retryDue, requeueOrphans, type Env } from
 
 export default {
   async email(message, env, ctx) {
-    // Penyimpanan di-await: kalau gagal, error diteruskan dan server pengirim mencoba lagi.
+    // Storing is awaited: if it fails, the error is passed on and the sending server tries again.
     await prepareDatabase(env);
     const deliver = await handleEmail(message, env);
     if (deliver) ctx.waitUntil(deliver());
