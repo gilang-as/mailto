@@ -22,7 +22,8 @@ export class Server {
   ingest = ""
   private process?: Bun.Subprocess
   /** If MAILTO_TEST_POSTGRES holds a Postgres address, every server uses its own empty schema there. */
-  private env: Record<string, string | undefined> = { ...process.env }
+  /** Tests never ask the real GitHub for updates. */
+  readonly env: Record<string, string | undefined> = { ...process.env, MAILTO_UPDATE_URL: "http://127.0.0.1:1/" }
 
   get schema() {
     return this.env.MAILTO_DATABASE_URL?.split("%3D")[1]

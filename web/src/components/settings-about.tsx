@@ -1,9 +1,8 @@
 import { ArrowUpRightIcon } from "lucide-react"
-import { useEffect, useState } from "react"
 
 import { AUTHOR, GITHUB, Out, SITE, YEARS } from "@/components/credits"
 import { Panel } from "@/components/settings-parts"
-import { api } from "@/lib/api"
+import { useWorkspace } from "@/hooks/use-workspace"
 import { tr } from "@/lib/i18n"
 
 const LINKS: [label: string, text: string, href: string][] = [
@@ -14,10 +13,7 @@ const LINKS: [label: string, text: string, href: string][] = [
 ]
 
 export function SettingsAbout() {
-  const [version, setVersion] = useState<string | null>(null)
-  useEffect(() => {
-    api.session().then((s) => setVersion(s.version), () => undefined)
-  }, [])
+  const { version } = useWorkspace()
   return (
     <div className="flex flex-col gap-4">
       <Panel boxed title="Mailto">

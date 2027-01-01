@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # Installs or updates Mailto directly on an Ubuntu/Debian server, without Docker.
 #   curl -fsSL https://github.com/gilang-as/mailto/releases/latest/download/install.sh | sudo bash
-# Running it again updates Mailto. Mail and settings are not touched.
+# Running it again updates Mailto. Mail and settings are not touched. So does "sudo mailto update", or the button in the inbox.
 #
 # Without questions: set MAILTO_DB=sqlite|postgres|external, MAILTO_STORAGE=rustfs|s3, MAILTO_LISTEN, MAILTO_LANG, and for
 # anything outside this server MAILTO_DATABASE_URL or MAILTO_S3_ENDPOINT/_BUCKET/_REGION/_ACCESS_KEY/_SECRET_KEY, then add --yes.
 set -euo pipefail
 
 REPO=https://github.com/gilang-as/mailto
-BIN=/opt/mailto/bin ETC=/etc/mailto DATA=/var/lib/mailto FILES=/var/lib/mailto-rustfs
+BIN=/opt/mailto/bin ETC=/etc/mailto DATA=/var/lib/mailto FILES=/var/lib/mailto-rustfs UPDATE=/var/lib/mailto-update
 FROM="" VERSION=latest YES=""
 
 usage() {
@@ -46,7 +46,9 @@ case $(uname -m) in
 esac
 
 WORK=$(mktemp -d)
-trap 'rm -rf "$WORK"' EXIT
+STOPPED=""
+# If an update fails while Mailto is stopped, whatever is installed starts again.
+trap 'rm -rf "$WORK"; [ -z "$STOPPED" ] || systemctl start mailto' EXIT
 trap 'printf "\n%s (%s)\n" "$(t "Berhenti di tengah jalan. Jalankan lagi, yang sudah beres akan dilewati." "Stopped halfway. Run it again, finished steps are skipped.")" "$LINENO" >&2' ERR
 
 # ---- Questions: boxes if whiptail is there, plain text otherwise. Read from the terminal, because stdin can hold this script.
@@ -303,6 +305,7 @@ After=$after postgresql.service
 
 [Service]
 User=mailto
+Environment=MAILTO_INSTALL=systemd
 EnvironmentFile=$ETC/mailto.env
 ExecStart=$BIN/mailto-server $ETC/config.toml
 StateDirectory=mailto
@@ -312,15 +315,63 @@ $HARDEN
 [Install]
 WantedBy=multi-user.target
 UNIT
+  # The button in the inbox creates $DATA/update-request. Its content is never read: it only starts the latest official release.
+  cat >/etc/systemd/system/mailto-update.path <<UNIT
+[Unit]
+Description=Waits for the update button of Mailto
+
+[Path]
+PathExists=$DATA/update-request
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+  cat >/etc/systemd/system/mailto-update.service <<UNIT
+[Unit]
+Description=Updates Mailto to the latest release
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+# MAILTO_UPDATE_FROM=/folder uses packages in that folder, for a server without internet.
+EnvironmentFile=-$ETC/update.env
+ExecStart=$BIN/mailto-update
+StateDirectory=mailto-update
+StateDirectoryMode=0755
+UNIT
+  # Replaced in one step, because an update runs this very script.
+  cat >"$BIN/mailto-update.new" <<CMD
+#!/usr/bin/env bash
+# Run by mailto-update.service. The inbox shows the word in $UPDATE/status.
+set -uo pipefail
+status() { printf '%s\\n' "\$1" >$UPDATE/status.new && chmod 0644 $UPDATE/status.new && mv -f $UPDATE/status.new $UPDATE/status; }
+rm -f $DATA/update-request
+status running
+work=\$(mktemp -d)
+trap 'rm -rf "\$work"' EXIT
+from=\${MAILTO_UPDATE_FROM:-}
+if [ "\$from" ]; then
+  cp "\$from/install.sh" "\$work/" && bash "\$work/install.sh" --yes --from "\$from"
+else
+  curl -fL --proto '=https' --retry 3 -sS -o "\$work/install.sh" $REPO/releases/latest/download/install.sh && bash -n "\$work/install.sh" && bash "\$work/install.sh" --yes
+fi && status done || { status failed; exit 1; }
+CMD
+  chmod 0755 "$BIN/mailto-update.new" && mv -f "$BIN/mailto-update.new" "$BIN/mailto-update"
   # sudo mailto reset-2fa name@domainku.com
   cat >/usr/local/bin/mailto <<CMD
 #!/bin/sh
 # Mailto commands, with the same settings and user as the service.
-[ \$# -gt 0 ] || { echo "sudo mailto reset-2fa EMAIL | sudo mailto import-sqlite | sudo systemctl status mailto" >&2; exit 2; }
+[ \$# -gt 0 ] || { echo "sudo mailto update | sudo mailto reset-2fa EMAIL | sudo mailto import-sqlite | sudo systemctl status mailto" >&2; exit 2; }
+if [ "\$1" = update ]; then
+  systemctl start mailto-update && exec cat $UPDATE/status
+  journalctl -u mailto-update -n 20 -o cat >&2; exit 1
+fi
 exec systemd-run --quiet --pipe --wait --collect -p User=mailto -p EnvironmentFile=$ETC/mailto.env $BIN/mailto-server $ETC/config.toml "\$@"
 CMD
   chmod 0755 /usr/local/bin/mailto
   systemctl daemon-reload
+  systemctl enable -q --now mailto-update.path
 }
 
 # start <start time for journalctl>
@@ -341,12 +392,14 @@ start() {
 }
 
 backup() {
-  [ -f "$DATA/mail.db" ] || return 0
-  local to
+  local to url
+  url=$(current "$ETC/mailto.env" MAILTO_DATABASE_URL)
+  # Only the databases on this server. An existing Postgres elsewhere has its own backups.
+  [[ $url =~ ^postgres://mailto:[^@]*@127\.0\.0\.1:[0-9]+/mailto\? ]] || { [ -z "$url" ] && [ -f "$DATA/mail.db" ]; } || return 0
   to=$DATA/backup/$(date +%Y%m%d-%H%M%S)
   say "Mencadangkan database ke $to" "Backing up the database to $to"
   install -d -m 0700 -o mailto -g mailto "$DATA/backup" "$to"
-  cp -a "$DATA"/mail.db* "$to/"
+  if [ "$url" ]; then (cd / && runuser -u postgres -- pg_dump -Fc mailto) >"$to/mailto.dump"; else cp -a "$DATA"/mail.db* "$to/"; fi
 }
 
 finish() {
@@ -369,8 +422,11 @@ if [ -f "$ETC/installed" ]; then
   # Already installed: only update the programs.
   unpack mailto
   [ ! -f "$ETC/rustfs.env" ] || unpack rustfs
+  STOPPED=1
   systemctl stop mailto
   backup
+  # Kept in case the new version does not start.
+  cp -a "$BIN" "$WORK/old"
 else
   if [ "$YES" ]; then answers; else ask; fi
   unpack mailto
@@ -383,8 +439,16 @@ put "$WORK/mailto/bin/cloudflared" "$BIN/cloudflared"
 services
 since=$(date '+%Y-%m-%d %H:%M:%S')
 if ! start "$since"; then
+  if [ "$STOPPED" ]; then
+    # Only the programs go back. The database stays, because mail may have arrived in the meantime.
+    say "Mengembalikan versi sebelumnya" "Going back to the previous version"
+    for f in "$WORK"/old/*; do put "$f" "$BIN/${f##*/}"; done
+    start "$(date '+%Y-%m-%d %H:%M:%S')" || die "Versi sebelumnya juga tidak jalan. Alasannya ada di atas." "The previous version does not start either. The reason is above."
+    die "Pembaruan gagal, versi sebelumnya jalan lagi. Alasannya ada di atas." "The update failed, and the previous version is running again. The reason is above."
+  fi
   [ -f "$ETC/installed" ] || systemctl disable -q --now mailto || true
   die "Mailto belum jalan. Alasannya ada di atas. Setelah dibetulkan, jalankan skrip ini lagi." "Mailto did not start. The reason is above. Fix it, then run this script again."
 fi
+STOPPED=""
 touch "$ETC/installed"
 finish

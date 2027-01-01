@@ -2,7 +2,7 @@ import type { DomainInfo, Overview, Source, Status, Summary, Tunnel, User } from
 import { ago } from "@/lib/format"
 import { tr } from "@/lib/i18n"
 
-export type Section = "overview" | "workspace" | "connect" | "people" | "rules" | "activity" | "account" | "security" | "appearance" | "tunnels" | "groups" | "ai" | "tags" | "about"
+export type Section = "overview" | "workspace" | "connect" | "people" | "rules" | "activity" | "account" | "security" | "appearance" | "tunnels" | "groups" | "ai" | "tags" | "updates" | "about"
 
 export type Tone = "ok" | "wait" | "bad" | "todo" | "off"
 export type State = { tone: Tone; text: string }
@@ -120,6 +120,15 @@ export function findIssues(user: User, status: Status | null): Issue[] {
       text: tr("{0}. Mail for the domains in it does not arrive here yet.", names(waiting)),
       action: tr("Open tunnels"),
       section: "tunnels",
+    })
+  if (status.update)
+    out.push({
+      id: "update",
+      level: "todo",
+      title: tr("Mailto {0} is available", status.update),
+      text: tr("Mail keeps arriving with the version you have now."),
+      action: tr("See the update"),
+      section: "updates",
     })
   if (!user.login.includes("@"))
     out.push({

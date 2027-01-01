@@ -37,6 +37,7 @@ const ACTIONS: Record<string, string> = {
   "totp.off": tr("Turned off two-step verification for"),
   "totp.codes": tr("Created new recovery codes for"),
   "totp.reset": tr("Turned off two-step verification for##another person"),
+  "app.update": tr("Updated Mailto to"),
   "inbox.open": tr("Opened the inbox to the internet at"),
   "inbox.close": tr("Closed the inbox to the internet"),
   "rule.add": tr("Blocked for everyone:"),

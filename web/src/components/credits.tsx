@@ -16,12 +16,13 @@ export function Out({ href, children, className }: { href: string; children: Rea
 }
 
 /** The copyright on the sign-in pages and below the settings pages. Not placed near email content, so it does not read as part of an email. */
-export function Credits({ className }: { className?: string }) {
+export function Credits({ version, className }: { version?: string | null; className?: string }) {
   return (
     <footer className={cn("flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs text-muted-foreground", className)}>
       <span>
         © {YEARS} {AUTHOR}
       </span>
+      {version && <span>{tr("Version {0}", version)}</span>}
       <Out href={GITHUB}>GitHub</Out>
       <Out href={SITE}>apps.gilang.dev</Out>
       <span className="sr-only">{tr("Links open in a new tab")}</span>

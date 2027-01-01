@@ -208,7 +208,7 @@ Menemukan celah keamanan? Lihat [SECURITY.md](SECURITY.md).
 
 ## Pemeliharaan
 
-- **Memperbarui:** buat cadangan dulu. Lalu jalankan `docker compose pull && docker compose up -d`, atau jalankan `install.sh` lagi. Perbarui server sebelum Worker.
+- **Memperbarui:** **Kelola workspace > Pembaruan** menampilkan versimu dan apakah ada yang lebih baru. Di Docker, buat cadangan dulu, lalu jalankan `docker compose pull && docker compose up -d`. Di VM, tekan **Perbarui sekarang** di sana atau jalankan `sudo mailto update`: database di server itu dicadangkan dulu, dan versi lama dipasang lagi kalau yang baru tidak jalan. Perbarui server sebelum Worker.
 - **Mencadangkan:** database, isi email, dan pengaturannya. Dengan `install.sh`, letaknya di `/etc/mailto`, `/var/lib/mailto`, dan `/var/lib/mailto-rustfs`; hentikan
   `mailto` dan `mailto-rustfs` sebelum menyalinnya. Dengan Docker, simpan `.env` dan jalankan perintah di bawah. Tambahkan `postgres_data` kalau memakai PostgreSQL bawaan, dan pakai
   `pg_dump` untuk PostgreSQL lain. Email baru menunggu di Cloudflare selama itu.

@@ -206,7 +206,7 @@ Found a vulnerability? See [SECURITY.md](SECURITY.md).
 
 ## Maintenance
 
-- **Update:** back up first. Then run `docker compose pull && docker compose up -d`, or run `install.sh` again. Update the server before the Worker.
+- **Update:** **Manage workspace > Updates** shows your version and whether there is a newer one. In Docker, back up first, then run `docker compose pull && docker compose up -d`. On a VM, press **Update now** there or run `sudo mailto update`: it backs up a local database first, and goes back to the old version if the new one does not start. Update the server before the Worker.
 - **Back up:** the database, the stored messages and your settings. With `install.sh`, they are in `/etc/mailto`, `/var/lib/mailto` and `/var/lib/mailto-rustfs`; stop
   `mailto` and `mailto-rustfs` before you copy them. With Docker, keep `.env` and run the commands below. Add `postgres_data` if you use the bundled PostgreSQL, and use
   `pg_dump` for other PostgreSQL servers. New mail waits in Cloudflare meanwhile.

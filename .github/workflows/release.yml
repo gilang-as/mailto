@@ -19,7 +19,7 @@ jobs:
       packages: write
     steps:
       - uses: actions/checkout@v4
-      - run: docker build --target packages --output packages .
+      - run: docker build --build-arg "VERSION=${GITHUB_REF_NAME#v}" --target packages --output packages .
       - uses: actions/upload-artifact@v4
         with: { name: "packages-${{ matrix.arch }}", path: packages, retention-days: 1 }
       - name: Image
@@ -28,7 +28,7 @@ jobs:
           TOKEN: ${{ github.token }}
         run: |
           echo "$TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
-          docker build --label "org.opencontainers.image.source=https://github.com/${{ github.repository }}" -t "$IMAGE" .
+          docker build --build-arg "VERSION=${GITHUB_REF_NAME#v}" --label "org.opencontainers.image.source=https://github.com/${{ github.repository }}" -t "$IMAGE" .
           docker push "$IMAGE"
   publish:
     needs: build

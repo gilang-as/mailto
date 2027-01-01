@@ -19,6 +19,8 @@ export type DialogState =
 
 export type Workspace = {
   user: User
+  /** The version that runs here */
+  version: string | null
   /** Super admin */
   owner: boolean
   /** Super admin or domain admin */

@@ -16,7 +16,9 @@ COPY server/Cargo.toml server/Cargo.lock ./
 RUN mkdir src && echo 'fn main(){}' > src/main.rs && cargo build --release --locked && rm -r src
 COPY server/src ./src
 COPY --from=web /web/dist /app/web/dist
-RUN touch src/main.rs && cargo build --release --locked
+# The release workflow sets this from the tag, without "v".
+ARG VERSION=
+RUN touch src/main.rs && MAILTO_VERSION=$VERSION cargo build --release --locked
 
 FROM cloudflare/cloudflared:2026.12.2 AS cloudflared
 FROM rustfs/rustfs:1.1.0 AS rustfs
@@ -46,6 +48,6 @@ COPY --from=cloudflared /usr/local/bin/cloudflared /usr/local/bin/cloudflared
 COPY --from=server /app/server/target/release/mailto-server /usr/local/bin/mailto-server
 # So a new volume on /data can be written right away.
 RUN install -d -o 10002 -g 10002 /data
-ENV HOME=/tmp
+ENV HOME=/tmp MAILTO_INSTALL=docker
 USER 10002
 CMD ["mailto-server", "/etc/mailto/config.toml"]

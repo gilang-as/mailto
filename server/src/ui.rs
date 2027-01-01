@@ -30,6 +30,7 @@ pub struct Ui {
     pub vault: Vault,
     pub instance: String,
     pub limiter: Limiter,
+    pub updater: crate::update::Updater,
     /// The file with the wizard code, deleted after the first admin is created.
     pub setup_code: PathBuf,
 }
@@ -71,7 +72,7 @@ pub type App = State<Arc<Ui>>;
 
 pub fn router(state: Arc<Ui>) -> Router {
     let admin = account::admin().merge(totp::admin()).merge(stats::routes()).layer(middleware::from_fn(require_admin));
-    let owner = account::owner().merge(connections::routes()).layer(middleware::from_fn(require_super));
+    let owner = account::owner().merge(connections::routes()).merge(crate::update::routes()).layer(middleware::from_fn(require_super));
     let private = Router::new()
         .route("/api/domains", get(domains))
         .route("/api/status", get(status))
@@ -195,7 +196,7 @@ async fn status(State(ui): App, Extension(user): Extension<User>) -> Result<Resp
         .into_iter()
         .map(|t| json!({ "id": t.id, "name": t.name, "hostname": t.hostname, "enabled": t.enabled, "readable": t.token.is_some(), "status": ui.tunnels.status(t.id) }))
         .collect();
-    Ok(Json(json!({ "spam_unread": spam_unread, "storage": storage, "tunnels": tunnels, "sources": sources? })).into_response())
+    Ok(Json(json!({ "spam_unread": spam_unread, "storage": storage, "tunnels": tunnels, "sources": sources?, "update": crate::update::available(&ui) })).into_response())
 }
 
 #[derive(Deserialize)]

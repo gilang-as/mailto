@@ -1,6 +1,7 @@
 import {
   Building2Icon,
   BotIcon,
+  CircleArrowUpIcon,
   HistoryIcon,
   InfoIcon,
   LayoutDashboardIcon,
@@ -33,6 +34,7 @@ export const SECTIONS: Info[] = [
   { id: "groups", area: "workspace", icon: UsersRoundIcon, label: tr("Groups"), hint: tr("Addresses several people read, such as tech or cs"), roles: ["super", "admin"] },
   { id: "rules", area: "workspace", icon: ShieldIcon, label: tr("Block rules"), hint: tr("Senders rejected for everyone"), roles: ["super"] },
   { id: "activity", area: "workspace", icon: HistoryIcon, label: tr("Activity"), hint: tr("Who changed what"), roles: ["super"] },
+  { id: "updates", area: "workspace", icon: CircleArrowUpIcon, label: tr("Updates"), hint: tr("Which version runs here, and whether there is a newer one"), roles: ["super"] },
   { id: "account", area: "personal", icon: UserRoundIcon, label: tr("Profile"), hint: tr("Who you are in Mailto, and the addresses you read"), roles: ALL },
   { id: "security", area: "personal", icon: LockKeyholeIcon, label: tr("Security"), hint: tr("How you sign in"), roles: ALL },
   { id: "appearance", area: "personal", icon: PaletteIcon, label: tr("Language & appearance"), hint: tr("Language and colors, only in this browser"), roles: ALL },

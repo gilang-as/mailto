@@ -133,6 +133,8 @@ export type Status = {
   storage?: boolean
   tunnels?: Tunnel[]
   sources?: Source[]
+  /** A newer version, if there is one. */
+  update?: string | null
 }
 
 /** `source`: the Cloudflare account this domain is in. */
@@ -148,6 +150,20 @@ export type Summary = {
   users: number
   waiting: number
   server: { version: string; started: number; database: "sqlite" | "postgres"; database_bytes: number }
+}
+
+/** `install`: how Mailto was installed. `state`: of the update started from the inbox; `stuck` if nothing picked it up. */
+export type Update = {
+  version: string
+  latest: string | null
+  available: boolean
+  /** `false` if GitHub could not be reached. */
+  checked: boolean
+  checked_at: number
+  notes: string | null
+  install: "docker" | "systemd" | ""
+  state: "requested" | "stuck" | "running" | "done" | "failed" | null
+  state_at: number | null
 }
 
 type DayStats = { day: string; mails: number; spam: number; rejected: number; bytes: number }
@@ -259,6 +275,8 @@ export const api = {
     updateSource: (id: string, b: { name: string; tunnel: number | null }) => post(`/api/admin/sources/${encodeURIComponent(id)}`, b, "PUT"),
     renewSource: (id: string) => post<{ id: string; secret: string }>(`/api/admin/sources/${encodeURIComponent(id)}/secret`),
     deleteSource: (id: string) => post(`/api/admin/sources/${encodeURIComponent(id)}`, {}, "DELETE"),
+    update: (check = false) => request<Update>(`/api/admin/update${check ? "?check=true" : ""}`),
+    startUpdate: () => post("/api/admin/update"),
     addDomain: (name: string, source: string | null) => post("/api/admin/domains", { name, source }),
     moveDomain: (name: string, source: string | null) => post(`/api/admin/domains/${encodeURIComponent(name)}`, { source }, "PUT"),
     deleteDomain: (name: string) => post(`/api/admin/domains/${encodeURIComponent(name)}`, {}, "DELETE"),

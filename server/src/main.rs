@@ -15,6 +15,7 @@ mod tags;
 mod totp;
 mod tunnel;
 mod ui;
+mod update;
 mod users;
 
 use std::{sync::Arc, time::Duration};
@@ -118,9 +119,10 @@ async fn main() -> Result<()> {
 
     let instance = auth::token()?;
     let ingest_app = ingest::router(Arc::new(ingest::Ingest::new(db.clone(), store.clone(), instance.clone())));
+    tracing::info!("Mailto {}", update::VERSION);
     tracing::info!("inbox: http://{}", config.ui.listen);
     tracing::info!("ingest for the tunnel: http://{}", config.ingest.listen);
-    let ui_app = ui::router(Arc::new(ui::Ui { db, store, started: users::now(), tunnels: tunnels.clone(), vault, instance, limiter: Default::default(), setup_code }));
+    let ui_app = ui::router(Arc::new(ui::Ui { db, store, started: users::now(), tunnels: tunnels.clone(), vault, instance, limiter: Default::default(), updater: update::Updater::new(&config.data_dir), setup_code }));
 
     tokio::spawn(async move {
         let mut term = signal(SignalKind::terminate()).expect("handler SIGTERM");

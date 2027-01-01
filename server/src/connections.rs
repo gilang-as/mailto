@@ -168,7 +168,7 @@ pub fn valid_host(host: &str) -> bool {
     host.is_empty() || (valid_domain(host) && !host.rsplit('.').next().is_some_and(|t| t.bytes().all(|b| b.is_ascii_digit())))
 }
 
-fn owner(tx: &Transaction, by: i64) -> sql::Result<Checked<User>> {
+pub fn owner(tx: &Transaction, by: i64) -> sql::Result<Checked<User>> {
     let user = actor(tx, by)?;
     Ok(if user.role == Role::Super { Ok(user) } else { Err(DENIED) })
 }
@@ -451,7 +451,7 @@ impl Db {
             )?;
             let size = if c.is_postgres() { "SELECT pg_database_size(current_database())" } else { "SELECT page_count * page_size FROM pragma_page_count(), pragma_page_size()" };
             let server = Server {
-                version: env!("CARGO_PKG_VERSION"),
+                version: crate::update::VERSION,
                 started,
                 database: if c.is_postgres() { "postgres" } else { "sqlite" },
                 database_bytes: c.query_row(size, (), |r| r.get(0))?,

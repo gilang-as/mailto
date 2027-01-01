@@ -22,7 +22,7 @@ RustFS + SQLite. The full picture and the installation steps are in [README.md](
 - **Commit messages are in English**, and never credit an AI tool: no `Co-Authored-By` or "Generated with" lines.
 - **Secrets never go into git, logs, or answers:** `.env`, `config.toml`, `data/`, `worker/wrangler.jsonc`,
   `worker/wrangler.akun*.jsonc`, `worker/targets*.json`, `HANDOFF.local.md`. Real domains, email addresses, and account IDs must not
-  appear in tracked files either; use `domainku.com`. This repo is planned to become public.
+  appear in tracked files either; use `domainku.com`. This repo is public.
 - **Ask first** before: pushing, deploying the Worker, `wrangler secret put`, D1 `--remote` migrations, changing DNS or Email Routing,
   reinstalling the live container, and deleting any data. Permission for one action does not carry over to the next.
 - **Never** run `docker compose down -v`. It deletes every email.
@@ -46,6 +46,7 @@ RustFS + SQLite. The full picture and the installation steps are in [README.md](
 | `server/src/stats.rs` | Schema version 8, per-domain monitoring figures, groups, rejected email |
 | `server/src/mcp.rs` | `/mcp` for AI (read only) and its keys at `/api/keys` |
 | `server/src/db.rs` | SQLite migrations, email, search, block rules |
+| `server/src/update.rs` | The running version, the check for a newer release, and the request file behind the update button. The server cannot update itself: systemd does it as root (`mailto-update` in `install.sh`) |
 | `server/src/totp.rs` | Schema version 6, two-step verification, backup codes, and the `reset-2fa` command |
 | `server/src/tags.rs` | Schema versions 7 and 8, nested tags and automatic filters owned by each person |
 | `server/src/auth.rs` | argon2, tokens, login rate limiting |
@@ -76,6 +77,7 @@ RustFS + SQLite. The full picture and the installation steps are in [README.md](
 | `web/src/components/email-frame.tsx`, `web/src/lib/email-html.ts` | The HTML email body: cleaned, with its own CSP, in an iframe without scripts, centred, and scaled down when wide |
 | `web/src/lib/{invite,headers,zip,attachments}.ts` | Reads invitations, contacts, and headers, creates ZIP files, and lists the attachment types that may be shown. Tests are in `tests/reader.test.ts` |
 | `web/src/lib/face.ts`, `web/src/components/face.tsx`, `face-editor.tsx`, `web/src/hooks/use-reactions.ts` | The face (`boopface` package): options, display, editor, and the events it reacts to through `feel()` |
+| `web/src/components/settings-updates.tsx` | The Updates page: a button on a VM, commands for Docker |
 | `web/src/components/credits.tsx`, `settings-about.tsx` | Copyright and links on the sign-in and settings pages, and My account > About Mailto |
 | `web/src/lib/i18n.ts`, `id.ts` | Two languages: `tr()`, `fromServer()`, and the Indonesian dictionary |
 | `web/src/lib/api.ts` | Every API call and its types |
@@ -97,8 +99,9 @@ RustFS + SQLite. The full picture and the installation steps are in [README.md](
    same transaction. They must not reset a user who also has access in another domain.
 8. **The database stores only hashes** of session tokens, invitations, and account secrets. Tunnel tokens and two-step secrets are encrypted (`Vault`). A two-step
    secret is returned only once, during setup; a tunnel token never is.
-9. **AI keys are read only** and follow their owner's permissions. A key stops working when an admin resets the password or the account is disabled.
-10. **Two databases, one behaviour.** Every query goes through `sql.rs` and passes the tests on both SQLite and PostgreSQL.
+9. **The update request carries nothing.** Root never reads what the server wrote, and it only installs the latest official release. An update never restores an old database, because mail may have arrived.
+10. **AI keys are read only** and follow their owner's permissions. A key stops working when an admin resets the password or the account is disabled.
+11. **Two databases, one behaviour.** Every query goes through `sql.rs` and passes the tests on both SQLite and PostgreSQL.
 
 ### The contract between the Worker and the server
 

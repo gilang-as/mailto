@@ -505,6 +505,35 @@ export const ID: Record<string, string> = {
   "Delete rule {0}": "Hapus aturan {0}",
   // components/settings.tsx
   "Connect {0}": "Hubungkan {0}",
+  // components/settings-updates.tsx
+  "Updating Mailto": "Memperbarui Mailto",
+  "This takes a few minutes. New mail waits in Cloudflare in the meantime, and this page reloads by itself.": "Butuh beberapa menit. Sementara itu email baru menunggu di Cloudflare, dan halaman ini dimuat ulang sendiri.",
+  "Version {0} is available": "Versi {0} sudah tersedia",
+  "You are using version {0}.": "Kamu memakai versi {0}.",
+  "Could not check for a newer version. Check the server's internet connection.": "Tidak bisa memeriksa versi baru. Periksa koneksi internet server.",
+  "There is no official release to compare with yet.": "Belum ada rilis resmi untuk dibandingkan.",
+  "Mailto is up to date": "Mailto sudah versi terbaru",
+  "Checked {0}": "Diperiksa {0}",
+  "What is new in {0}": "Yang baru di {0}",
+  "Check now": "Periksa sekarang",
+  "The last update did not succeed": "Pembaruan terakhir tidak berhasil",
+  "The update did not start": "Pembaruannya tidak mulai",
+  "Your mail is safe. See the reason on the server with this command, then try again.": "Emailmu aman. Lihat alasannya di server dengan perintah ini, lalu coba lagi.",
+  "Update from here": "Perbarui dari sini",
+  "Mailto downloads the official release, backs up its database if it is on this server, and restarts. If the new version does not start, the old one comes back.": "Mailto mengunduh rilis resmi, mencadangkan databasenya kalau ada di server ini, lalu dimulai ulang. Kalau versi barunya tidak jalan, versi lama dipasang lagi.",
+  "Update to version {0}?": "Perbarui ke versi {0}?",
+  "The inbox cannot be opened for a moment while it restarts. New mail waits in Cloudflare and arrives afterwards.": "Inbox tidak bisa dibuka sebentar selagi dimulai ulang. Email baru menunggu di Cloudflare dan masuk sesudahnya.",
+  "Update now": "Perbarui sekarang",
+  "Update the Docker image": "Perbarui image Docker",
+  "Update the source code": "Perbarui kode sumber",
+  "Back up first, then run this on the server in the folder with compose.yml. Mail and settings stay.": "Buat cadangan dulu, lalu jalankan ini di server, di folder yang berisi compose.yml. Email dan pengaturan tetap ada.",
+  "If MAILTO_IMAGE in .env names a specific version, change it to {0} first.": "Kalau MAILTO_IMAGE di .env berisi versi tertentu, ganti dulu ke {0}.",
+  "Mailto {0} is available": "Mailto {0} sudah tersedia",
+  "Mail keeps arriving with the version you have now.": "Email tetap masuk dengan versi yang sekarang.",
+  "See the update": "Lihat pembaruan",
+  "Updates": "Pembaruan",
+  "Which version runs here, and whether there is a newer one": "Versi yang jalan di sini, dan apakah ada yang lebih baru",
+  "Updated Mailto to": "Memperbarui Mailto ke",
   // components/site-header.tsx
   "Open or close the menu": "Buka atau tutup menu",
   // components/theme-menu.tsx
@@ -1028,6 +1057,9 @@ export const ID: Record<string, string> = {
 
 /** Messages, spam reasons and activity notes that come from the server. */
 export const SERVER: Record<string, string> = {
+  "This installation cannot update itself": "Pemasangan ini tidak bisa memperbarui dirinya sendiri",
+  "There is no newer version": "Belum ada versi yang lebih baru",
+  "An update is already running": "Pembaruan sedang berjalan",
   "This face is not recognized": "Wajah ini tidak dikenal",
   "This tunnel's token can no longer be opened. Paste the token again.": "Token jalur ini tidak bisa dibuka lagi. Tempel ulang tokennya.",
   "This address does not lead to Mailto. In Cloudflare, the Service URL must be http://127.0.0.1:8787.": "Alamat ini tidak sampai ke Mailto. Di Cloudflare, Service URL harus http://127.0.0.1:8787.",

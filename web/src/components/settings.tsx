@@ -15,6 +15,7 @@ import { SettingsPeople } from "@/components/settings-people"
 import { SettingsRules } from "@/components/settings-rules"
 import { SettingsTags } from "@/components/settings-tags"
 import { SettingsTunnels } from "@/components/settings-tunnels"
+import { SettingsUpdates } from "@/components/settings-updates"
 import { Skeleton } from "@/components/ui/skeleton"
 import { WorkspacePage } from "@/components/workspace"
 import { WorkspaceDetail } from "@/components/workspace-detail"
@@ -25,7 +26,7 @@ import { tr } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 
 export function Settings({ section, arg, onAccount }: { section: Section; arg: string | null; onAccount: () => Promise<void> }) {
-  const { user, owner, data, error, go } = useWorkspace()
+  const { user, version, owner, data, error, go } = useWorkspace()
   const scroller = useRef<HTMLDivElement>(null)
   const info = sectionInfo(user, section)!
   useEffect(() => {
@@ -67,7 +68,8 @@ export function Settings({ section, arg, onAccount }: { section: Section; arg: s
         {section === "tunnels" && <SettingsTunnels />}
         {section === "ai" && <SettingsAi />}
         {section === "activity" && <ActivityLog />}
-        {section === "about" ? <SettingsAbout /> : <Credits className="mt-4 border-t pt-4" />}
+        {section === "updates" && <SettingsUpdates />}
+        {section === "about" ? <SettingsAbout /> : <Credits version={version} className="mt-4 border-t pt-4" />}
       </div>
     </div>
   )

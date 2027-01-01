@@ -25,7 +25,7 @@ import { tr } from "@/lib/i18n"
 
 const REFRESH_MS = 10_000
 
-export default function App({ user, onAccount }: { user: User; onAccount: () => Promise<void> }) {
+export default function App({ user, version, onAccount }: { user: User; version: string | null; onAccount: () => Promise<void> }) {
   const owner = user.role === "super"
   const manager = user.role !== "user"
   const requested = useRoute()
@@ -258,7 +258,7 @@ export default function App({ user, onAccount }: { user: User; onAccount: () => 
   }, [])
 
   const issues = useMemo(() => findIssues(user, status), [user, status])
-  const workspace: Workspace = { user, owner, manager, data, summary, status, issues, tags, reloadTags, error: manageError, reload, open: setDialog, go: goTo }
+  const workspace: Workspace = { user, version, owner, manager, data, summary, status, issues, tags, reloadTags, error: manageError, reload, open: setDialog, go: goTo }
 
   const inbox = { label: tr("All mail"), onClick: () => go({ domain: null, spam: false }) }
   const info = route && sectionInfo(user, route.section)

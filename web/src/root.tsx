@@ -66,5 +66,5 @@ export function Root() {
   if (!session.user) return <LoginPage onDone={load} />
   if (session.user.must_change) return <NewPasswordPage login={session.user.login} onDone={load} />
   if (session.must_totp) return <TwoStepPage login={session.user.login} onDone={load} />
-  return <App key={session.user.id} user={session.user} onAccount={load} />
+  return <App key={session.user.id} user={session.user} version={session.version} onAccount={load} />
 }
