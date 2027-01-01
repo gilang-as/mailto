@@ -35,14 +35,16 @@ alamat yang tidak terdaftar dibuang tanpa pemberitahuan ke pengirimnya.
 | `server/` | Server lokal (Rust): penerima email, akun dan hak akses, inbox API, pengelola tunnel |
 | `web/` | UI (React + shadcn/ui), ikut tertanam di binary server |
 | `scripts/` | `init.sh` (kunci acak), `setup-domains.ts` (banyak domain) |
-| `docs/` | Panduan memasang di server |
+| `docs/` | Panduan memasang di server, status proyek |
 | `assets/` | File asli logo dan favicon. Yang dipakai aplikasi ada di `web/public/` |
 
 File berisi data pribadi tidak ikut git: `.env`, `config.toml`, `data/`, `worker/wrangler.jsonc`,
-`worker/wrangler.akun*.jsonc`, dan `worker/targets*.json`.
+`worker/wrangler.akun*.jsonc`, `worker/targets*.json`, dan `HANDOFF.local.md`.
 Contoh isinya ada di `config.example.toml` dan `worker/wrangler.example.jsonc`.
 
 **Memasang di server Linux: ikuti [docs/pasang-di-server.md](docs/pasang-di-server.md).** Di bawah ini ringkasannya.
+
+Melanjutkan pengembangan, termasuk dengan AI agent: mulai dari [AGENTS.md](AGENTS.md) dan [docs/handoff.md](docs/handoff.md).
 
 ## 1. Server lokal
 

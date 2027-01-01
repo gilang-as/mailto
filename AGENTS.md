@@ -1,0 +1,109 @@
+# Panduan untuk agent
+
+Mailto adalah inbox **terima-saja**: Cloudflare Email Routing → Worker → R2 + D1 (sementara) → Tunnel → server Rust →
+RustFS + SQLite. Gambaran lengkap dan cara memasang ada di [README.md](README.md).
+
+## Mulai dari sini
+
+1. Baca file ini sampai selesai.
+2. Baca [docs/handoff.md](docs/handoff.md): apa yang sudah selesai, apa berikutnya, keputusan yang sudah diambil.
+3. Baca `HANDOFF.local.md` kalau ada: keadaan instalasi yang sedang dipakai dan siapa mengerjakan apa. File ini tidak ikut git dan
+   hanya ada di checkout utama. Dari worktree: `cat "$(git rev-parse --path-format=absolute --git-common-dir)/../HANDOFF.local.md"`.
+4. Jalankan `git status` dan `git log --oneline -10`. Kalau isinya berbeda dengan catatan handoff, percayai kode dan git, lalu
+   betulkan catatannya.
+
+## Aturan
+
+- **Jawab pemilik proyek dalam bahasa Indonesia**, singkat dan tanpa istilah yang tidak perlu. Teks UI, log, komentar, dokumentasi,
+  dan pesan commit juga bahasa Indonesia. Alasan penolakan email (`setReject`) tetap bahasa Inggris karena dibaca server pengirim.
+- **Rahasia tidak pernah masuk git, log, atau jawaban:** `.env`, `config.toml`, `data/`, `worker/wrangler.jsonc`,
+  `worker/wrangler.akun*.jsonc`, `worker/targets*.json`, `HANDOFF.local.md`. Domain, alamat email, dan ID akun yang asli juga tidak
+  boleh ada di file yang ikut git; pakai `domainku.com`. Repo ini direncanakan menjadi publik.
+- **Tanya dulu** sebelum: push, deploy Worker, `wrangler secret put`, migrasi D1 `--remote`, mengubah DNS atau Email Routing,
+  memasang ulang container yang dipakai, dan menghapus data apa pun. Izin untuk satu tindakan tidak berlaku untuk tindakan berikutnya.
+- **Jangan pernah** menjalankan `docker compose down -v`. Perintah itu menghapus semua email.
+- Jangan menguji dengan `data/` atau RustFS yang sedang dipakai. Buat `config.toml` lain dengan port, `data_dir`, dan bucket sendiri.
+- Hentikan hanya proses dan container yang kamu jalankan sendiri.
+
+## Peta kode
+
+| File | Isi |
+|---|---|
+| `worker/src/index.ts` | Pintu masuk: handler email dan cron |
+| `worker/src/relay.ts` | Seluruh logika Worker: batas, blokir, cek alamat, antrean, kirim, hapus setelah ACK |
+| `worker/migrations/` | Skema D1 (`queue`, `usage`, `counters`, `blocks`) |
+| `worker/manual/` | Hasil build untuk ditempel di dashboard. `worker.js` jangan diedit tangan |
+| `server/src/main.rs` | Urutan start: database, port, S3, tunnel, kode setup |
+| `server/src/ingest.rs` | Port 8787, tujuan tunnel: `/ingest`, `/check`, `/health` |
+| `server/src/ui.rs` | Port 8788: API inbox, file web, pemeriksaan Host, login, dan admin |
+| `server/src/account.rs` | Route wizard, login, undangan, password, alamat, `/api/admin/*` |
+| `server/src/users.rs` | Skema versi 2 dan semua query user, sesi, domain, alamat |
+| `server/src/db.rs` | Koneksi SQLite, migrasi, email, pencarian, aturan blokir |
+| `server/src/auth.rs` | argon2, token, pembatas percobaan login |
+| `server/src/tunnel.rs` | Satu proses `cloudflared` per `[[tunnels]]`, dihidupkan lagi kalau berhenti |
+| `server/src/{mail,spam,store,config}.rs` | Parse email, skor spam, S3, `config.toml` |
+| `web/src/root.tsx` | Memilih wizard, login, halaman undangan, atau inbox |
+| `web/src/App.tsx` | Inbox |
+| `web/src/components/console.tsx` | Console admin |
+| `web/src/lib/api.ts` | Semua panggilan API dan tipenya |
+| `web/src/components/ui/` | Komponen shadcn/ui |
+
+## Yang tidak boleh rusak
+
+1. **Email tidak hilang.** Worker menghapus R2 dan D1 hanya setelah jawaban 200 dengan `id` dan `size` yang sama persis. Server menjawab
+   begitu hanya setelah RustFS **dan** SQLite menyimpan. Satu-satunya pengecualian: alamat tidak terdaftar, di-ACK lalu dibuang.
+2. **Ragu berarti terima.** Worker menolak dengan `Address not found` hanya kalau server jelas menjawab `known: false`. Server mati,
+   timeout, atau jawaban aneh: email masuk antrean. Sebelum admin dibuat, semua alamat diterima.
+3. **Kirim ulang aman.** Pasangan `(source, id)` unik; ID yang sama dengan ukuran berbeda dijawab 409.
+4. **Tunnel tidak pernah menampilkan inbox.** Port ingest dan port UI terpisah.
+5. **Hak akses diperiksa di server.** User hanya melihat email yang alamatnya ada di `address_users`, termasuk untuk
+   pencarian, file `.eml`, dan lampiran. Menyembunyikan tombol di UI bukan pengamanan.
+6. **Wizard admin hanya sekali.** Tidak ada pendaftaran; user baru hanya lewat undangan.
+7. **Database hanya menyimpan hash** dari token sesi dan undangan.
+
+### Kontrak Worker dan server
+
+Kedua sisi di-deploy terpisah, jadi perubahan harus tetap cocok dengan versi lama. Pasang server dulu, baru Worker.
+
+- `POST /check`, body `{"to"}` → `{"ok": true, "known": bool}`
+- `POST /ingest`, body isi `.eml`, header `x-mail-meta` (JSON yang di-percent-encode: `id`, `from`, `to`, `received_at`, `size`,
+  `rules_version`) → `{"ok": true, "id", "size", "rules"?}`. `rules` membawa perubahan daftar blokir.
+- Keduanya memakai `Authorization: Bearer <secret>`. Secret itu menentukan `[[sources]]`, biasanya satu per akun Cloudflare.
+
+## Perintah
+
+| Bagian | Pemeriksaan |
+|---|---|
+| Worker | `cd worker && bun install && bun test && bun run typecheck` |
+| Web | `cd web && bun install && bun run build && bun run lint` |
+| Server | `cd server && cargo test` |
+| Semua | `docker compose build` (hanya membuat image, tidak memasangnya) |
+
+- Build web dulu sebelum server. `web/dist` ditanam ke binary, jadi tanpa folder itu server tidak bisa di-compile.
+- Untuk web pakai `build`, bukan `typecheck`: skrip `typecheck` tidak memeriksa project reference.
+- `lint` punya satu error lama di `web/src/hooks/use-mobile.ts`. Selain itu harus bersih.
+- Setelah mengubah `worker/src/`, jalankan `bun run manual` dan commit hasilnya.
+- Wrangler: `bunx wrangler`. Untuk akun selain yang utama, **selalu** tambahkan `-c wrangler.akunN.jsonc`.
+
+## Mengubah skema
+
+- SQLite: tambahkan blok `if version < 3` di `db.rs` dengan `PRAGMA user_version = 3`. Jangan mengubah migrasi yang sudah ada,
+  karena sudah berjalan di instalasi nyata. Backup `data/` sebelum memasang.
+- D1: tambahkan file bernomor baru di `worker/migrations/`, dan samakan `worker/manual/d1.sql`.
+
+## Bekerja bersama agent lain
+
+- Satu tugas, satu branch, satu worktree: `git worktree add ../mailto-<tugas> -b <tugas>`. Jangan mengedit checkout yang sama bersamaan.
+- Sebelum mulai, catat tugas dan file yang akan disentuh di tabel "Sedang dikerjakan" pada `HANDOFF.local.md`. Kalau file yang sama
+  sudah diambil agent lain, pilih tugas lain atau tanya pemilik proyek.
+- Hanya satu agent pada satu waktu untuk: skema SQLite atau D1, kontrak Worker dan server, `Cargo.lock`/`bun.lock`, dan apa pun yang
+  menyentuh instalasi yang sedang dipakai.
+- Jangan membuang atau menimpa perubahan yang bukan milikmu.
+
+## Sebelum selesai atau berhenti di tengah jalan
+
+1. Jalankan pemeriksaan untuk bagian yang diubah. Kalau ada yang gagal atau belum dicoba, tulis apa adanya.
+2. Perbarui `docs/handoff.md` (status dan keputusan) dan README kalau cara pakainya berubah.
+3. Di `HANDOFF.local.md`, hapus barismu dari "Sedang dikerjakan", perbarui keadaan instalasi kalau berubah, dan isi catatan serah
+   terima kalau pekerjaannya belum selesai.
+4. Periksa `git diff --staged` dari rahasia dan data pribadi sebelum commit.
