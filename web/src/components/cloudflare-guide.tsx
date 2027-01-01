@@ -1,14 +1,18 @@
-import { CheckIcon, ExternalLinkIcon } from "lucide-react"
+import { CheckIcon, ExternalLinkIcon, PlusIcon, UserPlusIcon } from "lucide-react"
 import { useRef, useState, type ReactNode } from "react"
 
 import { CopyButton } from "@/components/copy-button"
 import { Field, FormError } from "@/components/field"
 import { GuideScene, type Frame } from "@/components/guide-scene"
-import { cleanHost, targetsText, TestTunnel, TunnelForm } from "@/components/settings-connections"
-import { SELECT } from "@/components/settings-parts"
+import { TestTunnel, TunnelForm } from "@/components/connection-forms"
+import { StatusIcon } from "@/components/settings-parts"
 import { Button } from "@/components/ui/button"
 import { useSubmit } from "@/hooks/use-submit"
-import { api, type Source, type Status, type Tunnel } from "@/lib/api"
+import { useWorkspace } from "@/hooks/use-workspace"
+import { api, type DomainInfo, type Source, type Tunnel } from "@/lib/api"
+import { cleanHost, targetsText } from "@/lib/cloudflare"
+import { ago } from "@/lib/format"
+import { isUp, neverSeen, tunnelOf } from "@/lib/health"
 import { cn } from "@/lib/utils"
 // File yang sama dengan tutorial di docs/, jadi yang disalin selalu sesuai versi server ini.
 import schema from "../../../worker/manual/d1.sql?raw"
@@ -16,9 +20,9 @@ import workerCode from "../../../worker/manual/worker.js?raw"
 
 const STORAGE = "mailto:panduan-cloudflare"
 
-type Group = "Tunnel" | "Akun" | "Domain"
+type Group = "Jalur" | "Akun" | "Domain"
 const GROUPS: { name: Group; hint: string }[] = [
-  { name: "Tunnel", hint: "Sekali saja" },
+  { name: "Jalur", hint: "Sekali saja" },
   { name: "Akun", hint: "Tiap akun Cloudflare" },
   { name: "Domain", hint: "Tiap domain" },
 ]
@@ -35,9 +39,9 @@ type Step = {
   check?: ReactNode
 }
 
-const readDone = (): string[] => {
+const readDone = (key: string): string[] => {
   try {
-    const value: unknown = JSON.parse(localStorage.getItem(STORAGE) ?? "[]")
+    const value: unknown = JSON.parse(localStorage.getItem(key) ?? "[]")
     return Array.isArray(value) ? value.filter((v) => typeof v === "string") : []
   } catch {
     return []
@@ -99,76 +103,86 @@ function HostForm({ tunnel, host, onHost, onChanged }: { tunnel: Tunnel | undefi
   )
 }
 
-const NEW = "baru"
-
-function SecretForm({ sources, onSecret, onChanged }: { sources: Source[]; onSecret: (v: string) => void; onChanged: () => Promise<void> }) {
-  const [id, setId] = useState(NEW)
-  const [name, setName] = useState("")
-  const picked = sources.find((s) => s.id === id)
+function SecretForm({ source, onSecret }: { source: Source; onSecret: (v: string) => void }) {
+  const { reload } = useWorkspace()
   const form = useSubmit(async () => {
-    const made = picked ? await api.admin.renewSource(picked.id) : await api.admin.addSource(name.trim())
-    onSecret(made.secret)
-    setId(made.id)
-    await onChanged()
+    onSecret((await api.admin.renewSource(source.id)).secret)
+    await reload()
   })
   return (
     <form className="flex flex-col gap-3" onSubmit={form.submit}>
-      <label className="flex flex-col gap-1.5 text-sm font-medium">
-        Akun
-        <select className={SELECT} value={id} onChange={(e) => setId(e.target.value)}>
-          <option value={NEW}>Akun baru</option>
-          {sources.map((s) => (
-            <option key={s.id} value={s.id}>
-              {s.name}
-              {s.last_seen === null ? " (belum terhubung)" : ""}
-            </option>
-          ))}
-        </select>
-      </label>
-      {!picked && (
-        <Field label="Nama akun" hint="Bebas, misalnya: Toko, Kantor." value={name} onChange={(e) => setName(e.target.value)} maxLength={50} autoComplete="off" required />
-      )}
-      {picked && picked.last_seen !== null && (
-        <p className="text-sm text-muted-foreground">Akun ini sudah terhubung. Secret lamanya tetap berlaku sampai yang baru dipakai.</p>
-      )}
       <FormError>{form.error}</FormError>
       <Button type="submit" className="w-fit" disabled={form.busy}>
-        Buat secret
+        Buat secret untuk {source.name}
       </Button>
     </form>
   )
 }
 
-export function CloudflareGuide(props: { status: Status | null; onAddresses: () => void; onChanged: () => Promise<void> }) {
-  const { status, onAddresses, onChanged } = props
-  const [done, setDone] = useState(readDone)
+/** Alamat di domain ini, dibuat tanpa keluar dari panduan. */
+function DomainPeople({ domain }: { domain: string }) {
+  const { data, open } = useWorkspace()
+  const addresses = data?.addresses.filter((a) => a.domain === domain) ?? []
+  return (
+    <div className="flex flex-col gap-3">
+      {addresses.length > 0 && (
+        <ul className="flex flex-wrap gap-1.5 text-sm">
+          {addresses.map((a) => (
+            <li key={a.address} className="flex max-w-full items-center gap-1 rounded-full border px-2.5 py-0.5">
+              <CheckIcon className="size-3.5 shrink-0" aria-hidden />
+              <span className="truncate">{a.address}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="flex flex-wrap gap-2">
+        <Button type="button" variant={addresses.length === 0 ? "default" : "outline"} onClick={() => open({ kind: "person", domain })}>
+          <UserPlusIcon /> Tambah orang
+        </Button>
+        <Button type="button" variant="outline" onClick={() => open({ kind: "address", domain })}>
+          <PlusIcon /> Tambah alamat bersama
+        </Button>
+      </div>
+    </div>
+  )
+}
+
+/** Hanya menampilkan langkah yang belum beres: jalur dan akun yang sudah jalan dilewati. */
+export function CloudflareGuide(props: { domain: DomainInfo; source: Source; secret: string; onSecret: (v: string) => void }) {
+  const { source, secret, onSecret } = props
+  const { status, reload: onChanged, go: openSection } = useWorkspace()
+  const storage = `${STORAGE}:${props.domain.name}`
+  const [done, setDone] = useState(() => readDone(storage))
   const [current, setCurrent] = useState<string | null>(null)
   const [typed, setHost] = useState<string | null>(null)
-  const [secret, setSecret] = useState("")
   const heading = useRef<HTMLHeadingElement>(null)
 
   const save = (next: string[]) => {
     setDone(next)
     try {
-      localStorage.setItem(STORAGE, JSON.stringify(next))
+      localStorage.setItem(storage, JSON.stringify(next))
     } catch {
       // Hanya tanda centang; panduan tetap bisa dipakai.
     }
   }
 
   const tunnels = status?.tunnels ?? []
-  const tunnel = tunnels.find((t) => t.hostname) ?? tunnels[0]
+  const tunnel = tunnelOf(source, tunnels)
   const host = typed ?? tunnel?.hostname ?? ""
   const hostname = cleanHost(host)
-  const targetHost = hostname || "mail-in.domainku.com"
-  const domain = targetHost.split(".").slice(1).join(".") || "domainku.com"
-  const connected = tunnels.filter((t) => t.status?.state === "connected").map((t) => t.name)
+  const domain = props.domain.name
+  const connected = tunnels.filter(isUp).map((t) => t.name)
   const hostForm = <HostForm tunnel={tunnel} host={host} onHost={setHost} onChanged={onChanged} />
+  // Ditentukan sekali saat dibuka, supaya langkah tidak hilang begitu selesai dikerjakan.
+  const [skip] = useState(() => [
+    ...(tunnel && isUp(tunnel) ? ["tunnel", "token", ...(tunnel.hostname ? ["route"] : [])] : []),
+    ...(!neverSeen(source) ? ["secret", "r2", "d1", "worker", "bindings", "targets", "code", "cron"] : secret ? ["secret"] : []),
+  ])
 
-  const steps: Step[] = [
+  const all: Step[] = [
     {
       id: "tunnel",
-      group: "Tunnel",
+      group: "Jalur",
       title: "Buat tunnel",
       why: "Tunnel adalah jalan dari Cloudflare ke server ini, tanpa membuka port. Satu tunnel cukup untuk semua akun.",
       link: "https://dash.cloudflare.com/?to=/:account/tunnels",
@@ -185,7 +199,7 @@ export function CloudflareGuide(props: { status: Status | null; onAddresses: () 
     },
     {
       id: "token",
-      group: "Tunnel",
+      group: "Jalur",
       title: "Tempel di Mailto",
       why: "Mailto menjalankan tunnelnya sendiri, jadi tidak ada yang perlu dipasang di server.",
       todo: [
@@ -197,7 +211,7 @@ export function CloudflareGuide(props: { status: Status | null; onAddresses: () 
     },
     {
       id: "route",
-      group: "Tunnel",
+      group: "Jalur",
       title: "Arahkan hostname ke Mailto",
       why: "Worker akan mengirim email ke alamat ini.",
       link: "https://dash.cloudflare.com/?to=/:account/tunnels",
@@ -226,16 +240,15 @@ export function CloudflareGuide(props: { status: Status | null; onAddresses: () 
       title: "Buat secret untuk akun ini",
       why: "Secret membuktikan ke Mailto bahwa email memang datang dari Worker milikmu. Tiap akun punya secret sendiri.",
       todo: [
-        <>Pilih akunnya, atau <B>Akun baru</B> kalau belum ada di daftar.</>,
-        <>Klik <B>Buat secret</B>. Mailto langsung mengenalinya.</>,
+        <>Klik tombol di bawah. Mailto langsung mengenalinya.</>,
         <>Tidak perlu dicatat. Secret ini dipasang sendiri di langkah <B>Isi TARGETS</B>.</>,
       ],
       extra: (
         <>
-          <SecretForm sources={status?.sources ?? []} onSecret={setSecret} onChanged={onChanged} />
+          <SecretForm source={source} onSecret={onSecret} />
           {secret && (
             <p role="status" className="text-sm">
-              Secret sudah dibuat. Ia hanya ada di halaman ini, jadi selesaikan sampai langkah Isi TARGETS sebelum keluar dari Pengaturan.
+              Secret sudah dibuat. Ia hanya ada di halaman ini, jadi selesaikan sampai langkah Isi TARGETS sebelum memuat ulang halaman.
             </p>
           )}
         </>
@@ -339,7 +352,12 @@ export function CloudflareGuide(props: { status: Status | null; onAddresses: () 
           {hostname && secret ? (
             <Snippet label="Isi TARGETS" text={targetsText(hostname, secret)} />
           ) : (
-            !secret && <p className="text-sm text-destructive">Secret belum dibuat. Buat dulu di langkah Buat secret untuk akun ini.</p>
+            !secret && (
+              <>
+                <p className="text-sm">Secret hanya tampil sekali dan sudah tidak ada di halaman ini. Buat yang baru untuk menyusun isinya.</p>
+                <SecretForm source={source} onSecret={onSecret} />
+              </>
+            )
           )}
         </>
       ),
@@ -386,18 +404,13 @@ export function CloudflareGuide(props: { status: Status | null; onAddresses: () 
     {
       id: "register",
       group: "Domain",
-      title: "Daftarkan domain dan alamat di Mailto",
-      why: "Email ke alamat yang belum terdaftar ditolak, jadi langkah ini harus lebih dulu.",
+      title: "Siapa yang memakai domain ini?",
+      why: "Email ke alamat yang belum ada di Mailto ditolak, jadi buat dulu alamatnya.",
       todo: [
-        <>Buka bagian <B>Alamat email</B>, tambahkan domainnya.</>,
-        <>Tambahkan semua alamat yang dipakai di domain itu.</>,
-        <>Pasang alamatnya ke user yang boleh membacanya.</>,
+        <><B>Tambah orang</B>: tulis namanya, emailnya dibuat otomatis.</>,
+        <><B>Alamat bersama</B>: untuk yang dibaca beberapa orang, misalnya <Code>halo</Code>.</>,
       ],
-      extra: (
-        <Button type="button" variant="outline" className="w-fit" onClick={onAddresses}>
-          Buka Alamat email
-        </Button>
-      ),
+      extra: <DomainPeople domain={domain} />,
     },
     {
       id: "onboard",
@@ -445,6 +458,18 @@ export function CloudflareGuide(props: { status: Status | null; onAddresses: () 
       ],
       extra: (
         <>
+          <p role="status" className="flex items-center gap-3 rounded-xl border p-4 text-sm">
+            <StatusIcon tone={props.domain.last_mail ? "ok" : "wait"} className="size-7" />
+            {props.domain.last_mail ? (
+              <span>
+                <B>{domain} sudah terhubung.</B> Email terakhir masuk {ago(props.domain.last_mail)}.
+              </span>
+            ) : (
+              <span>
+                <B>Menunggu email pertama ke {domain}.</B> Halaman ini berubah sendiri begitu emailnya masuk.
+              </span>
+            )}
+          </p>
           <p className="text-sm">
             Tidak masuk? Jalankan ini di D1 › <Code>mailto-queue</Code> › Console:
           </p>
@@ -462,10 +487,11 @@ export function CloudflareGuide(props: { status: Status | null; onAddresses: () 
     },
   ]
 
+  const steps = all.filter((s) => !skip.includes(s.id))
+  const groups = GROUPS.filter((g) => steps.some((s) => s.group === g.name))
   const first = steps.find((s) => !done.includes(s.id)) ?? steps[0]
   const index = Math.max(0, steps.findIndex((s) => s.id === (current ?? first.id)))
   const step = steps[index]
-  const finished = steps.every((s) => done.includes(s.id))
 
   const go = (id: string) => {
     setCurrent(id)
@@ -477,26 +503,20 @@ export function CloudflareGuide(props: { status: Status | null; onAddresses: () 
   }
   const next = () => {
     save([...new Set([...done, step.id])])
-    go(steps[index + 1]?.id ?? step.id)
-  }
-  const repeat = (from: Group) => {
-    const again = steps.filter((s) => s.group === "Domain" || s.group === from)
-    save(done.filter((id) => !again.some((s) => s.id === id)))
-    if (from === "Akun") {
-      setSecret("")
-    }
-    go(again.find((s) => s.group === from)?.id ?? step.id)
+    const following = steps[index + 1]
+    if (following) go(following.id)
+    else openSection("workspace", domain)
   }
 
   return (
-    <div className="flex flex-col gap-4 lg:grid lg:grid-cols-[15rem_1fr] lg:items-start lg:gap-8">
+    <div className="flex flex-col gap-4 @3xl:grid @3xl:grid-cols-[14rem_1fr] @3xl:items-start @3xl:gap-8">
       <select
-        className="h-9 rounded-lg border border-input bg-background px-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 lg:hidden"
+        className="h-9 rounded-lg border border-input bg-background px-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 @3xl:hidden"
         aria-label="Pilih langkah"
         value={step.id}
         onChange={(e) => go(e.target.value)}
       >
-        {GROUPS.map((g) => (
+        {groups.map((g) => (
           <optgroup key={g.name} label={`${g.name} (${g.hint.toLowerCase()})`}>
             {steps.filter((s) => s.group === g.name).map((s) => (
               <option key={s.id} value={s.id}>
@@ -507,8 +527,8 @@ export function CloudflareGuide(props: { status: Status | null; onAddresses: () 
           </optgroup>
         ))}
       </select>
-      <nav className="hidden flex-col gap-4 lg:flex" aria-label="Langkah">
-        {GROUPS.map((g) => (
+      <nav className="hidden flex-col gap-4 @3xl:flex" aria-label="Langkah">
+        {groups.map((g) => (
           <div key={g.name}>
             <p className="px-2 text-sm font-semibold">
               {g.name} <span className="text-xs font-normal text-muted-foreground">{g.hint}</span>
@@ -544,6 +564,15 @@ export function CloudflareGuide(props: { status: Status | null; onAddresses: () 
 
       <article className="flex min-w-0 flex-col gap-5">
         <header className="flex flex-col gap-1">
+          {index === 0 && skip.length > 1 && (
+            <p className="mb-2 flex items-center gap-2 rounded-lg bg-muted p-3 text-sm">
+              <StatusIcon tone="ok" />
+              <span>
+                {[tunnel && skip.includes("tunnel") && "Jalur masuk", skip.includes("worker") && `akun ${source.name}`].filter(Boolean).join(" dan ") || "Sebagian"} sudah
+                siap, jadi tinggal {steps.length} langkah.
+              </span>
+            </p>
+          )}
           <p className="text-sm text-muted-foreground">
             Langkah {index + 1} dari {steps.length} · {step.group}
           </p>
@@ -586,16 +615,6 @@ export function CloudflareGuide(props: { status: Status | null; onAddresses: () 
           <Button type="button" onClick={next}>
             {index === steps.length - 1 ? "Selesai" : "Sudah, lanjut"}
           </Button>
-          {finished && (
-            <div className="flex flex-wrap gap-2 sm:ml-auto">
-              <Button type="button" variant="outline" onClick={() => repeat("Domain")}>
-                Domain lain
-              </Button>
-              <Button type="button" variant="outline" onClick={() => repeat("Akun")}>
-                Akun lain
-              </Button>
-            </div>
-          )}
         </footer>
       </article>
     </div>

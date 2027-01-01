@@ -1,151 +1,374 @@
 import {
+  ArrowLeftIcon,
+  AtSignIcon,
+  ChevronRightIcon,
+  CloudIcon,
+  GlobeIcon,
   InboxIcon,
   OctagonAlertIcon,
+  PlusIcon,
+  SearchIcon,
   SettingsIcon,
-  type LucideIcon,
+  UserPlusIcon,
 } from "lucide-react"
-import type { ReactNode } from "react"
+import { useState, type ReactNode } from "react"
 
+import { Collapse, StatusIcon } from "@/components/settings-parts"
+import { Button } from "@/components/ui/button"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import {
   Sidebar,
   SidebarContent,
   SidebarFooter,
   SidebarGroup,
   SidebarGroupContent,
+  SidebarGroupLabel,
   SidebarHeader,
   SidebarMenu,
   SidebarMenuBadge,
   SidebarMenuButton,
   SidebarMenuItem,
+  SidebarMenuSub,
+  SidebarMenuSubButton,
+  SidebarMenuSubItem,
   useSidebar,
 } from "@/components/ui/sidebar"
-import type { Status } from "@/lib/api"
-import type { Issue } from "@/lib/health"
+import type { Route } from "@/hooks/use-route"
+import { useWorkspace } from "@/hooks/use-workspace"
+import type { Domain, Filter } from "@/lib/api"
+import { domainState, sourceState } from "@/lib/health"
+import { sectionsFor } from "@/lib/sections"
 import { cn } from "@/lib/utils"
 
-/** Rel ikon di kiri dan daftar email di sebelahnya. Di HP hanya menu, dengan tulisan. */
-export function AppSidebar(props: {
-  status: Status | null
-  unread: number
-  spam: boolean
-  settings: boolean
-  issues: Issue[]
-  onSettings: () => void
-  onInbox: () => void
-  onSpam: () => void
+type Props = {
+  filter: Filter
+  domains: Domain[]
+  route: Route
+  onMail: (filter: Partial<Filter>) => void
+  onSearch: () => void
+}
+
+/** Membuat apa saja dari satu tombol. */
+function NewButton() {
+  const { owner, manager, data, open, go } = useWorkspace()
+  const { setOpenMobile } = useSidebar()
+  if (!manager) return null
+  const ready = (data?.domains.length ?? 0) > 0
+  const run = (action: () => void) => () => {
+    setOpenMobile(false)
+    action()
+  }
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          className="w-full justify-start group-data-[collapsible=icon]:size-8 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0"
+          aria-label="Buat baru"
+        >
+          <PlusIcon />
+          <span className="group-data-[collapsible=icon]:hidden">Baru</span>
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="w-64">
+        {[
+          { icon: UserPlusIcon, label: "Orang", hint: "Akun beserta emailnya", show: ready, run: () => open({ kind: "person" }) },
+          { icon: AtSignIcon, label: "Alamat bersama", hint: "Misalnya sales atau halo", show: ready, run: () => open({ kind: "address" }) },
+          { icon: GlobeIcon, label: "Domain", hint: "Hubungkan dari Cloudflare", show: owner, run: () => go("connect") },
+        ]
+          .filter((i) => i.show)
+          .map(({ icon: Icon, ...i }) => (
+            <DropdownMenuItem key={i.label} className="gap-3 py-2" onSelect={run(i.run)}>
+              <Icon className="text-primary" />
+              <span>
+                <span className="block font-medium">{i.label}</span>
+                <span className="block text-xs text-muted-foreground">{i.hint}</span>
+              </span>
+            </DropdownMenuItem>
+          ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
+/** Angka belum dibaca menutupi panah di kanan hanya kalau tidak ada anaknya. */
+function Branch(props: {
+  label: string
+  icon: ReactNode
+  count?: number
+  active: boolean
+  open: boolean
+  onToggle: () => void
+  onClick: () => void
   children: ReactNode
 }) {
-  const { isMobile, open, setOpen, setOpenMobile } = useSidebar()
-
-  const item = (
-    Icon: LucideIcon,
-    label: string,
-    onClick: () => void,
-    active = false,
-    count = 0,
-    countLabel = "belum dibaca",
-    dot = "bg-highlight"
-  ) => (
+  return (
     <SidebarMenuItem>
-      <SidebarMenuButton
-        isActive={active}
-        tooltip={{ children: label, hidden: isMobile }}
-        onClick={() => {
-          onClick()
-          setOpenMobile(false)
-        }}
-      >
-        <Icon />
-        <span>{label}</span>
-      </SidebarMenuButton>
-      {count > 0 &&
-        (isMobile ? (
-          <SidebarMenuBadge>{count}</SidebarMenuBadge>
-        ) : (
-          <span className={cn("pointer-events-none absolute top-1 right-1 size-2 rounded-full ring-2 ring-sidebar", dot)}>
-            <span className="sr-only">
-              {count} {countLabel}
-            </span>
-          </span>
-        ))}
+      <div className="relative">
+        <button
+          type="button"
+          aria-expanded={props.open}
+          aria-label={`${props.open ? "Tutup" : "Buka"} ${props.label}`}
+          onClick={props.onToggle}
+          className="absolute top-1 left-0.5 z-10 flex size-6 items-center justify-center rounded-md outline-none group-data-[collapsible=icon]:hidden hover:bg-sidebar-border focus-visible:ring-2 focus-visible:ring-sidebar-ring"
+        >
+          <ChevronRightIcon
+            className={cn("size-4 text-muted-foreground transition-transform motion-reduce:transition-none", props.open && "rotate-90")}
+            aria-hidden
+          />
+        </button>
+        <SidebarMenuButton isActive={props.active} tooltip={props.label} onClick={props.onClick} className="pl-7.5 group-data-[collapsible=icon]:pl-2">
+          {props.icon}
+          <span>{props.label}</span>
+        </SidebarMenuButton>
+        {props.count ? <SidebarMenuBadge>{props.count}</SidebarMenuBadge> : null}
+      </div>
+      <Collapse open={props.open}>{props.children}</Collapse>
     </SidebarMenuItem>
   )
+}
 
+function useToggles() {
+  const [state, setState] = useState<Record<string, boolean>>({})
+  return (key: string, initial: boolean) => ({
+    open: state[key] ?? initial,
+    onToggle: () => setState((s) => ({ ...s, [key]: !(s[key] ?? initial) })),
+  })
+}
+
+function MailNav({ filter, domains, onMail, onSearch }: Props) {
+  const { status, issues, manager, go, user } = useWorkspace()
+  const { setOpenMobile } = useSidebar()
+  const toggle = useToggles()
+  const unread = domains.reduce((n, d) => n + d.unread, 0)
+  const pick = (f: Partial<Filter>) => {
+    onMail(f)
+    setOpenMobile(false)
+  }
   return (
-    <Sidebar
-      variant="inset"
-      collapsible="icon"
-      className="*:data-[sidebar=sidebar]:flex-row *:data-[sidebar=sidebar]:overflow-hidden"
-    >
-      <Sidebar
-        collapsible="none"
-        className="w-full shrink-0 md:w-[calc(var(--sidebar-width-icon)+1px)] md:border-r [&_[data-sidebar=menu-button]_svg]:text-primary"
-      >
-        <SidebarHeader className="flex-row items-center gap-2.5">
-          <svg role="img" aria-label="Mailto" className="size-8 shrink-0">
-            <use href="#logo" />
-          </svg>
-          <span
-            className="text-lg font-semibold tracking-tight md:hidden"
-            aria-hidden
-          >
-            Mailto
-          </span>
-        </SidebarHeader>
-        <SidebarContent>
+    <>
+      <SidebarContent>
+        <SidebarGroup className="pt-0">
+          <SidebarMenu>
+            <SidebarMenuItem>
+              <SidebarMenuButton
+                tooltip="Cari (Ctrl K)"
+                onClick={() => {
+                  setOpenMobile(false)
+                  onSearch()
+                }}
+              >
+                <SearchIcon />
+                <span>Cari apa saja</span>
+                <kbd className="ml-auto rounded border px-1 font-sans text-xs text-muted-foreground">⌘K</kbd>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+            <SidebarMenuItem>
+              <SidebarMenuButton isActive={!filter.spam && filter.domain === null} tooltip="Semua email" onClick={() => pick({ domain: null, spam: false })}>
+                <InboxIcon />
+                <span>Semua email</span>
+              </SidebarMenuButton>
+              {unread > 0 && <SidebarMenuBadge>{unread}</SidebarMenuBadge>}
+            </SidebarMenuItem>
+            <SidebarMenuItem>
+              <SidebarMenuButton isActive={filter.spam} tooltip="Spam" onClick={() => pick({ domain: null, spam: true })}>
+                <OctagonAlertIcon />
+                <span>Spam</span>
+              </SidebarMenuButton>
+              {status && status.spam_unread > 0 && <SidebarMenuBadge>{status.spam_unread}</SidebarMenuBadge>}
+            </SidebarMenuItem>
+          </SidebarMenu>
+        </SidebarGroup>
+        {domains.length > 0 && (
           <SidebarGroup>
+            <SidebarGroupLabel>Kotak masuk</SidebarGroupLabel>
             <SidebarGroupContent>
               <SidebarMenu>
-                {item(
-                  InboxIcon,
-                  "Semua email",
-                  () => {
-                    props.onInbox()
-                    setOpen(true)
-                  },
-                  !props.spam && !props.settings,
-                  props.unread
-                )}
-                {item(
-                  OctagonAlertIcon,
-                  "Spam",
-                  () => {
-                    props.onSpam()
-                    setOpen(true)
-                  },
-                  props.spam && !props.settings,
-                  props.status?.spam_unread
-                )}
+                {domains.map((d) => (
+                  <Branch
+                    key={d.domain}
+                    label={d.domain || "(tanpa domain)"}
+                    icon={<GlobeIcon />}
+                    count={d.unread}
+                    active={!filter.spam && filter.domain === d.domain}
+                    {...toggle(d.domain, domains.length <= 3)}
+                    onClick={() => pick({ domain: d.domain, spam: false })}
+                  >
+                    <SidebarMenuSub className="mr-0 pr-0">
+                      {d.addresses.map((a) => (
+                        <SidebarMenuSubItem key={a.address}>
+                          <SidebarMenuSubButton asChild isActive={!filter.spam && filter.domain === a.address}>
+                            <button type="button" className="w-full" title={a.address} onClick={() => pick({ domain: a.address, spam: false })}>
+                              <span className="flex-1 truncate text-left">{a.address.split("@")[0]}</span>
+                              {a.unread > 0 && (
+                                <span className="text-xs font-medium tabular-nums">
+                                  {a.unread}
+                                  <span className="sr-only"> belum dibaca</span>
+                                </span>
+                              )}
+                            </button>
+                          </SidebarMenuSubButton>
+                        </SidebarMenuSubItem>
+                      ))}
+                    </SidebarMenuSub>
+                  </Branch>
+                ))}
               </SidebarMenu>
             </SidebarGroupContent>
           </SidebarGroup>
-        </SidebarContent>
-        <SidebarFooter>
-          <SidebarMenu>
-            {item(
-              SettingsIcon,
-              "Pengaturan",
-              () => {
-                props.onSettings()
-                setOpen(true)
-              },
-              props.settings,
-              props.issues.length,
-              "perlu perhatian",
-              props.issues.some((i) => i.level === "error") ? "bg-destructive" : "bg-amber-500"
+        )}
+      </SidebarContent>
+      <SidebarFooter>
+        <SidebarMenu>
+          <SidebarMenuItem>
+            <SidebarMenuButton
+              tooltip="Pengaturan"
+              onClick={() => {
+                go(sectionsFor(user)[0].id)
+                setOpenMobile(false)
+              }}
+            >
+              <SettingsIcon />
+              <span>{manager ? "Kelola & pengaturan" : "Pengaturan"}</span>
+            </SidebarMenuButton>
+            {issues.length > 0 && (
+              <>
+                <SidebarMenuBadge>
+                  {issues.length}
+                  <span className="sr-only"> perlu perhatian</span>
+                </SidebarMenuBadge>
+                <span className="pointer-events-none absolute top-1 right-1 hidden size-2 rounded-full bg-destructive ring-2 ring-sidebar group-data-[collapsible=icon]:block" />
+              </>
             )}
-          </SidebarMenu>
-        </SidebarFooter>
-      </Sidebar>
-      {!isMobile && (
-        // Lebarnya tetap supaya isi daftar tidak bergeser saat sidebar ditutup.
-        <div
-          className="flex h-full w-[calc(var(--sidebar-width)-var(--sidebar-width-icon)-1rem-1px)] shrink-0 flex-col"
-          inert={!open}
-        >
-          {props.children}
-        </div>
+          </SidebarMenuItem>
+        </SidebarMenu>
+      </SidebarFooter>
+    </>
+  )
+}
+
+/** Menu kelola: akun Cloudflare membuka domain-domainnya. */
+function ManageNav({ route, onMail }: Props) {
+  const { user, issues, status, summary, data, go } = useWorkspace()
+  const { setOpenMobile } = useSidebar()
+  const toggle = useToggles()
+  const visit: typeof go = (section, arg) => {
+    go(section, arg)
+    setOpenMobile(false)
+  }
+  const sources = status?.sources ?? []
+  const domains = summary?.domains ?? data?.domains.map((name) => ({ name, source: null, mails: 0, last_mail: null })) ?? []
+  const loose = domains.filter((d) => !sources.some((s) => s.id === d.source))
+  const leaf = (d: (typeof domains)[number]) => (
+    <SidebarMenuSubItem key={d.name}>
+      <SidebarMenuSubButton asChild isActive={route?.arg === d.name}>
+        <button type="button" className="w-full" onClick={() => visit("workspace", d.name)}>
+          <span className="flex-1 truncate text-left" title={d.name}>
+            {d.name}
+          </span>
+          {summary && !d.last_mail && (
+            <>
+              <StatusIcon tone="todo" className="size-4" />
+              <span className="sr-only">{domainState(d).text}</span>
+            </>
+          )}
+        </button>
+      </SidebarMenuSubButton>
+    </SidebarMenuSubItem>
+  )
+  return (
+    <SidebarContent>
+      <SidebarGroup className="pt-0">
+        <SidebarMenu>
+          <SidebarMenuItem>
+            <SidebarMenuButton
+              tooltip="Kembali ke email"
+              onClick={() => {
+                onMail({})
+                setOpenMobile(false)
+              }}
+            >
+              <ArrowLeftIcon />
+              <span>Kembali ke email</span>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+          {sectionsFor(user).map(({ icon: Icon, ...s }) => (
+            <SidebarMenuItem key={s.id}>
+              <SidebarMenuButton
+                isActive={route?.section === s.id ? !route.arg : s.id === "workspace" && route?.section === "connect"}
+                tooltip={s.label}
+                onClick={() => visit(s.id)}
+              >
+                <Icon />
+                <span>{s.label}</span>
+              </SidebarMenuButton>
+              {s.id === "overview" && issues.length > 0 && (
+                <SidebarMenuBadge>
+                  {issues.length}
+                  <span className="sr-only"> perlu perhatian</span>
+                </SidebarMenuBadge>
+              )}
+            </SidebarMenuItem>
+          ))}
+        </SidebarMenu>
+      </SidebarGroup>
+      {(sources.length > 0 || domains.length > 0) && (
+        <SidebarGroup className="group-data-[collapsible=icon]:hidden">
+          <SidebarGroupLabel>{sources.length > 0 ? "Akun Cloudflare" : "Domain"}</SidebarGroupLabel>
+          <SidebarGroupContent>
+            <SidebarMenu>
+              {sources.map((s) => {
+                const inside = domains.filter((d) => d.source === s.id)
+                const state = sourceState(s)
+                return (
+                  <Branch
+                    key={s.id}
+                    label={s.name}
+                    icon={state.tone === "ok" ? <CloudIcon /> : <StatusIcon tone={state.tone} className="size-4" />}
+                    active={false}
+                    {...toggle(s.id, inside.length > 0)}
+                    onClick={() => visit("workspace")}
+                  >
+                    <SidebarMenuSub className="mr-0 pr-0">
+                      {inside.map(leaf)}
+                      <SidebarMenuSubItem>
+                        <SidebarMenuSubButton asChild>
+                          <button type="button" className="w-full text-muted-foreground" onClick={() => visit("connect", `akun:${s.id}`)}>
+                            <PlusIcon /> <span>Domain</span>
+                          </button>
+                        </SidebarMenuSubButton>
+                      </SidebarMenuSubItem>
+                    </SidebarMenuSub>
+                  </Branch>
+                )
+              })}
+            </SidebarMenu>
+            {loose.length > 0 && <SidebarMenuSub className="mx-0 border-l-0 px-0">{loose.map(leaf)}</SidebarMenuSub>}
+          </SidebarGroupContent>
+        </SidebarGroup>
       )}
+    </SidebarContent>
+  )
+}
+
+/** Dua menu dalam satu tempat: kotak masuk, atau kelola workspace. */
+export function AppSidebar(props: Props) {
+  return (
+    <Sidebar variant="inset" collapsible="icon">
+      {/* Di HP Sidebar tidak meneruskan className, jadi warnanya dipasang di sini. */}
+      <div className="contents [&_[data-sidebar=menu-button]>svg]:text-primary">
+        <SidebarHeader className="gap-3">
+          <div className="flex items-center gap-2.5">
+            <svg role="img" aria-label="Mailto" className="size-8 shrink-0">
+              <use href="#logo" />
+            </svg>
+            <span className="text-lg font-semibold tracking-tight group-data-[collapsible=icon]:hidden" aria-hidden>
+              Mailto
+            </span>
+          </div>
+          <NewButton />
+        </SidebarHeader>
+        {props.route ? <ManageNav {...props} /> : <MailNav {...props} />}
+      </div>
     </Sidebar>
   )
 }

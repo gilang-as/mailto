@@ -40,14 +40,19 @@ RustFS + SQLite. Gambaran lengkap dan cara memasang ada di [README.md](README.md
 | `server/src/users.rs` | Skema versi 2 dan 3, peran, dan semua query user, sesi, domain, alamat, aktivitas |
 | `server/src/db.rs` | Koneksi SQLite, migrasi, email, pencarian, aturan blokir |
 | `server/src/auth.rs` | argon2, token, pembatas percobaan login |
-| `server/src/connections.rs` | Skema versi 4, tunnel dan akun Cloudflare dari UI, enkripsi token, impor dari `config.toml`, angka Ringkasan |
+| `server/src/connections.rs` | Skema versi 4 dan 5, tunnel dan akun Cloudflare dari UI, enkripsi token, impor dari `config.toml`, angka Ringkasan |
 | `server/src/tunnel.rs` | Satu proses `cloudflared` per tunnel; bisa ditambah, diganti, dan dihentikan selagi jalan |
 | `server/src/{mail,spam,store,config}.rs` | Parse email, skor spam, S3, `config.toml` |
 | `web/src/root.tsx` | Memilih wizard, login, halaman undangan, atau inbox |
 | `web/src/App.tsx` | Inbox |
-| `web/src/components/settings.tsx`, `settings-*.tsx` | Pengaturan: daftar bagian (`SECTIONS`), Ringkasan, Orang, Alamat email, Koneksi, Aturan blokir, Akun saya |
+| `web/src/components/settings.tsx`, `settings-*.tsx` | Halaman kelola: Ringkasan, Orang, Aturan blokir, Akun saya. Daftar bagian dan perannya ada di `web/src/lib/sections.ts` |
+| `web/src/components/workspace.tsx`, `workspace-map.tsx` | Akun > domain > alamat > orang: tampilan Susunan dan Peta |
+| `web/src/components/workspace-dialogs.tsx`, `person-form.tsx`, `address-form.tsx`, `connection-forms.tsx` | Semua dialog. Dibuka dari mana saja lewat `useWorkspace().open()` |
+| `web/src/components/connect-domain.tsx` | Alur Hubungkan domain; melewati langkah yang sudah beres |
+| `web/src/components/app-sidebar.tsx`, `command-palette.tsx` | Menu (kotak masuk dan kelola) dan pencarian ⌘K |
+| `web/src/hooks/use-workspace.ts`, `use-route.ts` | Data bersama untuk halaman kelola, dan alamat halaman setelah `#` |
 | `web/src/lib/health.ts` | Aturan "Perlu perhatianmu" dan pesan masalah dalam bahasa biasa |
-| `web/src/components/cloudflare-guide.tsx`, `guide-scene.tsx` | Panduan Cloudflare di Pengaturan dan ilustrasi bergeraknya |
+| `web/src/components/cloudflare-guide.tsx`, `guide-scene.tsx` | Langkah Cloudflare di dalam Hubungkan domain dan ilustrasi bergeraknya |
 | `tests/` | Tes akun, peran, dan koneksi lewat HTTP, dengan server sungguhan dan `cloudflared` tiruan |
 | `web/src/lib/api.ts` | Semua panggilan API dan tipenya |
 | `web/src/components/ui/` | Komponen shadcn/ui |
@@ -103,7 +108,7 @@ Pemilik proyek minta UI yang dipahami orang awam:
 
 ## Mengubah skema
 
-- SQLite: tambahkan blok `if version < 5` di `db.rs` dengan `PRAGMA user_version = 5`. Jangan mengubah migrasi yang sudah ada,
+- SQLite: tambahkan blok `if version < 6` di `db.rs` dengan `PRAGMA user_version = 6`. Jangan mengubah migrasi yang sudah ada,
   karena sudah berjalan di instalasi nyata. Backup `data/` sebelum memasang.
 - D1: tambahkan file bernomor baru di `worker/migrations/`, dan samakan `worker/manual/d1.sql`.
 

@@ -62,7 +62,7 @@ Tombol "Deploy to Cloudflare" membuat R2 dan D1 sendiri dari konfigurasi Wrangle
    disetujui.
 3. Email Routing diaktifkan dan catch-all diarahkan ke Worker.
 
-**Menambah orang** (Console > User > Buat akun): nama, email utama, email tambahan, peran, lalu link undangan atau password sementara.
+**Menambah orang** (Baru > Orang): nama, email utama yang dibuat otomatis, alamat tambahan, peran, lalu link undangan atau password sementara.
 
 ## Bagian 1: akun dan hak akses
 
@@ -166,7 +166,7 @@ Catatan:
 | `config.toml` | Hanya S3 dan port; kunci enkripsi diturunkan dari kunci S3 | (selesai) |
 | Modul baru | - | `cloudflare.rs`, butuh HTTP client |
 
-Skema versi 4 sudah punya `tunnels` dan `sources`. Jalur otomatis butuh tabel tambahan `cf_accounts` dan `setup_steps`.
+Skema versi 5 sudah punya `tunnels` dan `sources`, dan tiap domain tercatat di akunnya. Jalur otomatis butuh tabel tambahan `cf_accounts` dan `setup_steps`.
 
 Satu tunnel cukup untuk semua akun Cloudflare, karena Worker mengirim lewat HTTPS biasa. Tunnel tambahan hanya untuk cadangan.
 

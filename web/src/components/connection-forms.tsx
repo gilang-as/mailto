@@ -1,0 +1,214 @@
+import { useState } from "react"
+
+import { Field, FormError } from "@/components/field"
+import { CopyField, SELECT, StatusIcon, Technical } from "@/components/settings-parts"
+import { Button } from "@/components/ui/button"
+import { useSubmit } from "@/hooks/use-submit"
+import { useWorkspace } from "@/hooks/use-workspace"
+import { api, type Source, type Tunnel } from "@/lib/api"
+import { cleanHost, targetsText } from "@/lib/cloudflare"
+import { tunnelOf, tunnelState } from "@/lib/health"
+
+export function TunnelForm({ tunnel, count, onSaved }: { tunnel: Tunnel | null; count: number; onSaved: () => Promise<void> }) {
+  const [name, setName] = useState(tunnel?.name ?? (count === 0 ? "utama" : `cadangan-${count}`))
+  const [hostname, setHostname] = useState(tunnel?.hostname ?? "")
+  const [token, setToken] = useState("")
+  const form = useSubmit(async () => {
+    await api.admin.saveTunnel(tunnel?.id ?? null, { name, hostname, token })
+    setToken("")
+    await onSaved()
+  })
+  return (
+    <form className="flex flex-col gap-4" onSubmit={form.submit}>
+      <Field
+        label="Token dari Cloudflare"
+        hint={
+          tunnel
+            ? "Kosongkan kalau tidak diganti."
+            : "Di halaman tunnel Cloudflare, salin perintah pemasangannya. Tempel semuanya di sini, Mailto mengambil tokennya sendiri."
+        }
+        type="password"
+        placeholder="sudo cloudflared service install eyJ..."
+        value={token}
+        onChange={(e) => setToken(e.target.value)}
+        autoComplete="off"
+        required={!tunnel}
+      />
+      <Field
+        label="Alamat jalur"
+        hint="Alamat yang kamu buat di tab Routes pada tunnel itu. Boleh diisi nanti."
+        placeholder="mail-in.domainku.com"
+        value={hostname}
+        onChange={(e) => setHostname(e.target.value)}
+        autoCapitalize="none"
+        autoComplete="off"
+        spellCheck={false}
+      />
+      <Field label="Nama" hint="Hanya untuk kamu." value={name} onChange={(e) => setName(e.target.value)} maxLength={50} autoComplete="off" required />
+      <FormError>{form.error}</FormError>
+      <Button type="submit" disabled={form.busy}>
+        {tunnel ? "Simpan" : "Sambungkan"}
+      </Button>
+    </form>
+  )
+}
+
+export function TestTunnel({ tunnel }: { tunnel: Tunnel }) {
+  const [result, setResult] = useState<{ ok: boolean; problem: string | null } | null>(null)
+  const test = useSubmit(async () => {
+    setResult(null)
+    setResult(await api.admin.testTunnel(tunnel.id))
+  })
+  return (
+    <div className="flex flex-wrap items-center gap-2 text-sm">
+      <Button type="button" variant="outline" size="sm" disabled={test.busy} onClick={() => void test.submit()}>
+        {test.busy ? "Mengetes..." : "Tes jalur"}
+      </Button>
+      <span role="status" className="min-w-0 flex-1">
+        {result && (
+          <span className="flex items-start gap-1.5">
+            <StatusIcon tone={result.ok ? "ok" : "bad"} className="mt-0.5 size-4" />
+            {result.ok ? "Berhasil. Mailto bisa dihubungi lewat internet." : result.problem}
+          </span>
+        )}
+      </span>
+      <FormError>{test.error}</FormError>
+    </div>
+  )
+}
+
+/** Jalur yang sudah ada: keadaan, tes, dan pengaturannya. */
+export function TunnelDetails({ tunnel, onDone }: { tunnel: Tunnel; onDone: () => void }) {
+  const { status, reload, open } = useWorkspace()
+  const tunnels = status?.tunnels ?? []
+  // Keadaannya berubah selagi dialog terbuka.
+  const live = tunnels.find((t) => t.id === tunnel.id) ?? tunnel
+  const state = tunnelState(live)
+  return (
+    <div className="flex flex-col gap-4 text-sm">
+      <div className="flex items-start gap-2 rounded-lg border p-3">
+        <StatusIcon tone={state.tone} />
+        <div className="min-w-0 flex-1">
+          <p role="status">{state.text}</p>
+          {live.status?.last_error && <Technical text={live.status.last_error} />}
+        </div>
+      </div>
+      {live.hostname && <TestTunnel tunnel={live} />}
+      <TunnelForm
+        tunnel={tunnel}
+        count={tunnels.length}
+        onSaved={async () => {
+          onDone()
+          await reload()
+        }}
+      />
+      <Button
+        variant="ghost"
+        className="text-destructive"
+        onClick={() =>
+          open({
+            kind: "confirm",
+            ask: {
+              title: `Hapus jalur ${tunnel.name}?`,
+              text:
+                tunnels.length === 1
+                  ? "Ini satu-satunya jalur. Email baru akan menunggu di Cloudflare sampai ada jalur lagi."
+                  : "Akun yang mengirim lewat jalur ini harus diarahkan ke jalur lain dulu.",
+              action: "Hapus",
+              run: async () => {
+                await api.admin.deleteTunnel(tunnel.id)
+                await reload()
+              },
+            },
+          })
+        }
+      >
+        Hapus jalur
+      </Button>
+    </div>
+  )
+}
+
+export function AccountForm({ source, onDone }: { source: Source; onDone: () => void }) {
+  const { status, reload, open } = useWorkspace()
+  const tunnels = status?.tunnels ?? []
+  const [name, setName] = useState(source.name)
+  const [tunnel, setTunnel] = useState(String(tunnelOf(source, tunnels)?.id ?? ""))
+  const form = useSubmit(async () => {
+    await api.admin.updateSource(source.id, { name, tunnel: tunnel ? Number(tunnel) : null })
+    onDone()
+    await reload()
+  })
+  return (
+    <form className="flex flex-col gap-4" onSubmit={form.submit}>
+      <Field
+        label="Nama akun"
+        hint="Bebas, supaya kamu ingat akun yang mana."
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+        maxLength={50}
+        autoComplete="off"
+        required
+      />
+      {tunnels.length > 0 && (
+        <label className="flex flex-col gap-1.5 text-sm font-medium">
+          Jalur yang dipakai
+          <select className={SELECT} value={tunnel} onChange={(e) => setTunnel(e.target.value)}>
+            {tunnels.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.name}
+                {t.hostname && ` (${t.hostname})`}
+              </option>
+            ))}
+          </select>
+          <span className="text-xs font-normal text-muted-foreground">
+            Ini catatan di Mailto. Kalau diganti, TARGETS di Cloudflare juga harus diganti: buat secret baru untuk menyusunnya.
+          </span>
+        </label>
+      )}
+      <FormError>{form.error}</FormError>
+      <div className="flex flex-wrap gap-2">
+        <Button type="submit" className="flex-1" disabled={form.busy}>
+          Simpan
+        </Button>
+        <Button type="button" variant="outline" onClick={() => open({ kind: "tunnel" })}>
+          Pasang jalur lain
+        </Button>
+      </div>
+    </form>
+  )
+}
+
+/** Secret hanya tampil sekali, jadi langsung disusun menjadi teks yang siap ditempel. */
+export function SecretResult({ source, secret }: { source: Source; secret: string }) {
+  const { status } = useWorkspace()
+  const [host, setHost] = useState(tunnelOf(source, status?.tunnels ?? [])?.hostname ?? "")
+  const [known] = useState(host !== "")
+  const clean = cleanHost(host)
+  return (
+    <div className="flex flex-col gap-4 text-sm">
+      {!known && (
+        <Field
+          label="Alamat jalur"
+          hint="Diperlukan untuk menyusun teks di bawah."
+          placeholder="mail-in.domainku.com"
+          value={host}
+          onChange={(e) => setHost(e.target.value)}
+          autoCapitalize="none"
+          autoComplete="off"
+          spellCheck={false}
+        />
+      )}
+      {clean && <CopyField label="Isi TARGETS" value={targetsText(clean, secret)} />}
+      <ol className="flex list-decimal flex-col gap-1 pl-5 marker:text-muted-foreground">
+        <li>Di Cloudflare, buka Worker mailto-inbound.</li>
+        <li>
+          Buka <strong>Settings › Variables and Secrets</strong>.
+        </li>
+        <li>
+          Isi <strong>TARGETS</strong> dengan teks di atas, jenis Secret, lalu <strong>Deploy</strong>.
+        </li>
+      </ol>
+    </div>
+  )
+}

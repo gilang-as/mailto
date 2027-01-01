@@ -264,6 +264,14 @@
     animation: mail-flow 1s linear infinite;
   }
 }
+/* Selalu mendatar, di kartu akun. */
+.mail-flow-x {
+  background: repeating-linear-gradient(to right, var(--primary) 0 4px, transparent 4px 12px);
+  background-size: 12px 100%;
+  @media (prefers-reduced-motion: no-preference) {
+    animation: mail-flow 1s linear infinite;
+  }
+}
 @keyframes mail-flow {
   to {
     background-position: 12px 12px;

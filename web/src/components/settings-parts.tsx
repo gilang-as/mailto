@@ -1,5 +1,5 @@
-import { CheckIcon, InfoIcon, LoaderCircleIcon, MinusIcon, PlusIcon, TriangleAlertIcon } from "lucide-react"
-import { useState, type ReactNode } from "react"
+import { CheckIcon, EllipsisVerticalIcon, InfoIcon, LoaderCircleIcon, MinusIcon, TriangleAlertIcon } from "lucide-react"
+import type { ReactNode } from "react"
 
 import { CopyButton } from "@/components/copy-button"
 import { Field, FormError } from "@/components/field"
@@ -14,14 +14,13 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { useSubmit } from "@/hooks/use-submit"
+import type { Tone } from "@/lib/health"
 import { cn } from "@/lib/utils"
 
 export const SELECT =
   "h-9 w-full rounded-lg border border-input bg-background px-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-60"
-
-export type Tone = "ok" | "wait" | "bad" | "todo" | "off"
 
 const TONES: Record<Tone, { icon: typeof CheckIcon; box: string }> = {
   ok: { icon: CheckIcon, box: "bg-emerald-600 text-white" },
@@ -66,32 +65,61 @@ export function CopyField({ label, value }: { label: string; value: string }) {
   )
 }
 
-export function AddForm(props: { label: string; placeholder: string; suffix?: string; onAdd: (value: string) => Promise<void> }) {
-  const [value, setValue] = useState("")
-  const form = useSubmit(async () => {
-    await props.onAdd(value.trim())
-    setValue("")
-  })
+/** Huruf depan nama. Selalu didampingi namanya sendiri, kecuali `label` diisi. */
+export function Avatar({ name, label, className }: { name: string; label?: boolean; className?: string }) {
   return (
-    <form className="flex flex-col gap-1.5" onSubmit={form.submit}>
-      <div className="flex items-center gap-2">
-        <Input
-          value={value}
-          onChange={(e) => setValue(e.target.value)}
-          placeholder={props.placeholder}
-          aria-label={props.label}
-          autoCapitalize="none"
-          autoComplete="off"
-          spellCheck={false}
-          required
-        />
-        {props.suffix && <span className="max-w-[45%] shrink-0 truncate text-sm text-muted-foreground">{props.suffix}</span>}
-        <Button type="submit" disabled={form.busy}>
-          <PlusIcon /> Tambah
+    <span
+      className={cn("flex size-9 shrink-0 items-center justify-center rounded-full bg-accent text-sm font-semibold text-accent-foreground", className)}
+      aria-hidden={label ? undefined : true}
+      role={label ? "img" : undefined}
+      aria-label={label ? name : undefined}
+      title={label ? name : undefined}
+    >
+      {(name.trim().charAt(0) || "?").toUpperCase()}
+    </span>
+  )
+}
+
+/** Isi yang membuka dan menutup dengan halus. */
+export function Collapse({ open, id, children }: { open: boolean; id?: string; children: ReactNode }) {
+  return (
+    <div
+      id={id}
+      inert={!open}
+      className={cn("grid transition-[grid-template-rows] duration-200 ease-out motion-reduce:transition-none", open ? "grid-rows-[1fr]" : "grid-rows-[0fr]")}
+    >
+      <div className="min-h-0 overflow-hidden">{children}</div>
+    </div>
+  )
+}
+
+export function Technical({ text }: { text: string }) {
+  return (
+    <details className="mt-1 text-xs">
+      <summary className="w-fit cursor-pointer text-muted-foreground hover:text-foreground">Detail teknis</summary>
+      <code className="mt-1 block rounded bg-muted p-2 font-mono wrap-anywhere">{text}</code>
+    </details>
+  )
+}
+
+export type MenuEntry = { label: string; danger?: boolean; run: () => void }
+
+export function Menu({ label, items }: { label: string; items: MenuEntry[] }) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="ghost" size="icon" aria-label={label}>
+          <EllipsisVerticalIcon />
         </Button>
-      </div>
-      <FormError>{form.error}</FormError>
-    </form>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-auto min-w-48">
+        {items.map((i) => (
+          <DropdownMenuItem key={i.label} variant={i.danger ? "destructive" : "default"} onSelect={i.run}>
+            {i.label}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }
 

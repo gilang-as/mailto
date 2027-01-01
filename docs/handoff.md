@@ -3,7 +3,7 @@
 Untuk siapa pun yang melanjutkan pekerjaan ini. Aturan kerja ada di [AGENTS.md](../AGENTS.md). Jangan tulis domain, alamat, atau ID
 akun yang asli di sini; tempatnya di `HANDOFF.local.md`.
 
-Terakhir diperbarui: 1 Januari 2027, di atas commit `e015d91`.
+Terakhir diperbarui: 1 Januari 2027, di atas commit `62d99c0`.
 
 ## Tahapan
 
@@ -13,7 +13,8 @@ Terakhir diperbarui: 1 Januari 2027, di atas commit `e015d91`.
 | 1 | Multi-user: wizard admin, login, undangan, hak akses per alamat, tolak alamat tidak terdaftar | Selesai |
 | - | Panduan Cloudflare langkah demi langkah di Pengaturan, dengan ilustrasi bergerak | Selesai |
 | 2 | Akun seperti workspace: login dengan email utama, password sementara, tiga peran, catatan aktivitas | Selesai |
-| 3 | Tunnel dan akun Cloudflare dari UI tanpa mengedit `config.toml`, Pengaturan baru dengan Ringkasan | Selesai di branch `koneksi-console` |
+| 3 | Tunnel dan akun Cloudflare dari UI tanpa mengedit `config.toml`, Pengaturan baru dengan Ringkasan | Selesai |
+| 3b | Rancang ulang UI: Workspace bersarang dan Peta, alur Hubungkan domain, tambah orang dengan email otomatis, menu pohon, ⌘K | Selesai di branch `desain-workspace` |
 | 4 | Verifikasi dua langkah, inbox lewat HTTPS publik | Belum dimulai |
 | 5 | `install.sh` untuk VM tanpa Docker | Belum dimulai |
 | Pilihan | Pemasangan Cloudflare otomatis | Bisa dibuat, tidak diprioritaskan |
@@ -38,6 +39,9 @@ Workspace, cukup sekali deploy, dan selebihnya lewat UI. Rincian dan urutannya m
 | Kunci enkripsi token tunnel diturunkan dari kunci S3 | Sudah ada di luar `data/`, jadi instalasi lama tidak perlu mengubah apa pun. Kalau kunci S3 diganti, token ditempel ulang |
 | Secret akun lama berlaku sampai yang baru dipakai | `TARGETS` diganti manual, jadi selalu ada jeda |
 | Pengaturan memakai kata sehari-hari dan dimulai dari Ringkasan | Permintaan pemilik proyek: mudah dipahami orang awam |
+| Satu halaman Workspace (akun > domain > alamat > orang), bukan halaman tunnel, domain, dan alamat terpisah | Permintaan pemilik proyek; satu akun Cloudflare memang berisi banyak domain |
+| Akun sebuah domain mengikuti Worker yang terakhir menghubungi server untuk domain itu | Domain lama terhubung sendiri, dan pilihan yang salah betul sendiri |
+| Nama email diusulkan dari nama orang, alamat dibuat saat akun disimpan | Permintaan pemilik proyek; cara yang sama dipakai Google Workspace |
 | Tidak ada service worker di PWA | Email tidak disimpan di browser |
 
 ## Belum selesai atau belum dibuktikan

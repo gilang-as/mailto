@@ -99,6 +99,8 @@ export type Source = {
   last_seen: number | null
   /** Secret baru sudah dibuat, tetapi belum dipakai. */
   renewing: boolean
+  /** Jalur yang dipakai. Kosong berarti jalur pertama. */
+  tunnel: number | null
 }
 
 export type Status = {
@@ -109,13 +111,16 @@ export type Status = {
   sources?: Source[]
 }
 
+/** `source`: akun Cloudflare tempat domain ini berada. */
+export type DomainInfo = { name: string; source: string | null; mails: number; last_mail: string | null }
+
 /** Angka untuk Ringkasan, hanya untuk super admin. */
 export type Summary = {
   mails: number
   bytes: number
   last_mail: string | null
   days: { day: string; mails: number; spam: number }[]
-  domains: { name: string; last_mail: string | null }[]
+  domains: DomainInfo[]
   users: number
   waiting: number
 }
@@ -178,13 +183,15 @@ export const api = {
       id === null ? post<{ id: number }>("/api/admin/tunnels", b) : post<{ id: number }>(`/api/admin/tunnels/${id}`, b, "PUT"),
     deleteTunnel: (id: number) => post(`/api/admin/tunnels/${id}`, {}, "DELETE"),
     testTunnel: (id: number) => post<{ ok: boolean; problem: string | null }>(`/api/admin/tunnels/${id}/test`),
-    addSource: (name: string) => post<{ id: string; secret: string }>("/api/admin/sources", { name }),
-    renameSource: (id: string, name: string) => post(`/api/admin/sources/${encodeURIComponent(id)}`, { name }, "PUT"),
+    addSource: (b: { name: string; tunnel: number | null; domains: string[] }) => post<{ id: string; secret: string }>("/api/admin/sources", b),
+    updateSource: (id: string, b: { name: string; tunnel: number | null }) => post(`/api/admin/sources/${encodeURIComponent(id)}`, b, "PUT"),
     renewSource: (id: string) => post<{ id: string; secret: string }>(`/api/admin/sources/${encodeURIComponent(id)}/secret`),
     deleteSource: (id: string) => post(`/api/admin/sources/${encodeURIComponent(id)}`, {}, "DELETE"),
-    addDomain: (name: string) => post("/api/admin/domains", { name }),
+    addDomain: (name: string, source: string | null) => post("/api/admin/domains", { name, source }),
+    moveDomain: (name: string, source: string | null) => post(`/api/admin/domains/${encodeURIComponent(name)}`, { source }, "PUT"),
     deleteDomain: (name: string) => post(`/api/admin/domains/${encodeURIComponent(name)}`, {}, "DELETE"),
-    addAddress: (address: string) => post("/api/admin/addresses", { address }),
+    addAddress: (address: string, users: number[]) => post("/api/admin/addresses", { address, users }),
+    setReaders: (address: string, users: number[]) => post(`/api/admin/addresses/${encodeURIComponent(address)}`, { users }, "PUT"),
     deleteAddress: (address: string) => post(`/api/admin/addresses/${encodeURIComponent(address)}`, {}, "DELETE"),
   },
   list: (f: Filter, before?: Message) => {

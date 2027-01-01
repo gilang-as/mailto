@@ -1,7 +1,7 @@
 # Menghubungkan akun Cloudflare lewat dashboard
 
 Tanpa Wrangler dan tanpa terminal di sisi Cloudflare. Ulangi **bagian B** untuk tiap akun Cloudflare, dan **bagian C** untuk tiap domain.
-Panduan yang sama, dengan gambar bergerak dan teks siap salin, ada di Mailto: **Pengaturan > Panduan memasang**.
+Panduan yang sama, dengan gambar bergerak dan teks siap salin, ada di Mailto: **Hubungkan domain**.
 Nama menu dicocokkan dengan dokumentasi Cloudflare per 1 Januari 2027.
 
 | Bagian | Dilakukan | Hasil |
@@ -19,11 +19,11 @@ Semua akun boleh memakai tunnel yang sama. Lewati bagian ini kalau tunnelnya sud
 
 1. **Networking > Tunnels > Create Tunnel**, beri nama, lalu buat.
 2. Muncul perintah pemasangan berisi token panjang (`eyJ...`). **Salin perintahnya**, tetapi jangan dijalankan. Tempel di Mailto:
-   **Pengaturan > Koneksi > Jalur masuk > Pasang**.
+   **Hubungkan domain**, langkah **Tempel di Mailto**.
 3. Buka tunnel itu, tab **Routes > Add route > Published application**:
    - Subdomain `mail-in`, domain `domainku.com`. Pakai satu tingkat saja; `a.b.domainku.com` butuh sertifikat berbayar.
    - Service URL: `http://127.0.0.1:8787`. **Jangan 8788**, karena itu inbox-mu.
-4. Di Mailto, buka menu jalur itu > **Ubah**, isi alamatnya (`mail-in.domainku.com`), lalu klik **Tes jalur**.
+4. Di Mailto, langkah **Arahkan hostname ke Mailto**, isi alamatnya (`mail-in.domainku.com`), lalu klik **Tes jalur**.
 
 **Periksa:** hasil tesnya harus berhasil. Cara lain: buka `https://mail-in.domainku.com/health`, harus tampil `{"ok":true}`.
 
@@ -33,7 +33,7 @@ Pastikan akun yang benar sedang terbuka di pojok kiri atas dashboard.
 
 ### B1. Secret untuk akun ini
 
-Tiap akun punya secret sendiri. Di Mailto, buka **Pengaturan > Koneksi > Akun Cloudflare > Tambah** dan beri nama. Mailto menampilkan isi
+Tiap akun punya secret sendiri. Di Mailto, klik **Hubungkan domain**, pilih **Akun lain**, dan beri nama. Mailto menampilkan isi
 `TARGETS` yang siap ditempel di langkah B4. Teks itu hanya tampil sekali; kalau terlewat, pilih **Buat secret baru** dari menu akunnya.
 
 ### B2. R2, penampung sementara
@@ -88,7 +88,7 @@ Domain harus sudah aktif di akun yang sama dengan Worker-nya.
 > **Cek dulu:** kalau domain ini masih menerima email lewat layanan lain (Google Workspace, Zoho, cPanel), langkah ini memindahkan
 > email masuknya ke Mailto. Record untuk *mengirim*, misalnya Resend di subdomain, jangan dihapus.
 
-1. Di Mailto, buka **Pengaturan > Alamat email**, tambahkan domain dan semua alamat yang dipakai. **Lakukan ini lebih dulu**, karena alamat yang belum terdaftar ditolak.
+1. Di Mailto, klik **Hubungkan domain**, lalu tambahkan orang dan alamat yang dipakai. **Lakukan ini lebih dulu**, karena alamat yang belum terdaftar ditolak.
 2. **Compute > Email Service > Email Routing > Onboard Domain**, pilih domainnya, periksa record DNS yang akan ditambahkan, lalu **Done**.
 3. Buka domain itu, tab **Routing Rules**. Aktifkan **Catch-all rule**, Action **Send to a Worker**, pilih `mailto-inbound`, lalu **Save**.
 4. Kalau ada aturan alamat khusus yang lama, hapus atau arahkan juga ke Worker. Aturan khusus didahulukan dari catch-all.
@@ -110,11 +110,11 @@ SELECT rcpt_to, attempts, last_error FROM queue;
 
 | Yang terlihat | Artinya |
 |---|---|
-| `secret salah` | `TARGETS` berisi secret yang salah. Buat secret baru di Koneksi, lalu isi ulang `TARGETS` |
+| `secret salah` | `TARGETS` berisi secret yang salah. Buat secret baru di Workspace, lalu isi ulang `TARGETS` |
 | `bukan jawaban server lokal` | Tunnel mati, Service URL salah, atau ditolak Access |
 | `TARGETS` disebut di error | JSON salah ketik, atau URL tidak diawali `https://` |
 | Antrean kosong, email tidak ada | Email tidak sampai ke Worker: periksa catch-all, lalu tab **Logs** di Worker |
-| Pengirim mendapat `Address not found` | Alamatnya belum didaftarkan di **Pengaturan > Alamat email** |
+| Pengirim mendapat `Address not found` | Alamatnya belum didaftarkan di **Workspace** |
 
 Email yang tertahan di antrean tidak hilang. Setelah penyebabnya dibetulkan, email masuk sendiri dalam beberapa menit.
 
@@ -127,4 +127,4 @@ Perbarui server dulu, baru Worker. Ulangi B4 langkah 4 dengan `worker.js` yang b
 
 1. Di Email Routing, matikan catch-all atau pilih **Settings > Disable Email Routing**. Arahkan MX ke layanan lain kalau emailnya masih dipakai.
 2. Tunggu sampai antrean di D1 kosong.
-3. Baru hapus Worker, bucket, database, dan akun itu di **Pengaturan > Koneksi**.
+3. Baru hapus Worker, bucket, database, dan akun itu di **Workspace**.

@@ -1,6 +1,8 @@
 import {
   ArrowLeftIcon,
   BanIcon,
+  ChevronDownIcon,
+  ChevronUpIcon,
   DownloadIcon,
   EllipsisVerticalIcon,
   ImageIcon,
@@ -23,18 +25,13 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
+import { Avatar } from "@/components/settings-parts"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Skeleton } from "@/components/ui/skeleton"
 import { api, type BlockScope, type Content, type Message } from "@/lib/api"
-import { fileSize, fullDate } from "@/lib/format"
+import { ago, fileSize, fullDate } from "@/lib/format"
 
 /** Email dirender di iframe tanpa script. Gambar dari internet diblokir sampai diizinkan. */
 function emailDocument(html: string, images: boolean) {
@@ -48,6 +45,9 @@ export function MessageView(props: {
   message: Message
   admin: boolean
   onBack: () => void
+  /** Kosong kalau sudah di ujung daftar. */
+  onNewer?: () => void
+  onOlder?: () => void
   onUnread: (message: Message) => void
   onSpam: (message: Message, spam: boolean) => void
   onBlock: (message: Message, scope: BlockScope) => void
@@ -81,33 +81,40 @@ export function MessageView(props: {
 
   return (
     <article className="flex h-full min-h-0 flex-col">
-      <header className="flex flex-col gap-3 border-b p-4">
-        <div className="flex items-start gap-2">
-          <Button variant="ghost" size="icon" className="md:hidden" onClick={props.onBack} aria-label="Kembali ke daftar">
-            <ArrowLeftIcon />
-          </Button>
-          <h2 className="min-w-0 flex-1 text-lg font-semibold break-words">{m.subject || "(tanpa subjek)"}</h2>
-          <Button variant="outline" size="sm" onClick={() => props.onSpam(m, m.folder !== "spam")}>
-            {m.folder === "spam" ? <InboxIcon /> : <OctagonAlertIcon />}
-            {m.folder === "spam" ? "Bukan spam" : "Spam"}
-          </Button>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="icon" aria-label="Tindakan lain">
-                <EllipsisVerticalIcon />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-auto max-w-80">
-              <DropdownMenuItem onSelect={() => props.onUnread(m)}>
-                <MailIcon /> Tandai belum dibaca
-              </DropdownMenuItem>
-              <DropdownMenuItem asChild>
-                <a href={`/api/messages/${seq}/raw`}>
-                  <DownloadIcon /> Unduh email asli (.eml)
-                </a>
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              {(Object.keys(targets) as BlockScope[]).filter((s) => props.admin || s !== "recipient").map((scope) => (
+      <div className="flex h-12 shrink-0 items-center gap-1 border-b px-2" role="toolbar" aria-label="Tindakan email">
+        <Button variant="ghost" size="icon" className="@4xl:hidden" onClick={props.onBack} aria-label="Kembali ke daftar">
+          <ArrowLeftIcon />
+        </Button>
+        <Button variant="ghost" size="sm" onClick={() => props.onSpam(m, m.folder !== "spam")}>
+          {m.folder === "spam" ? <InboxIcon /> : <OctagonAlertIcon />}
+          {m.folder === "spam" ? "Bukan spam" : "Spam"}
+        </Button>
+        <Button variant="ghost" size="sm" onClick={() => props.onUnread(m)}>
+          <MailIcon /> Belum dibaca
+        </Button>
+        <span className="flex-1" />
+        <Button variant="ghost" size="icon" aria-label="Email lebih baru" title="Lebih baru (K)" disabled={!props.onNewer} onClick={props.onNewer}>
+          <ChevronUpIcon />
+        </Button>
+        <Button variant="ghost" size="icon" aria-label="Email lebih lama" title="Lebih lama (J)" disabled={!props.onOlder} onClick={props.onOlder}>
+          <ChevronDownIcon />
+        </Button>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="ghost" size="icon" aria-label="Tindakan lain">
+              <EllipsisVerticalIcon />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-auto max-w-80">
+            <DropdownMenuItem asChild>
+              <a href={`/api/messages/${seq}/raw`}>
+                <DownloadIcon /> Unduh email asli (.eml)
+              </a>
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            {(Object.keys(targets) as BlockScope[])
+              .filter((s) => props.admin || s !== "recipient")
+              .map((scope) => (
                 <DropdownMenuItem key={scope} variant="destructive" onSelect={() => setBlocking(scope)}>
                   <BanIcon />
                   <span className="truncate">
@@ -115,27 +122,41 @@ export function MessageView(props: {
                   </span>
                 </DropdownMenuItem>
               ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+      <header className="flex max-h-[60%] shrink-0 flex-col gap-3 overflow-y-auto border-b p-4 @2xl:px-6">
+        <h2 className="text-xl font-semibold tracking-tight text-balance wrap-anywhere">{m.subject || "(tanpa subjek)"}</h2>
+        <div className="flex items-start gap-3 text-sm">
+          <Avatar name={m.from_name || sender} className="size-10 text-base" />
+          <div className="min-w-0 flex-1">
+            <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <span className="font-medium wrap-anywhere">{m.from_name || sender || "(pengirim kosong)"}</span>
+              {m.verified === "pass" && <Badge variant="secondary">Terverifikasi</Badge>}
+              {m.verified === "fail" && <Badge variant="destructive">Mungkin palsu</Badge>}
+            </p>
+            <details className="text-muted-foreground">
+              <summary className="w-fit max-w-full cursor-pointer wrap-anywhere hover:text-foreground">ke {m.rcpt_to}</summary>
+              <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 rounded-lg border p-3 text-foreground [&_dd]:min-w-0 [&_dd]:wrap-anywhere [&_dt]:text-muted-foreground">
+                <dt>Dari</dt>
+                <dd>{from}</dd>
+                <dt>Masuk ke</dt>
+                <dd>{m.rcpt_to}</dd>
+                {content && content.cc.length > 0 && (
+                  <>
+                    <dt>Cc</dt>
+                    <dd>{content.cc.join(", ")}</dd>
+                  </>
+                )}
+                <dt>Diterima</dt>
+                <dd>{fullDate(m.received_at)}</dd>
+              </dl>
+            </details>
+          </div>
+          <time dateTime={m.received_at} title={fullDate(m.received_at)} className="shrink-0 text-muted-foreground">
+            {ago(m.received_at)}
+          </time>
         </div>
-        <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm [&_dd]:min-w-0 [&_dd]:break-words [&_dt]:text-muted-foreground">
-          <dt>Dari</dt>
-          <dd className="flex flex-wrap items-center gap-2">
-            <span className="min-w-0 break-words">{from}</span>
-            {m.verified === "pass" && <Badge variant="secondary">Terverifikasi</Badge>}
-            {m.verified === "fail" && <Badge variant="destructive">Mungkin palsu</Badge>}
-          </dd>
-          <dt>Masuk ke</dt>
-          <dd>{m.rcpt_to}</dd>
-          {content && content.cc.length > 0 && (
-            <>
-              <dt>Cc</dt>
-              <dd>{content.cc.join(", ")}</dd>
-            </>
-          )}
-          <dt>Diterima</dt>
-          <dd>{fullDate(m.received_at)}</dd>
-        </dl>
         {reasons.length > 0 && (
           <Alert variant={m.folder === "spam" ? "destructive" : "default"}>
             <TriangleAlertIcon />
@@ -194,9 +215,7 @@ export function MessageView(props: {
           srcDoc={emailDocument(content.html, images)}
         />
       ) : (
-        <pre className="min-h-0 flex-1 overflow-auto p-4 font-sans text-sm break-words whitespace-pre-wrap">
-          {content.text || "(email tanpa isi)"}
-        </pre>
+        <pre className="min-h-0 flex-1 overflow-auto p-4 font-sans text-sm break-words whitespace-pre-wrap">{content.text || "(email tanpa isi)"}</pre>
       )}
       <AlertDialog open={blocking !== null} onOpenChange={(open) => !open && setBlocking(null)}>
         <AlertDialogContent>

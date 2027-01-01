@@ -1,6 +1,7 @@
 const time = new Intl.DateTimeFormat("id", { hour: "2-digit", minute: "2-digit" })
 const day = new Intl.DateTimeFormat("id", { day: "numeric", month: "short" })
 const dayYear = new Intl.DateTimeFormat("id", { day: "numeric", month: "short", year: "numeric" })
+const month = new Intl.DateTimeFormat("id", { month: "long", year: "numeric" })
 const full = new Intl.DateTimeFormat("id", { dateStyle: "full", timeStyle: "short" })
 
 export function shortDate(iso: string) {
@@ -8,6 +9,18 @@ export function shortDate(iso: string) {
   const now = new Date()
   if (d.toDateString() === now.toDateString()) return time.format(d)
   return (d.getFullYear() === now.getFullYear() ? day : dayYear).format(d)
+}
+
+/** Judul kelompok di daftar email. */
+export function dayGroup(iso: string) {
+  const d = new Date(iso)
+  const now = new Date()
+  const start = (t: Date) => new Date(t.getFullYear(), t.getMonth(), t.getDate()).getTime()
+  const days = Math.round((start(now) - start(d)) / 86_400_000)
+  if (days <= 0) return "Hari ini"
+  if (days === 1) return "Kemarin"
+  if (days < 7) return "7 hari terakhir"
+  return month.format(d)
 }
 
 export const fullDate = (iso: string) => full.format(new Date(iso))

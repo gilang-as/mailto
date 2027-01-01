@@ -1,6 +1,10 @@
-import type { Source, Status, Tunnel, User } from "@/lib/api"
+import type { DomainInfo, Source, Status, Tunnel, User } from "@/lib/api"
+import { ago } from "@/lib/format"
 
-export type Section = "overview" | "people" | "addresses" | "connections" | "guide" | "rules" | "activity" | "account"
+export type Section = "overview" | "workspace" | "connect" | "people" | "rules" | "activity" | "account"
+
+export type Tone = "ok" | "wait" | "bad" | "todo" | "off"
+export type State = { tone: Tone; text: string }
 
 export type Issue = {
   id: string
@@ -26,6 +30,27 @@ export function tunnelProblem(t: Tunnel): string | null {
     : "Jalur berhenti dan sedang dicoba lagi. Periksa koneksi internet server."
 }
 
+export function tunnelState(t: Tunnel): State {
+  if (isUp(t)) return { tone: "ok", text: `Tersambung ${ago(t.status!.since)}` }
+  const problem = tunnelProblem(t)
+  return problem ? { tone: "bad", text: problem } : { tone: "wait", text: "Sedang menyambung" }
+}
+
+export function sourceState(s: Source): State {
+  if (s.renewing) return { tone: "wait", text: "Menunggu secret baru dipasang di Cloudflare. Yang lama masih berlaku." }
+  if (neverSeen(s)) return { tone: "todo", text: "Belum selesai dipasang, jadi emailnya belum masuk" }
+  return { tone: "ok", text: `Terhubung, terakhir aktif ${ago(s.last_seen!)}` }
+}
+
+export function domainState(d: DomainInfo): State {
+  if (d.last_mail) return { tone: "ok", text: `Email terakhir ${ago(d.last_mail)}` }
+  return { tone: "todo", text: "Belum pernah menerima email" }
+}
+
+/** Jalur yang dipakai sebuah akun. */
+export const tunnelOf = (s: Source | undefined, tunnels: Tunnel[]) =>
+  tunnels.find((t) => t.id === s?.tunnel) ?? tunnels.find((t) => t.hostname) ?? tunnels[0]
+
 const names = (items: { name: string }[]) => items.map((i) => i.name).join(", ")
 export const neverSeen = (s: Source) => s.last_seen === null
 
@@ -40,8 +65,8 @@ export function findIssues(user: User, status: Status | null): Issue[] {
       level: "error",
       title: "Penyimpanan email tidak menyala",
       text: "Email baru menunggu di Cloudflare sampai penyimpanan hidup lagi.",
-      action: "Lihat koneksi",
-      section: "connections",
+      action: "Buka workspace",
+      section: "workspace",
       detail: "docker compose up -d rustfs",
     })
   for (const t of tunnels.filter(isDown))
@@ -51,7 +76,7 @@ export function findIssues(user: User, status: Status | null): Issue[] {
       title: `Jalur ${t.name} terputus`,
       text: tunnelProblem(t) ?? "",
       action: "Perbaiki",
-      section: "connections",
+      section: "workspace",
       detail: t.status?.last_error,
     })
   const renewing = sources.filter((s) => s.renewing)
@@ -61,8 +86,8 @@ export function findIssues(user: User, status: Status | null): Issue[] {
       level: "todo",
       title: `Secret baru belum dipakai: ${names(renewing)}`,
       text: "Tempel secret barunya di Cloudflare. Sampai saat itu yang lama tetap berlaku.",
-      action: "Lihat koneksi",
-      section: "connections",
+      action: "Buka workspace",
+      section: "workspace",
     })
   // Akun pertama yang belum terhubung sudah ada di daftar persiapan.
   const waiting = sources.filter(neverSeen)
@@ -72,8 +97,8 @@ export function findIssues(user: User, status: Status | null): Issue[] {
       level: "todo",
       title: `${waiting.length} akun Cloudflare belum terhubung`,
       text: `${names(waiting)}. Email dari domain di akun itu belum masuk ke sini.`,
-      action: "Lanjutkan memasang",
-      section: "guide",
+      action: "Buka workspace",
+      section: "workspace",
     })
   if (!user.login.includes("@"))
     out.push({

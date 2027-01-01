@@ -1,45 +1,39 @@
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  type CSSProperties,
-} from "react"
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react"
 
 import { AccountMenu } from "@/components/account-menu"
 import { AppSidebar } from "@/components/app-sidebar"
-import { MailPanel } from "@/components/mail-panel"
+import { CommandPalette } from "@/components/command-palette"
+import { MailHome } from "@/components/mail-home"
+import { filterTitle, MailPanel, SEARCH_ID } from "@/components/mail-panel"
 import { MessageList } from "@/components/message-list"
 import { MessageView } from "@/components/message-view"
-import { firstSection, Settings, SettingsNav } from "@/components/settings"
+import { Settings } from "@/components/settings"
 import { SiteHeader } from "@/components/site-header"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
-import {
-  Empty,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyTitle,
-} from "@/components/ui/empty"
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar"
 import { TooltipProvider } from "@/components/ui/tooltip"
-import { useIsMobile } from "@/hooks/use-mobile"
-import {
-  api,
-  PAGE,
-  type Domain,
-  type Filter,
-  type Message,
-  type Status,
-  type User,
-} from "@/lib/api"
-import { findIssues, type Section } from "@/lib/health"
+import { WorkspaceDialogs } from "@/components/workspace-dialogs"
+import { goTo, useRoute } from "@/hooks/use-route"
+import { WorkspaceContext, type DialogState, type Workspace } from "@/hooks/use-workspace"
+import { api, PAGE, type Domain, type Filter, type Message, type Overview, type Status, type Summary, type User } from "@/lib/api"
+import { findIssues } from "@/lib/health"
+import { sectionInfo } from "@/lib/sections"
 import { hideSplash } from "@/lib/splash"
+import { cn } from "@/lib/utils"
 
 const REFRESH_MS = 10_000
 
 export default function App({ user, onAccount }: { user: User; onAccount: () => Promise<void> }) {
-  /** "menu": Pengaturan terbuka tetapi bagiannya belum dipilih. */
-  const [settings, setSettings] = useState<Section | "menu" | null>(null)
+  const owner = user.role === "super"
+  const manager = user.role !== "user"
+  const requested = useRoute()
+  // Tautan ke bagian yang bukan haknya kembali ke kotak masuk.
+  const route = requested && sectionInfo(user, requested.section) ? requested : null
+  const [dialog, setDialog] = useState<DialogState | null>(null)
+  const [palette, setPalette] = useState(false)
+  const [data, setData] = useState<Overview | null>(null)
+  const [summary, setSummary] = useState<Summary | null>(null)
+  const [manageError, setManageError] = useState<string | null>(null)
   const [filter, setFilter] = useState<Filter>({
     domain: null,
     q: "",
@@ -54,7 +48,6 @@ export default function App({ user, onAccount }: { user: User; onAccount: () => 
   const [loadingMore, setLoadingMore] = useState(false)
   const [selected, setSelected] = useState<Message | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const isMobile = useIsMobile()
   // Jawaban untuk filter lama diabaikan.
   const current = useRef(filter)
 
@@ -112,13 +105,31 @@ export default function App({ user, onAccount }: { user: User; onAccount: () => 
     return () => clearTimeout(timer)
   }, [search, filter.q, changeFilter])
 
-  const refreshStatus = useCallback(async () => {
+  const loadWorkspace = useCallback(async () => {
+    if (!manager) return
     try {
-      setStatus(await api.status())
+      const [o, s, st] = await Promise.all([api.admin.overview(), owner ? api.admin.summary() : null, api.status()])
+      setData(o)
+      setSummary(s)
+      setStatus(st)
+      setManageError(null)
     } catch (e) {
-      setError((e as Error).message)
+      setManageError((e as Error).message)
     }
-  }, [])
+  }, [manager, owner])
+  const reload = useCallback(async () => {
+    await Promise.all([loadWorkspace(), onAccount()])
+  }, [loadWorkspace, onAccount])
+
+  // Di halaman kelola orang menunggu hasilnya, jadi lebih sering, apalagi selagi jalur menyambung.
+  const managing = route !== null
+  const starting = status?.tunnels?.some((t) => t.status?.state === "starting") ?? false
+  useEffect(() => {
+    void Promise.resolve().then(loadWorkspace)
+    if (!managing) return
+    const timer = setInterval(() => !document.hidden && void loadWorkspace(), starting ? 2000 : 5000)
+    return () => clearInterval(timer)
+  }, [loadWorkspace, managing, starting])
 
   const loadMore = async () => {
     const last = messages?.at(-1)
@@ -159,7 +170,7 @@ export default function App({ user, onAccount }: { user: User; onAccount: () => 
   const moveAway = async (message: Message, action: Promise<void>) => {
     try {
       await action
-      setSelected(null)
+      setSelected((s) => (s?.seq === message.seq ? null : s))
       setMessages((old) => old?.filter((m) => m.seq !== message.seq) ?? null)
       void refresh()
     } catch (e) {
@@ -168,132 +179,140 @@ export default function App({ user, onAccount }: { user: User; onAccount: () => 
   }
 
   const open = (message: Message) => {
-    setSettings(null)
     setSelected(message)
     if (!message.is_read) void markRead(message, true)
   }
 
   const go = (change: Partial<Filter>) => {
-    changeFilter(change)
-    setSelected(null)
-    setSettings(null)
+    if (Object.keys(change).length > 0) {
+      changeFilter(change)
+      setSelected(null)
+    }
+    goTo(null)
   }
 
-  const issues = findIssues(user, status)
-  const section = settings === "menu" ? (isMobile ? null : firstSection(user)) : settings
-  const nav = <SettingsNav user={user} section={section} issues={issues} onOpen={setSettings} />
+  const at = messages?.findIndex((m) => m.seq === selected?.seq) ?? -1
+  const neighbour = (step: 1 | -1) => (selected && at < 0 ? undefined : messages?.[at + step])
+  const step = (by: 1 | -1) => {
+    const next = neighbour(by)
+    if (!next) return
+    open(next)
+    document.getElementById(`email-${next.seq}`)?.scrollIntoView({ block: "nearest" })
+  }
 
-  // Di layar lebar daftar ada di sidebar, di HP daftar jadi halaman utama.
-  const panel = (
-    <MailPanel
-      filter={filter}
-      domains={domains}
-      search={search}
-      onSearch={setSearch}
-      onUnread={(unread) => changeFilter({ unread })}
-      onDomain={(domain) => go({ domain, spam: false })}
-    >
-      <MessageList
-        messages={messages}
-        selected={selected?.seq ?? null}
-        spam={filter.spam}
-        filtered={filter.q !== "" || filter.unread}
-        hasMore={hasMore}
-        loadingMore={loadingMore}
-        onSelect={open}
-        onMore={loadMore}
-      />
-    </MailPanel>
-  )
+  const keys = useRef<(e: KeyboardEvent) => void>(() => undefined)
+  useEffect(() => {
+    keys.current = (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault()
+        if (!dialog) setPalette((p) => !p)
+        return
+      }
+      const typing = e.target instanceof HTMLElement && e.target.closest("input,textarea,select,[role=dialog],[role=menu]")
+      if (typing || e.metaKey || e.ctrlKey || e.altKey || route || dialog || palette) return
+      if (e.key === "j") step(1)
+      else if (e.key === "k") step(-1)
+      else if (e.key === "u" && selected) {
+        setSelected(null)
+        void markRead(selected, false)
+      } else if (e.key === "/") {
+        e.preventDefault()
+        document.getElementById(SEARCH_ID)?.focus()
+      }
+    }
+  })
+  useEffect(() => {
+    const listen = (e: KeyboardEvent) => keys.current(e)
+    addEventListener("keydown", listen)
+    return () => removeEventListener("keydown", listen)
+  }, [])
+
+  const issues = useMemo(() => findIssues(user, status), [user, status])
+  const workspace: Workspace = { user, owner, manager, data, summary, status, issues, error: manageError, reload, open: setDialog, go: goTo }
+
+  const inbox = { label: "Semua email", onClick: () => go({ domain: null, spam: false }) }
+  const path = route
+    ? [
+        inbox,
+        ...(route.section === "connect" ? [{ label: "Workspace", onClick: () => goTo("workspace") }] : []),
+        { label: sectionInfo(user, route.section)!.label },
+      ]
+    : filter.spam || filter.domain !== null
+      ? [inbox, { label: filterTitle(filter) }]
+      : [inbox]
 
   return (
-    <TooltipProvider>
-      <SidebarProvider
-        style={
-          {
-            "--sidebar-width": "400px",
-            "--header-height": "calc(var(--spacing) * 14)",
-          } as CSSProperties
-        }
-      >
-        <AppSidebar
-          status={status}
-          unread={domains.reduce((n, d) => n + d.unread, 0)}
-          spam={filter.spam}
-          settings={settings !== null}
-          issues={issues}
-          onSettings={() => setSettings("menu")}
-          onInbox={() => go({ domain: null, spam: false })}
-          onSpam={() => go({ domain: null, spam: true })}
-        >
-          {settings ? nav : panel}
-        </AppSidebar>
-        {/* Varian inset punya margin 0.5rem atas dan bawah mulai layar md. */}
-        <SidebarInset className="h-svh min-w-0 overflow-hidden md:h-[calc(100svh-1rem)]">
-          <SiteHeader
-            folder={settings ? "Pengaturan" : filter.spam ? "Spam" : filter.domain}
-            account={<AccountMenu user={user} onAccount={() => setSettings("account")} />}
-            onHome={() => go({ domain: null, spam: false })}
-          />
-          {error && (
-            <Alert variant="destructive" className="m-4 mb-0 w-auto">
-              <AlertTitle>Gagal menghubungi server</AlertTitle>
-              <AlertDescription>{error}</AlertDescription>
-            </Alert>
-          )}
-          {settings && !section ? (
-            nav
-          ) : section ? (
-            <Settings
-              user={user}
-              section={section}
-              status={status}
-              issues={issues}
-              onOpen={setSettings}
-              onBack={isMobile ? () => setSettings("menu") : undefined}
-              onStatus={refreshStatus}
-              onAccount={onAccount}
+    <WorkspaceContext value={workspace}>
+      <TooltipProvider>
+        <SidebarProvider style={{ "--sidebar-width": "16.5rem", "--header-height": "calc(var(--spacing) * 14)" } as CSSProperties}>
+          <AppSidebar filter={filter} domains={domains} route={route} onMail={go} onSearch={() => setPalette(true)} />
+          {/* Varian inset punya margin 0.5rem atas dan bawah mulai layar md. */}
+          <SidebarInset className="h-svh min-w-0 overflow-hidden md:h-[calc(100svh-1rem)]">
+            <SiteHeader path={path} account={<AccountMenu user={user} onAccount={() => goTo("account")} />} onSearch={() => setPalette(true)} />
+            {error && (
+              <Alert variant="destructive" className="m-4 mb-0 w-auto">
+                <AlertTitle>Gagal menghubungi server</AlertTitle>
+                <AlertDescription>{error}</AlertDescription>
+              </Alert>
+            )}
+            {route ? (
+              <Settings section={route.section} arg={route.arg} onAccount={onAccount} />
+            ) : (
+              // Kalau sempit, daftar dan isi email bergantian.
+              <div className="@container flex min-h-0 flex-1">
+                <div className={cn("min-h-0 w-full shrink-0 @4xl:block @4xl:w-96 @4xl:border-r", selected && "hidden")}>
+                  <MailPanel filter={filter} search={search} onSearch={setSearch} onUnread={(unread) => changeFilter({ unread })}>
+                    <MessageList
+                      messages={messages}
+                      selected={selected?.seq ?? null}
+                      spam={filter.spam}
+                      filtered={filter.q !== "" || filter.unread}
+                      hasMore={hasMore}
+                      loadingMore={loadingMore}
+                      onSelect={open}
+                      onRead={(m, read) => void markRead(m, read)}
+                      onSpam={(m, spam) => void moveAway(m, api.setSpam(m.seq, spam))}
+                      onMore={loadMore}
+                    />
+                  </MailPanel>
+                </div>
+                <section className={cn("min-h-0 min-w-0 flex-1 @4xl:block", !selected && "hidden")} aria-label="Isi email">
+                  {selected ? (
+                    <MessageView
+                      key={selected.seq}
+                      message={selected}
+                      admin={owner}
+                      onBack={() => setSelected(null)}
+                      onNewer={neighbour(-1) && (() => step(-1))}
+                      onOlder={neighbour(1) && (() => step(1))}
+                      onUnread={(m) => {
+                        setSelected(null)
+                        void markRead(m, false)
+                      }}
+                      onSpam={(m, spam) => void moveAway(m, api.setSpam(m.seq, spam))}
+                      onBlock={(m, scope) => void moveAway(m, api.block(m.seq, scope))}
+                    />
+                  ) : (
+                    <MailHome domains={domains} onAddress={(domain) => go({ domain, spam: false, unread: true })} />
+                  )}
+                </section>
+              </div>
+            )}
+          </SidebarInset>
+          {palette && (
+            <CommandPalette
+              domains={domains}
+              onMail={go}
+              onFind={(q) => {
+                setSearch(q)
+                go({ domain: null, spam: false, q })
+              }}
+              onClose={() => setPalette(false)}
             />
-          ) : isMobile && !selected ? (
-            panel
-          ) : (
-            <div className="flex min-h-0 flex-1 p-4 lg:p-6">
-              <section
-                className="mx-auto min-h-0 w-full max-w-4xl min-w-0 overflow-hidden rounded-lg border"
-                aria-label="Isi email"
-              >
-                {selected ? (
-                  <MessageView
-                    key={selected.seq}
-                    message={selected}
-                    admin={user.role === "super"}
-                    onBack={() => setSelected(null)}
-                    onUnread={(m) => {
-                      setSelected(null)
-                      void markRead(m, false)
-                    }}
-                    onSpam={(m, spam) =>
-                      void moveAway(m, api.setSpam(m.seq, spam))
-                    }
-                    onBlock={(m, scope) =>
-                      void moveAway(m, api.block(m.seq, scope))
-                    }
-                  />
-                ) : (
-                  <Empty className="h-full">
-                    <EmptyHeader>
-                      <EmptyTitle>Pilih email</EmptyTitle>
-                      <EmptyDescription>
-                        Isi email yang dipilih tampil di sini.
-                      </EmptyDescription>
-                    </EmptyHeader>
-                  </Empty>
-                )}
-              </section>
-            </div>
           )}
-        </SidebarInset>
-      </SidebarProvider>
-    </TooltipProvider>
+          <WorkspaceDialogs dialog={dialog} onClose={() => setDialog(null)} />
+        </SidebarProvider>
+      </TooltipProvider>
+    </WorkspaceContext>
   )
 }

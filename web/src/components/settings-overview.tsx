@@ -1,14 +1,13 @@
 import { ArrowRightIcon, CloudIcon, HardDriveIcon, InboxIcon, WaypointsIcon, type LucideIcon } from "lucide-react"
-import { useEffect, useState } from "react"
 
 import { DailyChart } from "@/components/daily-chart"
-import { FormError } from "@/components/field"
-import { Panel, StatusIcon, type Tone } from "@/components/settings-parts"
+import { Panel, StatusIcon, Technical } from "@/components/settings-parts"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
-import { api, type Status, type Summary } from "@/lib/api"
+import { useWorkspace } from "@/hooks/use-workspace"
+import type { Status } from "@/lib/api"
 import { ago, fileSize } from "@/lib/format"
-import { isUp, neverSeen, type Issue, type Section } from "@/lib/health"
+import { isUp, neverSeen, type Issue, type Section, type Tone } from "@/lib/health"
 import { cn } from "@/lib/utils"
 
 type Stop = { icon: LucideIcon; title: string; what: string; tone: Tone; state: string }
@@ -94,34 +93,16 @@ function headline(status: Status, issues: Issue[], ready: boolean, last: string 
   return { tone: "ok", title: "Email masuk dengan lancar", text: lastMail }
 }
 
-export function SettingsOverview(props: { status: Status | null; issues: Issue[]; addresses: number | null; onOpen: (s: Section) => void }) {
-  const { status, issues, onOpen } = props
-  const [data, setData] = useState<Summary | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  useEffect(() => {
-    const load = () => {
-      if (document.hidden) return
-      api.admin.summary().then(
-        (d) => {
-          setData(d)
-          setError(null)
-        },
-        (e: Error) => setError(e.message)
-      )
-    }
-    load()
-    const timer = setInterval(load, 30_000)
-    return () => clearInterval(timer)
-  }, [])
-
-  if (!status?.tunnels || !status.sources || !data || props.addresses === null)
-    return error ? <FormError>{error}</FormError> : <Skeleton className="h-64 w-full" />
+export function SettingsOverview() {
+  const { status, issues, summary: data, data: people, error, go: onOpen } = useWorkspace()
+  if (!status?.tunnels || !status.sources || !data || !people) return error ? null : <Skeleton className="h-64 w-full" />
+  const addresses = people.addresses.length
 
   const seen = status.sources.some((s) => !neverSeen(s))
-  const setup: { title: string; text: string; done: boolean; section: Section }[] = [
-    { title: "Pasang jalur masuk", text: "Supaya Cloudflare bisa mengantar email ke server ini.", done: status.tunnels.length > 0, section: "guide" },
-    { title: "Tambahkan domain dan alamat", text: "Hanya alamat yang terdaftar yang menerima email.", done: props.addresses > 0, section: "addresses" },
-    { title: "Hubungkan akun Cloudflare", text: "Ikuti panduan bergambar. Selesai saat Cloudflare pertama kali menghubungi Mailto.", done: seen, section: "guide" },
+  const setup: { title: string; text: string; done: boolean; section: Section; arg?: string }[] = [
+    { title: "Hubungkan domain", text: "Dipandu langkah demi langkah di Cloudflare.", done: data.domains.length > 0 && status.tunnels.length > 0, section: "connect", arg: data.domains[0]?.name },
+    { title: "Tambah orang dan alamatnya", text: "Hanya alamat yang terdaftar yang menerima email.", done: addresses > 0, section: "workspace" },
+    { title: "Terima email pertama", text: "Selesai saat Cloudflare pertama kali menghubungi Mailto.", done: seen, section: "connect", arg: data.domains[0]?.name },
   ]
   const ready = setup.every((s) => s.done)
   const next = setup.find((s) => !s.done)
@@ -129,7 +110,7 @@ export function SettingsOverview(props: { status: Status | null; issues: Issue[]
 
   const tiles: { label: string; value: string; note: string; section: Section }[] = [
     { label: "Orang", value: String(data.users), note: data.waiting > 0 ? `${data.waiting} belum pernah masuk` : "Semua sudah pernah masuk", section: "people" },
-    { label: "Alamat email", value: String(props.addresses), note: `di ${data.domains.length} domain`, section: "addresses" },
+    { label: "Alamat email", value: String(addresses), note: `di ${data.domains.length} domain`, section: "workspace" },
   ]
   return (
     <>
@@ -162,7 +143,7 @@ export function SettingsOverview(props: { status: Status | null; issues: Issue[]
                   <p className="text-muted-foreground">{s.text}</p>
                 </div>
                 {!s.done && (
-                  <Button variant={s === next ? "default" : "outline"} onClick={() => onOpen(s.section)}>
+                  <Button variant={s === next ? "default" : "outline"} onClick={() => onOpen(s.section, s.arg)}>
                     Mulai
                   </Button>
                 )}
@@ -192,14 +173,14 @@ export function SettingsOverview(props: { status: Status | null; issues: Issue[]
         </Panel>
       )}
 
-      <div className="grid gap-4 md:grid-cols-[1fr_15rem]">
+      <div className="grid gap-4 @2xl:grid-cols-[1fr_15rem]">
         <div className="rounded-xl border p-4">
           <DailyChart days={data.days} />
           <p className="mt-3 text-sm text-muted-foreground">
             Tersimpan {data.mails.toLocaleString("id")} email, {fileSize(data.bytes)}.
           </p>
         </div>
-        <div className="grid grid-cols-2 gap-4 md:grid-cols-1">
+        <div className="grid grid-cols-2 gap-4 @2xl:grid-cols-1">
           {tiles.map((t) => (
             <button
               key={t.label}
@@ -216,16 +197,6 @@ export function SettingsOverview(props: { status: Status | null; issues: Issue[]
           ))}
         </div>
       </div>
-      <FormError>{error}</FormError>
     </>
-  )
-}
-
-export function Technical({ text }: { text: string }) {
-  return (
-    <details className="mt-1 text-xs">
-      <summary className="w-fit cursor-pointer text-muted-foreground hover:text-foreground">Detail teknis</summary>
-      <code className="mt-1 block rounded bg-muted p-2 font-mono wrap-anywhere">{text}</code>
-    </details>
   )
 }
