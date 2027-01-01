@@ -8,7 +8,8 @@ import { hideSplash } from "@/lib/splash"
 import { tr } from "@/lib/i18n"
 
 // Token ada di bagian setelah "#", jadi tidak pernah terkirim di URL ke server atau tercatat di log.
-const readInvite = () => location.hash.match(/^#undangan=([0-9a-f]{64})$/)?.[1] ?? null
+/** Link dari versi lama memakai "undangan". */
+const readInvite = () => location.hash.match(/^#(?:invite|undangan)=([0-9a-f]{64})$/)?.[1] ?? null
 
 export function Root() {
   const [session, setSession] = useState<Session | null>(null)

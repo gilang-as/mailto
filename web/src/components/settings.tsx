@@ -28,7 +28,7 @@ export function Settings({ section, arg, onAccount }: { section: Section; arg: s
     void scroller.current?.scrollTo(0, 0)
   }, [section])
 
-  const connecting = section === "connect" && arg && !arg.startsWith("akun:")
+  const connecting = section === "connect" && arg && !arg.startsWith("account:")
   const needsData = section === "people" || section === "workspace"
   return (
     <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto p-4 lg:p-8">
@@ -48,7 +48,7 @@ export function Settings({ section, arg, onAccount }: { section: Section; arg: s
         </header>
         <FormError>{error}</FormError>
         {section === "overview" && <SettingsOverview />}
-        {section === "connect" && <ConnectDomain key={arg?.startsWith("akun:") ? arg : "domain"} arg={arg} />}
+        {section === "connect" && <ConnectDomain key={arg?.startsWith("account:") ? arg : "domain"} arg={arg} />}
         {needsData && !data && !error && <Skeleton className="h-48 w-full" />}
         {section === "workspace" && data && <WorkspacePage key={arg} data={data} focus={arg} />}
         {section === "people" && data && <SettingsPeople data={data} />}

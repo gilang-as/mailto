@@ -36,6 +36,7 @@ import { useWorkspace } from "@/hooks/use-workspace"
 import { api, type BlockScope, type Content, type Message } from "@/lib/api"
 import { ago, fileSize, fullDate } from "@/lib/format"
 import { fromServer, tr } from "@/lib/i18n"
+import { flatTags, tagPath, tagTree } from "@/lib/tags"
 
 /** Email dirender di iframe tanpa script. Gambar dari internet diblokir sampai diizinkan. */
 function emailDocument(html: string, images: boolean) {
@@ -110,15 +111,16 @@ export function MessageView(props: {
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" className="w-auto max-w-80 min-w-56">
-            {tags.map((t) => (
+            {flatTags(tagTree(tags)).map(({ tag: t, depth }) => (
               <DropdownMenuCheckboxItem
                 key={t.id}
+                title={tagPath(tags, t)}
                 checked={m.tags.includes(t.id)}
                 // Menu tetap terbuka supaya bisa memilih beberapa.
                 onSelect={(e) => e.preventDefault()}
                 onCheckedChange={(on) => props.onTag(m, t.id, on)}
               >
-                <TagDot color={t.color} />
+                <TagDot color={t.color} style={{ marginLeft: `${depth}rem` }} />
                 <span className="truncate">{t.name}</span>
               </DropdownMenuCheckboxItem>
             ))}

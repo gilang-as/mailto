@@ -39,6 +39,7 @@ import { useWorkspace } from "@/hooks/use-workspace"
 import type { Domain, Filter } from "@/lib/api"
 import { domainState, sourceState } from "@/lib/health"
 import { sectionInfo, sectionsFor } from "@/lib/sections"
+import { flatTags, tagPath, tagTree } from "@/lib/tags"
 import { cn } from "@/lib/utils"
 import { tr } from "@/lib/i18n"
 
@@ -213,17 +214,44 @@ function MailNav({ filter, domains, onMail }: Props) {
             <SidebarGroupLabel>{tr("Tag")}</SidebarGroupLabel>
             <SidebarGroupContent>
               <SidebarMenu>
-                {tags.map((t) => (
-                  <SidebarMenuItem key={t.id}>
-                    <SidebarMenuButton isActive={filter.tag === t.id} tooltip={t.name} onClick={() => pick({ domain: null, spam: false, tag: t.id })}>
-                      <span className="flex size-4.5 shrink-0 items-center justify-center">
-                        <TagDot color={t.color} />
-                      </span>
-                      <span>{t.name}</span>
-                    </SidebarMenuButton>
-                    {t.unread > 0 && <SidebarMenuBadge>{t.unread}</SidebarMenuBadge>}
-                  </SidebarMenuItem>
-                ))}
+                {tagTree(tags).map(({ tag: t, children }) => {
+                  const icon = (
+                    <span className="flex size-4.5 shrink-0 items-center justify-center">
+                      <TagDot color={t.color} />
+                    </span>
+                  )
+                  const show = (id: number) => pick({ domain: null, spam: false, tag: id })
+                  return children.length > 0 ? (
+                    <Branch key={t.id} label={t.name} icon={icon} count={t.unread} active={filter.tag === t.id} {...toggle(`tag-${t.id}`, true)} onClick={() => show(t.id)}>
+                      <SidebarMenuSub className="mr-0 pr-0">
+                        {flatTags(children).map(({ tag: c, depth }) => (
+                          <SidebarMenuSubItem key={c.id}>
+                            <SidebarMenuSubButton asChild isActive={filter.tag === c.id}>
+                              <button type="button" className="w-full" title={tagPath(tags, c)} onClick={() => show(c.id)}>
+                                <TagDot color={c.color} className="size-2" style={{ marginLeft: `${depth - 1}rem` }} />
+                                <span className="flex-1 truncate text-left">{c.name}</span>
+                                {c.unread > 0 && (
+                                  <span className="text-xs font-medium tabular-nums">
+                                    {c.unread}
+                                    <span className="sr-only">{tr(" belum dibaca")}</span>
+                                  </span>
+                                )}
+                              </button>
+                            </SidebarMenuSubButton>
+                          </SidebarMenuSubItem>
+                        ))}
+                      </SidebarMenuSub>
+                    </Branch>
+                  ) : (
+                    <SidebarMenuItem key={t.id}>
+                      <SidebarMenuButton isActive={filter.tag === t.id} tooltip={t.name} onClick={() => show(t.id)}>
+                        {icon}
+                        <span>{t.name}</span>
+                      </SidebarMenuButton>
+                      {t.unread > 0 && <SidebarMenuBadge>{t.unread}</SidebarMenuBadge>}
+                    </SidebarMenuItem>
+                  )
+                })}
               </SidebarMenu>
             </SidebarGroupContent>
           </SidebarGroup>
@@ -379,7 +407,7 @@ function ManageNav({ route, onMail }: Props) {
                       {inside.map(leaf)}
                       <SidebarMenuSubItem>
                         <SidebarMenuSubButton asChild>
-                          <button type="button" className="w-full text-muted-foreground" onClick={() => visit("connect", `akun:${s.id}`)}>
+                          <button type="button" className="w-full text-muted-foreground" onClick={() => visit("connect", `account:${s.id}`)}>
                             <PlusIcon /> <span>Domain</span>
                           </button>
                         </SidebarMenuSubButton>

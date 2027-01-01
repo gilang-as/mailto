@@ -5,6 +5,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { useWorkspace } from "@/hooks/use-workspace"
 import type { Domain, Filter } from "@/lib/api"
 import { sectionsFor } from "@/lib/sections"
+import { tagPath } from "@/lib/tags"
 import { cn } from "@/lib/utils"
 import { tr } from "@/lib/i18n"
 
@@ -42,7 +43,7 @@ export function CommandPalette(props: { domains: Domain[]; onMail: (f: Partial<F
         run: () => props.onMail({ domain: a.address, spam: false }),
       }))
     ),
-    ...tags.map((t) => ({ id: `t-${t.id}`, group: tr("Tag"), icon: TagIcon, label: t.name, hint: t.unread > 0 ? tr("{0} belum dibaca", t.unread) : undefined, run: () => props.onMail({ domain: null, spam: false, tag: t.id }) })),
+    ...tags.map((t) => ({ id: `t-${t.id}`, group: tr("Tag"), icon: TagIcon, label: tagPath(tags, t), hint: t.unread > 0 ? tr("{0} belum dibaca", t.unread) : undefined, run: () => props.onMail({ domain: null, spam: false, tag: t.id }) })),
     ...(data?.users.map((u) => ({ id: `u-${u.id}`, group: tr("Orang"), icon: UserRoundIcon, label: u.name, hint: u.login, run: () => open({ kind: "person", member: u }) })) ?? []),
     ...(data?.domains.map((d) => ({ id: `d-${d}`, group: tr("Kelola domain"), icon: GlobeIcon, label: d, run: () => go("workspace", d) })) ?? []),
     ...(data?.addresses

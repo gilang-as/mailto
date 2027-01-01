@@ -758,6 +758,9 @@ export const EN: Record<string, string> = {
   "Ubah filter {0}": "Edit filter {0}",
   "Tag yang sudah terpasang di email lama tidak dilepas.": "Tags already on existing mail are not removed.",
   "Beri tag otomatis untuk pengirim ini": "Always tag mail from this sender",
+  "Di bawah tag": "Under tag",
+  "Tidak ada, tag utama": "None, top-level tag",
+  "Filternya ikut terhapus. Tag di bawahnya naik menjadi tag utama, dan emailnya tetap ada.": "Its filters are deleted too. Tags under it become top-level tags, and your emails stay.",
   "Atur tag": "Manage tags",
   "Buat tag pertamamu": "Create your first tag",
   "Tag email ini": "Tags on this email",
@@ -780,6 +783,8 @@ export const EN: Record<string, string> = {
 
 /** Pesan, alasan spam, dan catatan aktivitas yang datang dari server dalam bahasa Indonesia. */
 export const SERVER: Record<string, string> = {
+  "Tag tidak bisa berada di bawah dirinya sendiri": "A tag cannot be placed under itself",
+  "Tag hanya bisa sampai tiga tingkat": "Tags can only be three levels deep",
   "Tag tidak ditemukan": "Tag not found",
   "Nama tag ini sudah dipakai": "You already have a tag with this name",
   "Tag sudah terlalu banyak. Hapus yang tidak dipakai dulu.": "You have too many tags. Delete the ones you do not use first.",

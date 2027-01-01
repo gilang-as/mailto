@@ -1,9 +1,11 @@
+import type { CSSProperties } from "react"
+
 import type { Tag } from "@/lib/api"
 import { TAG_COLORS, type TagColor } from "@/lib/tags"
 import { cn } from "@/lib/utils"
 
-export function TagDot({ color, className }: { color: TagColor; className?: string }) {
-  return <span className={cn("size-2.5 shrink-0 rounded-full", TAG_COLORS[color].dot, className)} aria-hidden />
+export function TagDot({ color, className, style }: { color: TagColor; className?: string; style?: CSSProperties }) {
+  return <span className={cn("size-2.5 shrink-0 rounded-full", TAG_COLORS[color].dot, className)} style={style} aria-hidden />
 }
 
 export function TagChip({ tag, className }: { tag: Tag; className?: string }) {

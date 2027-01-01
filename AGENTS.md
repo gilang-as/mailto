@@ -41,7 +41,7 @@ Inggrisnya di [README.md](README.md). Kalau cara pakai berubah, ubah keduanya.
 | `server/src/users.rs` | Skema versi 2 dan 3, peran, dan semua query user, sesi, domain, alamat, aktivitas |
 | `server/src/db.rs` | Koneksi SQLite, migrasi, email, pencarian, aturan blokir |
 | `server/src/totp.rs` | Skema versi 6, verifikasi dua langkah, kode cadangan, alamat inbox di internet, dan perintah `reset-2fa` |
-| `server/src/tags.rs` | Skema versi 7, tag dan filter otomatis milik tiap orang |
+| `server/src/tags.rs` | Skema versi 7 dan 8, tag bertingkat dan filter otomatis milik tiap orang |
 | `server/src/auth.rs` | argon2, token, pembatas percobaan login |
 | `server/src/connections.rs` | Skema versi 4 dan 5, tunnel dan akun Cloudflare dari UI, enkripsi token, impor dari `config.toml`, angka Ringkasan |
 | `server/src/tunnel.rs` | Satu proses `cloudflared` per tunnel; bisa ditambah, diganti, dan dihentikan selagi jalan |
@@ -123,7 +123,7 @@ Pemilik proyek minta UI yang dipahami orang awam:
 
 ## Mengubah skema
 
-- SQLite: tambahkan blok `if version < 8` di `db.rs` dengan `PRAGMA user_version = 8`. Jangan mengubah migrasi yang sudah ada,
+- SQLite: tambahkan blok `if version < 9` di `db.rs` dengan `PRAGMA user_version = 9`. Jangan mengubah migrasi yang sudah ada,
   karena sudah berjalan di instalasi nyata. Backup `data/` sebelum memasang.
 - D1: tambahkan file bernomor baru di `worker/migrations/`, dan samakan `worker/manual/d1.sql`.
 

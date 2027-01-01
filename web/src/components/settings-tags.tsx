@@ -10,18 +10,25 @@ import { useSubmit } from "@/hooks/use-submit"
 import { useWorkspace } from "@/hooks/use-workspace"
 import { api, type Tag, type TagFilter } from "@/lib/api"
 import { tr } from "@/lib/i18n"
-import { TAG_COLORS, type TagColor } from "@/lib/tags"
+import { flatTags, MAX_TAG_DEPTH, TAG_COLORS, tagPath, tagTree, type TagColor } from "@/lib/tags"
 import { cn } from "@/lib/utils"
 
 const COLORS = Object.keys(TAG_COLORS) as TagColor[]
 
 function TagForm({ tag, suggested, onDone }: { tag?: Tag; suggested: TagColor; onDone?: () => void }) {
-  const { reloadTags } = useWorkspace()
+  const { tags, reloadTags } = useWorkspace()
+  const [parent, setParent] = useState(tag?.parent ?? null)
   const [name, setName] = useState(tag?.name ?? "")
   const [picked, setPicked] = useState<TagColor | null>(tag?.color ?? null)
   const color = picked ?? suggested
+  // Dirinya dan semua yang di bawahnya tidak bisa menjadi induk, begitu juga yang membuat susunannya terlalu dalam.
+  const nodes = flatTags(tagTree(tags))
+  const self = nodes.find((n) => n.tag.id === tag?.id)
+  const own = self ? flatTags([self]) : []
+  const height = self ? Math.max(...own.map((n) => n.depth)) - self.depth + 1 : 1
+  const parents = nodes.filter((n) => !own.includes(n) && n.depth + 1 + height <= MAX_TAG_DEPTH)
   const form = useSubmit(async () => {
-    await api.saveTag(tag?.id ?? null, name, color)
+    await api.saveTag(tag?.id ?? null, name, color, parents.some((n) => n.tag.id === parent) ? parent : null)
     await reloadTags()
     setName("")
     setPicked(null)
@@ -46,6 +53,19 @@ function TagForm({ tag, suggested, onDone }: { tag?: Tag; suggested: TagColor; o
           {tag ? tr("Simpan") : tr("Buat tag")}
         </Button>
       </div>
+      {parents.length > 0 && (
+        <label className="flex items-center gap-3 text-sm">
+          <span className="shrink-0">{tr("Di bawah tag")}</span>
+          <select className={SELECT} value={parent ?? ""} onChange={(e) => setParent(e.target.value ? Number(e.target.value) : null)}>
+            <option value="">{tr("Tidak ada, tag utama")}</option>
+            {parents.map((n) => (
+              <option key={n.tag.id} value={n.tag.id}>
+                {tagPath(tags, n.tag)}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       <div className="flex flex-wrap gap-1" role="group" aria-label={tr("Warna tag")}>
         {COLORS.map((c) => (
           <button
@@ -119,9 +139,9 @@ function FilterForm({ tags, sender: initial = "", editing, onDone }: { tags: Tag
         <label className="flex flex-col gap-1.5 text-sm font-medium">
           {tr("Beri tag")}
           <select className={cn(SELECT, "font-normal")} value={chosen} onChange={(e) => setTag(Number(e.target.value))}>
-            {tags.map((t) => (
+            {flatTags(tagTree(tags)).map(({ tag: t }) => (
               <option key={t.id} value={t.id}>
-                {t.name}
+                {tagPath(tags, t)}
               </option>
             ))}
           </select>
@@ -194,14 +214,14 @@ export function SettingsTags({ sender }: { sender: string | null }) {
       <Panel boxed title={tr("Tag")} description={tr("Penanda untuk mengelompokkan email. Hanya kamu yang melihatnya.")}>
         {tags.length > 0 && (
           <ul className="divide-y rounded-xl border">
-            {tags.map((t) => (
+            {flatTags(tagTree(tags)).map(({ tag: t, depth }) => (
               <li key={t.id} className="text-sm">
                 {editing === t.id ? (
                   <div className="p-4">
                     <TagForm tag={t} suggested={t.color} onDone={() => setEditing(null)} />
                   </div>
                 ) : (
-                  <div className="flex items-center gap-3 py-2 pr-2 pl-4">
+                  <div className="flex items-center gap-3 py-2 pr-2" style={{ paddingLeft: `${1 + depth * 1.5}rem` }}>
                     <TagDot color={t.color} />
                     <span className="min-w-0 flex-1 truncate font-medium">{t.name}</span>
                     <Menu
@@ -216,7 +236,7 @@ export function SettingsTags({ sender }: { sender: string | null }) {
                               kind: "confirm",
                               ask: {
                                 title: tr("Hapus tag {0}?", t.name),
-                                text: tr("Filternya ikut terhapus. Emailnya tetap ada."),
+                                text: tags.some((c) => c.parent === t.id) ? tr("Filternya ikut terhapus. Tag di bawahnya naik menjadi tag utama, dan emailnya tetap ada.") : tr("Filternya ikut terhapus. Emailnya tetap ada."),
                                 action: tr("Hapus"),
                                 run: async () => {
                                   await api.deleteTag(t.id)

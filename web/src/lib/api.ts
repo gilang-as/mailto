@@ -31,7 +31,7 @@ export type Message = {
 }
 
 export type TagFilter = { id: number; sender: string; recipient: string; words: string }
-export type Tag = { id: number; name: string; color: TagColor; unread: number; filters: TagFilter[] }
+export type Tag = { id: number; name: string; color: TagColor; parent: number | null; unread: number; filters: TagFilter[] }
 
 export type Rule = {
   value: string
@@ -177,7 +177,7 @@ export const api = {
   block: (seq: number, scope: BlockScope) => post(`/api/messages/${seq}/block`, { scope }),
   setTag: (seq: number, tag: number, on: boolean) => post(`/api/messages/${seq}/tags`, { tag, on }),
   tags: () => request<Tag[]>("/api/tags"),
-  saveTag: (id: number | null, name: string, color: TagColor) => post<unknown>(id === null ? "/api/tags" : `/api/tags/${id}`, { name, color }, id === null ? "POST" : "PUT"),
+  saveTag: (id: number | null, name: string, color: TagColor, parent: number | null) => post<unknown>(id === null ? "/api/tags" : `/api/tags/${id}`, { name, color, parent }, id === null ? "POST" : "PUT"),
   deleteTag: (id: number) => post(`/api/tags/${id}`, {}, "DELETE"),
   saveTagFilter: (id: number | null, tag: number, f: Omit<TagFilter, "id"> & { existing: boolean }) =>
     id === null ? post<{ tagged: number }>(`/api/tags/${tag}/filters`, f) : post<{ tagged: number }>(`/api/tag-filters/${id}`, { ...f, tag }, "PUT"),

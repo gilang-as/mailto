@@ -10,7 +10,7 @@ use axum::{
 use rusqlite::{Connection, OptionalExtension, named_params, params};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
-use std::sync::Arc;
+use std::{collections::HashMap, sync::Arc};
 
 use crate::{
     account::{bad, done},
@@ -46,8 +46,18 @@ pub const SCHEMA_7: &str = "
     PRAGMA user_version = 7;
     COMMIT;";
 
+/// Tag bisa berada di bawah tag lain. Menghapus induknya menaikkan anaknya, bukan ikut menghapus.
+pub const SCHEMA_8: &str = "
+    BEGIN;
+    ALTER TABLE tags ADD COLUMN parent INTEGER REFERENCES tags ON DELETE SET NULL;
+    CREATE INDEX tags_parent ON tags (parent);
+    PRAGMA user_version = 8;
+    COMMIT;";
+
 const COLORS: [&str; 8] = ["red", "orange", "yellow", "green", "teal", "blue", "purple", "pink"];
 const MAX_TAGS: i64 = 50;
+/// Induk, anak, cucu.
+const MAX_DEPTH: usize = 3;
 const MAX_FILTERS: i64 = 50;
 const GONE: &str = "Tag tidak ditemukan";
 
@@ -56,6 +66,8 @@ pub struct Tag {
     pub id: i64,
     pub name: String,
     pub color: String,
+    pub parent: Option<i64>,
+    /// Termasuk email di tag-tag di bawahnya, masing-masing dihitung sekali.
     pub unread: i64,
     pub filters: Vec<TagFilter>,
 }
@@ -95,19 +107,41 @@ fn name_taken(c: &Connection, user: i64, name: &str, except: i64) -> rusqlite::R
     c.query_row("SELECT EXISTS (SELECT 1 FROM tags WHERE user_id = ? AND name = ? AND id <> ?)", params![user, name, except], |r| r.get(0))
 }
 
+/// Induk harus milik orang yang sama, bukan turunannya sendiri, dan susunannya tidak terlalu dalam.
+fn check_parent(c: &Connection, user: i64, id: Option<i64>, parent: Option<i64>) -> rusqlite::Result<Checked<()>> {
+    let Some(parent) = parent else { return Ok(Ok(())) };
+    let parents: HashMap<i64, Option<i64>> = c
+        .prepare("SELECT id, parent FROM tags WHERE user_id = ?")?
+        .query_map([user], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    if !parents.contains_key(&parent) {
+        return Ok(Err(GONE));
+    }
+    // Dari sebuah tag ke atas, termasuk dirinya. Dibatasi, jadi selalu berhenti.
+    let up = |from: i64| std::iter::successors(Some(from), |t| parents.get(t).copied().flatten()).take(MAX_TAGS as usize);
+    if id.is_some_and(|id| up(parent).any(|t| t == id)) {
+        return Ok(Err("Tag tidak bisa berada di bawah dirinya sendiri"));
+    }
+    let below = id.map_or(1, |id| parents.keys().filter_map(|t| up(*t).position(|x| x == id)).max().unwrap_or(0) + 1);
+    Ok(if up(parent).count() + below > MAX_DEPTH { Err("Tag hanya bisa sampai tiga tingkat") } else { Ok(()) })
+}
+
 impl Db {
     pub async fn tags(&self, user: i64) -> anyhow::Result<Vec<Tag>> {
         self.call(move |c| {
             let mut tags = c
                 .prepare(&format!(
-                    "SELECT t.id, t.name, t.color,
-                       (SELECT count(*) FROM message_tags mt JOIN messages m ON m.seq = mt.seq
-                        WHERE mt.tag_id = t.id AND m.folder = 'inbox' AND {VISIBLE}
+                    "WITH RECURSIVE tree (root, id) AS (
+                       SELECT id, id FROM tags WHERE user_id = :user
+                       UNION ALL SELECT tree.root, c.id FROM tree JOIN tags c ON c.parent = tree.id)
+                     SELECT t.id, t.name, t.color, t.parent,
+                       (SELECT count(DISTINCT m.seq) FROM tree JOIN message_tags mt ON mt.tag_id = tree.id JOIN messages m ON m.seq = mt.seq
+                        WHERE tree.root = t.id AND m.folder = 'inbox' AND {VISIBLE}
                           AND NOT EXISTS (SELECT 1 FROM reads r WHERE r.user_id = :user AND r.seq = m.seq))
                      FROM tags t WHERE t.user_id = :user ORDER BY t.name"
                 ))?
                 .query_map(named_params! { ":user": user }, |r| {
-                    Ok(Tag { id: r.get(0)?, name: r.get(1)?, color: r.get(2)?, unread: r.get(3)?, filters: vec![] })
+                    Ok(Tag { id: r.get(0)?, name: r.get(1)?, color: r.get(2)?, parent: r.get(3)?, unread: r.get(4)?, filters: vec![] })
                 })?
                 .collect::<rusqlite::Result<Vec<_>>>()?;
             let mut query = c.prepare("SELECT id, sender, recipient, words FROM tag_filters WHERE tag_id = ? ORDER BY id")?;
@@ -122,15 +156,18 @@ impl Db {
     }
 
     /// `id` kosong membuat tag baru.
-    pub async fn save_tag(&self, user: i64, id: Option<i64>, name: String, color: String) -> anyhow::Result<Checked<i64>> {
+    pub async fn save_tag(&self, user: i64, id: Option<i64>, name: String, color: String, parent: Option<i64>) -> anyhow::Result<Checked<i64>> {
         self.call(move |c| {
             let tx = c.transaction()?;
             if name_taken(&tx, user, &name, id.unwrap_or(0))? {
                 return Ok(Err("Nama tag ini sudah dipakai"));
             }
+            if let Err(e) = check_parent(&tx, user, id, parent)? {
+                return Ok(Err(e));
+            }
             let id = match id {
                 Some(id) => {
-                    if tx.execute("UPDATE tags SET name = ?, color = ? WHERE id = ? AND user_id = ?", params![name, color, id, user])? == 0 {
+                    if tx.execute("UPDATE tags SET name = ?, color = ?, parent = ? WHERE id = ? AND user_id = ?", params![name, color, parent, id, user])? == 0 {
                         return Ok(Err(GONE));
                     }
                     id
@@ -140,7 +177,7 @@ impl Db {
                     if count >= MAX_TAGS {
                         return Ok(Err("Tag sudah terlalu banyak. Hapus yang tidak dipakai dulu."));
                     }
-                    tx.execute("INSERT INTO tags (user_id, name, color) VALUES (?, ?, ?)", params![user, name, color])?;
+                    tx.execute("INSERT INTO tags (user_id, name, color, parent) VALUES (?, ?, ?, ?)", params![user, name, color, parent])?;
                     tx.last_insert_rowid()
                 }
             };
@@ -229,10 +266,12 @@ pub fn routes() -> Router<Arc<Ui>> {
 struct TagBody {
     name: String,
     color: String,
+    #[serde(default)]
+    parent: Option<i64>,
 }
 
 impl TagBody {
-    fn check(self) -> Result<(String, String)> {
+    fn check(self) -> Result<(String, String, Option<i64>)> {
         let name = self.name.trim().to_owned();
         if name.is_empty() || name.chars().count() > 30 || name.chars().any(char::is_control) {
             return Err(bad("Nama tag harus 1 sampai 30 huruf"));
@@ -240,7 +279,7 @@ impl TagBody {
         if !COLORS.contains(&self.color.as_str()) {
             return Err(bad("Warna tag tidak dikenal"));
         }
-        Ok((name, self.color))
+        Ok((name, self.color, self.parent))
     }
 }
 
@@ -271,14 +310,14 @@ async fn list(State(ui): App, Extension(user): Extension<User>) -> Result<Respon
 }
 
 async fn create(State(ui): App, Extension(user): Extension<User>, Json(b): Json<TagBody>) -> Result<Response> {
-    let (name, color) = b.check()?;
-    let id = ui.db.save_tag(user.id, None, name, color).await?.map_err(bad)?;
+    let (name, color, parent) = b.check()?;
+    let id = ui.db.save_tag(user.id, None, name, color, parent).await?.map_err(bad)?;
     Ok(Json(json!({ "id": id })).into_response())
 }
 
 async fn update(State(ui): App, Extension(user): Extension<User>, Path(id): Path<i64>, Json(b): Json<TagBody>) -> Result<StatusCode> {
-    let (name, color) = b.check()?;
-    done(ui.db.save_tag(user.id, Some(id), name, color).await?.map(|_| ()))
+    let (name, color, parent) = b.check()?;
+    done(ui.db.save_tag(user.id, Some(id), name, color, parent).await?.map(|_| ()))
 }
 
 async fn remove(State(ui): App, Extension(user): Extension<User>, Path(id): Path<i64>) -> Result<StatusCode> {

@@ -43,11 +43,11 @@ function AccountChoice({ sources, value, onChange }: { sources: Source[]; value:
   )
 }
 
-/** Satu alur untuk semuanya: domain, akun, jalur, sampai email pertama masuk. `arg` berisi domain atau `akun:<id>`. */
+/** Satu alur untuk semuanya: domain, akun, jalur, sampai email pertama masuk. `arg` berisi domain atau `account:<id>`. */
 export function ConnectDomain({ arg }: { arg: string | null }) {
   const { status, summary, data, reload, go } = useWorkspace()
   const sources = status?.sources ?? []
-  const preset = arg?.startsWith("akun:") ? arg.slice(5) : null
+  const preset = arg?.startsWith("account:") ? arg.slice(5) : null
   const name = preset === null ? arg : null
   const info = summary?.domains.find((d) => d.name === name)
   const [typed, setTyped] = useState("")

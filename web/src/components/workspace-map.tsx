@@ -62,7 +62,7 @@ export function WorkspaceMap({ data }: { data: Overview }) {
           <Button size="sm" variant="outline" onClick={() => open({ kind: "account", source: s })}>
             {tr("Ubah")}
           </Button>
-          <Button size="sm" onClick={() => go("connect", `akun:${s.id}`)}>
+          <Button size="sm" onClick={() => go("connect", `account:${s.id}`)}>
             <PlusIcon /> Domain
           </Button>
         </>

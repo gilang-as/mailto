@@ -4,17 +4,30 @@ import type { Section } from "@/lib/health"
 
 /** Bagian yang dibuka disimpan setelah "#", jadi tombol kembali di browser bekerja. */
 const PATHS: Record<Section, string> = {
-  overview: "ringkasan",
+  overview: "overview",
   workspace: "workspace",
-  connect: "hubungkan",
-  people: "orang",
-  rules: "blokir",
-  account: "akun",
-  security: "keamanan",
-  appearance: "tampilan",
-  activity: "aktivitas",
+  connect: "connect",
+  people: "people",
+  rules: "blocked",
+  account: "account",
+  security: "security",
+  appearance: "appearance",
+  activity: "activity",
   internet: "internet",
-  tags: "tag",
+  tags: "tags",
+}
+
+/** Alamat dari versi lama, supaya tautan yang sudah disimpan orang tetap bekerja. */
+const OLD_PATHS: Record<string, Section> = {
+  ringkasan: "overview",
+  hubungkan: "connect",
+  orang: "people",
+  blokir: "rules",
+  akun: "account",
+  keamanan: "security",
+  tampilan: "appearance",
+  aktivitas: "activity",
+  tag: "tags",
 }
 
 export type Route = { section: Section; arg: string | null } | null
@@ -26,7 +39,7 @@ const subscribe = (change: () => void) => {
 
 function parse(hash: string): Route {
   const [, path, arg] = hash.match(/^#\/([a-z]+)(?:\/(.*))?$/) ?? []
-  const section = (Object.keys(PATHS) as Section[]).find((s) => PATHS[s] === path)
+  const section = (Object.keys(PATHS) as Section[]).find((s) => PATHS[s] === path) ?? (Object.hasOwn(OLD_PATHS, path ?? "") ? OLD_PATHS[path] : undefined)
   if (!section) return null
   try {
     return { section, arg: arg ? decodeURIComponent(arg) : null }

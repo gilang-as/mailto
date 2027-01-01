@@ -303,7 +303,7 @@ function AccountCard({ source, count, children }: { source: Source; count: numbe
       </div>
 
       {count > 0 && <ul className="flex flex-col gap-2">{children}</ul>}
-      <Button variant="ghost" className="w-full border-dashed border-border" onClick={() => go("connect", `akun:${source.id}`)}>
+      <Button variant="ghost" className="w-full border-dashed border-border" onClick={() => go("connect", `account:${source.id}`)}>
         <PlusIcon /> {count === 0 && neverSeen(source) ? tr("Hubungkan domain pertama di akun ini") : tr("Domain di akun ini")}
       </Button>
     </section>

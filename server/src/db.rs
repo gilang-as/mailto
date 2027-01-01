@@ -195,6 +195,9 @@ impl Db {
         if version < 7 {
             conn.execute_batch(tags::SCHEMA_7)?;
         }
+        if version < 8 {
+            conn.execute_batch(tags::SCHEMA_8)?;
+        }
         Ok(Self(Arc::new(Mutex::new(conn))))
     }
 
@@ -289,12 +292,15 @@ impl Db {
             let query = f.query.as_deref().map(fts_query).filter(|q| !q.is_empty());
             let (before_at, before_seq) = f.before.unzip();
             let sql = format!(
-                "SELECT {COLUMNS} FROM messages m
+                "WITH RECURSIVE tree (id) AS (
+                   SELECT id FROM tags WHERE id = :tag AND user_id = :user
+                   UNION ALL SELECT c.id FROM tree JOIN tags c ON c.parent = tree.id)
+                 SELECT {COLUMNS} FROM messages m
                  WHERE m.folder = :folder AND {VISIBLE}
                    AND (:domain IS NULL OR m.domain = :domain OR m.address = :domain)
                    AND (:query IS NULL OR m.seq IN (SELECT rowid FROM messages_fts WHERE messages_fts MATCH :query))
                    AND (:unread = 0 OR NOT EXISTS (SELECT 1 FROM reads r WHERE r.user_id = :user AND r.seq = m.seq))
-                   AND (:tag IS NULL OR EXISTS (SELECT 1 FROM message_tags mt JOIN tags t ON t.id = mt.tag_id WHERE mt.seq = m.seq AND t.id = :tag AND t.user_id = :user))
+                   AND (:tag IS NULL OR EXISTS (SELECT 1 FROM message_tags mt JOIN tree ON tree.id = mt.tag_id WHERE mt.seq = m.seq))
                    AND (:at IS NULL OR (m.received_at, m.seq) < (:at, :seq))
                  ORDER BY m.received_at DESC, m.seq DESC LIMIT {PAGE}"
             );
@@ -804,9 +810,9 @@ mod tests {
         db.insert(message("1", "x@satu.com", "2026-01-01")).await.unwrap();
         db.insert(message("2", "y@dua.com", "2026-01-02")).await.unwrap();
 
-        let boss = db.save_tag(1, None, "Penting".into(), "red".into()).await.unwrap().unwrap();
-        assert!(db.save_tag(1, None, "penting".into(), "red".into()).await.unwrap().is_err());
-        let hers = db.save_tag(ani.id, None, "Penting".into(), "blue".into()).await.unwrap().unwrap();
+        let boss = db.save_tag(1, None, "Penting".into(), "red".into(), None).await.unwrap().unwrap();
+        assert!(db.save_tag(1, None, "penting".into(), "red".into(), None).await.unwrap().is_err());
+        let hers = db.save_tag(ani.id, None, "Penting".into(), "blue".into(), None).await.unwrap().unwrap();
 
         // Email lama ikut, tetapi hanya di alamat yang boleh dibaca pemilik tag.
         assert_eq!(db.save_tag_filter(ani.id, None, hers, filter("LUAR.com", "", "", true)).await.unwrap(), Ok(1));
@@ -830,7 +836,7 @@ mod tests {
         assert_eq!(listed(1, boss).await.unwrap().len(), 1);
 
         // Mengubah filter: pindah tag dan syarat, tag lama tetap di emailnya, dan filter orang lain tidak tersentuh.
-        let work = db.save_tag(1, None, "Kerja".into(), "teal".into()).await.unwrap().unwrap();
+        let work = db.save_tag(1, None, "Kerja".into(), "teal".into(), None).await.unwrap().unwrap();
         let first = db.tags(1).await.unwrap().iter().find(|t| t.id == boss).unwrap().filters[0].id;
         assert_eq!(db.save_tag_filter(1, Some(first), work, filter("", "x@satu.com", "", true)).await.unwrap(), Ok(2));
         assert_eq!(listed(1, boss).await.unwrap().len(), 1);
@@ -838,6 +844,22 @@ mod tests {
         let foreign = db.tags(ani.id).await.unwrap()[0].filters[0].id;
         assert!(db.save_tag_filter(1, Some(foreign), work, filter("a", "", "", false)).await.unwrap().is_err());
         assert!(db.save_tag_filter(1, Some(first), hers, filter("a", "", "", false)).await.unwrap().is_err());
+
+        // Induk menampilkan email anaknya. Susunan yang melingkar, terlalu dalam, atau memakai tag orang lain ditolak.
+        let tag = |id, name: &str, parent| db.save_tag(1, id, name.into(), "red".into(), parent);
+        let top = tag(None, "Induk", None).await.unwrap().unwrap();
+        tag(Some(boss), "Penting", Some(top)).await.unwrap().unwrap();
+        tag(Some(work), "Kerja", Some(boss)).await.unwrap().unwrap();
+        assert_eq!(listed(1, top).await.unwrap().len(), 3);
+        assert_eq!(db.tags(1).await.unwrap().iter().find(|t| t.id == top).unwrap().unread, 3);
+        assert!(tag(Some(top), "Induk", Some(work)).await.unwrap().is_err());
+        assert!(tag(Some(top), "Induk", Some(top)).await.unwrap().is_err());
+        assert!(tag(None, "Terlalu dalam", Some(work)).await.unwrap().is_err());
+        assert!(tag(None, "Asing", Some(hers)).await.unwrap().is_err());
+        let upper = tag(None, "Atas", None).await.unwrap().unwrap();
+        assert!(tag(Some(top), "Induk", Some(upper)).await.unwrap().is_err());
+        db.delete_tag(1, top).await.unwrap();
+        assert_eq!(db.tags(1).await.unwrap().iter().find(|t| t.id == boss).unwrap().parent, None);
 
         db.delete_tag(1, hers).await.unwrap();
         assert_eq!(db.tags(ani.id).await.unwrap().len(), 1);

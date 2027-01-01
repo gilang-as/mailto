@@ -44,7 +44,7 @@ test("tag dan filter hanya bisa diubah pemiliknya", async () => {
 
   expect((await boss.put(`/api/tags/${body.id}`, { name: "Belanja", color: "blue" })).status).toBe(204)
   expect((await boss.del(`/api/tag-filters/${before[0].filters[0].id}`)).status).toBe(204)
-  expect((await boss.get("/api/tags")).body).toEqual([{ id: body.id, name: "Belanja", color: "blue", unread: 0, filters: [] }])
+  expect((await boss.get("/api/tags")).body).toEqual([{ id: body.id, name: "Belanja", color: "blue", parent: null, unread: 0, filters: [] }])
   expect((await boss.del(`/api/tags/${body.id}`)).status).toBe(204)
   expect((await boss.get("/api/tags")).body).toEqual([])
 })

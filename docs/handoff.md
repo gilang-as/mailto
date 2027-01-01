@@ -49,6 +49,8 @@ Workspace, cukup sekali deploy, dan selebihnya lewat UI. Rincian dan urutannya m
 | README utama bahasa Inggris, versi Indonesia di `README.id.md` | Permintaan pemilik proyek, untuk open source. Panduan di `docs/` tetap bahasa Indonesia |
 | UI dua bahasa, ikut bahasa browser dan bisa diganti | Permintaan pemilik proyek. Diterjemahkan di web saja, jadi server dan Worker tidak berubah |
 | Akun saya terpisah dari Kelola workspace | Permintaan pemilik proyek. Akun saya untuk semua orang, dibuka dari profil di kiri bawah; daftar blokir pribadi ada di sana, blokir untuk semua ada di Kelola workspace |
+| Alamat halaman berbahasa Inggris (`#/people`) | Permintaan pemilik proyek. Alamat lama dan link `#undangan=` tetap dikenali |
+| Tag bertingkat, paling dalam tiga | Induk menampilkan email semua tag di bawahnya. Nama tag tetap unik per orang, karena di daftar email hanya namanya yang tampil |
 | Tag milik tiap orang, bukan milik alamat | Satu alamat bisa dibaca beberapa orang dengan cara mengelompokkan yang berbeda. Filter yang gagal hanya dicatat di log, emailnya tetap tersimpan |
 | Halaman depan khusus email, satu pencarian di atas | Permintaan pemilik proyek. Tombol Baru hanya di Kelola workspace; masalah tampil di tombol Status, bukan di beranda |
 | Tema = satu mode dan satu warna | Permintaan pemilik proyek; pilihan lama dipindahkan otomatis di `theme.js` |

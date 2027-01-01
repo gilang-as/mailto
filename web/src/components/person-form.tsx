@@ -405,7 +405,7 @@ export function GrantedAccess({ granted, onAgain }: { granted: Granted; onAgain:
   const { status } = useWorkspace()
   // Kalau inbox sudah terbuka dari internet, linknya bisa dipakai dari mana saja.
   const origin = status?.inbox.host ? `https://${status.inbox.host}` : location.origin
-  const link = "token" in access ? `${origin}/#undangan=${access.token}` : null
+  const link = "token" in access ? `${origin}/#invite=${access.token}` : null
   const message = link
     ? tr("Halo {0}, email barumu {1} sudah siap. Buka link ini untuk membuat password (berlaku 7 hari): {2}", name, login, link)
     : tr("Halo {0}, email barumu {1} sudah siap. Masuk di {2} dengan password sementara {3} (berlaku 7 hari), lalu buat password sendiri.", name, login, origin, "password" in access ? access.password : "")
