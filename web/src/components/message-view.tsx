@@ -16,6 +16,7 @@ import {
   TagIcon,
   TriangleAlertIcon,
 } from "lucide-react"
+import { copyText } from "@/lib/clipboard"
 import { useEffect, useMemo, useState } from "react"
 
 import { Attachments, downloadAll } from "@/components/attachments"
@@ -172,7 +173,7 @@ export function MessageView(props: {
             <DropdownMenuItem disabled={!content} onSelect={print}>
               <PrinterIcon /> {tr("Print or save as PDF")}
             </DropdownMenuItem>
-            <DropdownMenuItem disabled={!content} onSelect={() => void navigator.clipboard?.writeText(content?.text ?? "").catch(() => undefined)}>
+            <DropdownMenuItem disabled={!content} onSelect={() => void copyText(content?.text ?? "")}>
               <CopyIcon /> {tr("Copy email text")}
             </DropdownMenuItem>
           </DropdownMenuContent>

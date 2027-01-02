@@ -24,6 +24,7 @@ export const ID: Record<string, string> = {
   "The Worker has no VPC Service with the variable name MAILTO. Add it in Bindings.": "Worker belum punya VPC Service dengan nama variabel MAILTO. Tambahkan di Bindings.",
   "The VPC Service cannot reach Mailto. Check that the tunnel is connected, the host is localhost and the port is 8787.": "VPC Service tidak bisa mencapai Mailto. Periksa apakah tunnel tersambung, host-nya localhost, dan port-nya 8787.",
   "Clear it to use the private route instead.": "Kosongkan kalau mau memakai jalur privat.",
+  "Could not copy": "Gagal menyalin",
   "Sends mail to {0}": "Mengirim email ke {0}",
   "Sends mail through the private route": "Mengirim email lewat jalur privat",
   "Private##route": "Privat",
