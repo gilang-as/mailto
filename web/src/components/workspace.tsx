@@ -1,4 +1,4 @@
-import { ArrowRightIcon, CloudIcon, LayoutGridIcon, NetworkIcon, PlusIcon, WaypointsIcon } from "lucide-react"
+import { ArrowRightIcon, CloudIcon, LayoutGridIcon, NetworkIcon, PlusIcon } from "lucide-react"
 import { useState } from "react"
 
 import { Spark } from "@/components/charts"
@@ -23,7 +23,7 @@ const sum = (c: DomainCard, key: "mails" | "spam" | "rejected") => c.days.reduce
 function Card({ data, card }: { data: Overview; card: DomainCard }) {
   const { owner, status, go } = useWorkspace()
   const source = status?.sources?.find((s) => s.id === card.source)
-  const tunnel = source && tunnelOf(source, status?.tunnels ?? [])
+  const tunnel = source && tunnelOf(source, status?.tunnels ?? [], status?.sources ?? [])
   const state = domainHealth(card, status)
   const addresses = data.addresses.filter((a) => a.domain === card.name)
   const people = new Set(addresses.flatMap((a) => a.users)).size
@@ -137,10 +137,10 @@ export function WorkspacePage({ data }: { data: Overview }) {
         {owner && (
           <>
             <Button variant="outline" onClick={() => go("tunnels")}>
-              <WaypointsIcon /> {tr("Tunnels")}
+              <CloudIcon /> Cloudflare
             </Button>
             <Button onClick={() => go("connect")}>
-              <PlusIcon /> {tr("Connect a domain")}
+              <PlusIcon /> {tr("Add domain")}
             </Button>
           </>
         )}
@@ -172,7 +172,7 @@ export function WorkspacePage({ data }: { data: Overview }) {
             <h2 className="font-semibold">{tr("Start with one domain")}</h2>
             <p className="text-sm text-muted-foreground">{tr("Mailto guides you from Cloudflare to your first email.")}</p>
           </div>
-          {owner && <Button onClick={() => go("connect")}>{tr("Connect a domain")}</Button>}
+          {owner && <Button onClick={() => go("connect")}>{tr("Get started")}</Button>}
         </div>
       ) : (
         <ul className="grid gap-4 @3xl:grid-cols-2">

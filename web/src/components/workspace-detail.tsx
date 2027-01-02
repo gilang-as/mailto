@@ -66,7 +66,7 @@ function Path({ source: id }: { source: string | null }) {
   const { status, summary, go } = useWorkspace()
   if (!status?.tunnels || !status.sources) return null
   const source = status.sources.find((s) => s.id === id)
-  const tunnel = source && tunnelOf(source, status.tunnels)
+  const tunnel = source && tunnelOf(source, status.tunnels, status.sources)
   const account = source && sourceState(source)
   const line = tunnel && tunnelState(tunnel)
   const places = tunnel?.status?.locations.length ?? 0
@@ -86,8 +86,8 @@ function Path({ source: id }: { source: string | null }) {
       boxed
       title={tr("Mail route right now")}
       action={
-        <Button variant="outline" size="sm" onClick={() => go("tunnels")}>
-          {tr("Manage tunnels")}
+        <Button variant="outline" size="sm" onClick={() => go("tunnels", source?.id)}>
+          {tr("Manage")}
         </Button>
       }
     >

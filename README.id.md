@@ -43,8 +43,8 @@ Gambarnya memakai aplikasi versi bahasa Inggris.
 | ![Grafik email masuk, jam ramai, keamanan, dan penyimpanan](docs/images/screenshots/detail.png) | ![Alamat bersama dan anggotanya](docs/images/screenshots/groups.png) |
 | **Peta siapa membaca apa** | **Orang** |
 | ![Peta yang menghubungkan akun, domain, alamat, dan orang](docs/images/screenshots/map.png) | ![Daftar orang dengan peran dan alamatnya](docs/images/screenshots/people.png) |
-| **Hubungkan domain** | **Jalur masuk** |
-| ![Langkah terpandu untuk menghubungkan domain](docs/images/screenshots/connect.png) | ![Tunnel dan akun Cloudflare dengan tombol sambungkan ulang, ubah, hentikan, catatan, dan hapus](docs/images/screenshots/tunnels.png) |
+| **Panduan pemasangan** | **Cloudflare** |
+| ![Langkah terpandu untuk menyiapkan akun Cloudflare](docs/images/screenshots/connect.png) | ![Tiap akun Cloudflare dengan jalur masuk, Worker, dan domainnya](docs/images/screenshots/cloudflare.png) |
 | **Verifikasi dua langkah** | **Tema gelap** |
 | ![Menyiapkan verifikasi dua langkah dengan kode QR](docs/images/screenshots/two-step.png) | ![Inbox dalam tema gelap](docs/images/screenshots/dark.png) |
 
@@ -139,22 +139,34 @@ cat data/setup-code.txt
 Buka <http://localhost:8788>, lalu buat super admin. Halaman ini hanya bisa dipakai sekali. Kalau servernya jauh, teruskan dulu port-nya:
 `ssh -N -L 8788:127.0.0.1:8788 user@server`.
 
-### 2. Hubungkan domain
+### 2. Hubungkan Cloudflare
 
-Klik **Hubungkan domain pertamamu**. Aplikasinya memandu tiap langkah dan menyiapkan isian yang perlu ditempel:
+Semuanya ada di **Kelola workspace > Cloudflare**, berurutan dari atas ke bawah: akun, lalu jalur masuk, Worker, dan domain di dalamnya.
 
-| Langkah | Di Cloudflare | Seberapa sering |
-|---|---|---|
-| Tunnel | Buat tunnel. Tempel perintah pemasangannya ke Mailto, **jangan dijalankan** | Sekali per akun Cloudflare |
-| Akun | Buat VPC Service ke `localhost:8787`, bucket R2 kosong, database D1 kosong, dan Worker, lalu tempel kode yang disiapkan Mailto | Sekali per akun Cloudflare |
-| Domain | Aktifkan Email Routing dan arahkan catch-all ke Worker | Sekali per domain |
+```
+Akun Cloudflare         disiapkan sekali, 5 langkah
+├─ Jalur masuk          jalan ke servermu (tunnel)
+├─ Worker               menerima email lalu meneruskannya
+└─ Domain               3 langkah untuk tiap domain
+```
 
-VPC Service adalah jalur privat: Worker mencapai servermu lewat tunnel, dan tunnel itu **tidak punya alamat publik**. Di Cloudflare,
-[Workers VPC](https://developers.cloudflare.com/workers-vpc/) masih beta dan gratis selama beta. Kalau lebih suka alamat publik, pilih **Pakai alamat publik saja** di panduan, lalu
-arahkan `mail-in.domainku.com` ke `http://127.0.0.1:8787`. Yang menjawab di sana hanya pengiriman email, dan harus dengan secret; inbox-mu tidak ikut terbuka. Satu tunnel lalu bisa dipakai beberapa akun.
+**Pertama, klik Tambah akun Cloudflare.** Panduannya menampilkan tiap langkah dengan gambar dan menyiapkan isian yang perlu ditempel:
 
-Daftarkan alamat-alamatmu di Mailto sebelum menyalakan catch-all, karena email ke alamat yang tidak terdaftar ditolak.
-Mengganti MX suatu domain memindahkan **semua** emailnya, jadi jangan lakukan di domain yang masih memakai layanan email lain.
+1. **Pasang jalur masuk.** Buat tunnel di Cloudflare, lalu tempel perintah pemasangannya ke Mailto, **jangan dijalankan**.
+2. **Buka jalurnya.** Buat VPC Service bernama `mailto` untuk tunnel itu, host `localhost`, HTTP port `8787`.
+3. **Buat penampungnya.** Bucket R2 kosong, `mailto-pending`, dan database D1 kosong, `mailto-queue`.
+4. **Buat Worker.** Beri nama `mailto-inbound` dan tambahkan tiga binding: `BUCKET`, `DB`, dan `MAILTO`.
+5. **Pasang Worker.** Tempel kode yang disiapkan Mailto dan tambahkan dua jadwal. Mailto memberi tahu saat Worker sudah tersambung.
+
+**Lalu klik Tambah domain** di dalam akun itu, dan ulangi untuk tiap domain:
+
+1. **Tambah alamat.** Email ke alamat yang belum ada di Mailto ditolak, jadi lakukan ini dulu.
+2. **Aktifkan domain.** Aktifkan Email Routing dan arahkan catch-all ke Worker. Ini memindahkan **semua** email domain itu, jadi jangan lakukan di domain yang masih memakai layanan email lain.
+3. **Kirim email percobaan.**
+
+Tunnel itu **tidak punya alamat publik**: VPC Service adalah jalur privat yang hanya bisa dipakai Worker-mu. [Workers VPC](https://developers.cloudflare.com/workers-vpc/) masih
+beta dan untuk sekarang gratis. Kalau lebih suka alamat publik, pilih **Pakai alamat publik saja** di langkah 2, lalu arahkan `mail-in.domainku.com` ke `http://127.0.0.1:8787`.
+Yang menjawab di sana hanya pengiriman email, dan harus dengan secret; inbox-mu tidak ikut terbuka. Satu tunnel lalu bisa dipakai beberapa akun.
 
 <details>
 <summary>Memasang Worker dengan Wrangler, bukan lewat dashboard</summary>

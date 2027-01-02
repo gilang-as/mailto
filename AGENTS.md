@@ -62,15 +62,15 @@ RustFS + SQLite. The full picture and the installation steps are in [README.md](
 | `web/src/components/two-step.tsx` | Two-step verification in My account > Security and on the login page |
 | `web/src/components/workspace.tsx`, `workspace-map.tsx`, `workspace-detail.tsx` | Cards per domain, the Map, and monitoring for one domain |
 | `web/src/components/charts.tsx` | Bar charts, with details on touch, by keyboard, and as a table |
-| `web/src/components/settings-tunnels.tsx`, `settings-groups.tsx`, `settings-ai.tsx` | Tunnels and Cloudflare accounts, Groups, AI access |
+| `web/src/components/settings-cloudflare.tsx`, `settings-groups.tsx`, `settings-ai.tsx` | Cloudflare (each account with its tunnel, Worker, and domains), Groups, AI access |
 | `web/src/components/workspace-dialogs.tsx`, `person-form.tsx`, `address-form.tsx`, `connection-forms.tsx` | All dialogs. Open them from anywhere with `useWorkspace().open()` |
-| `web/src/components/connect-domain.tsx` | The Connect domain flow; skips steps that are already done |
+| `web/src/components/connect-domain.tsx` | Adding a Cloudflare account or a domain, and which guide to show |
 | `web/src/components/app-sidebar.tsx`, `command-palette.tsx` | The menus (inbox and manage) and the ⌘K search |
 | `web/src/components/settings-tags.tsx`, `tag.tsx` | Tags and automatic filters in My account |
 | `web/src/components/site-header.tsx`, `status-menu.tsx` | One search for everything, and the Status button (super admin) |
 | `web/src/hooks/use-workspace.ts`, `use-route.ts` | Shared data for the manage pages, and the page address after `#` |
 | `web/src/lib/health.ts` | The "Needs your attention" rules and problem messages in plain language |
-| `web/src/components/cloudflare-guide.tsx`, `guide-scene.tsx` | The Cloudflare steps inside Connect domain and their animated illustrations |
+| `web/src/components/account-guide.tsx`, `domain-guide.tsx`, `step-guide.tsx`, `guide-scene.tsx` | The 5 steps for an account, the 3 steps for a domain, the step page they share, and the animated illustrations |
 | `docs/images/` | Diagrams and screenshots for the README. The data in them is made up |
 | `tests/` | Tests for accounts, roles, two-step verification, and connections over HTTP, with a real server and a fake `cloudflared` |
 | `web/src/components/message-view.tsx`, `message-details.tsx`, `message-cards.tsx`, `attachments.tsx` | The page for one email: invitation, contact, and video cards, attachment previews, and the Details dialog |
@@ -107,7 +107,7 @@ RustFS + SQLite. The full picture and the installation steps are in [README.md](
 
 The two sides are deployed separately, so changes must stay compatible with the older version. Install the server first, then the Worker.
 
-- `POST /check`, body `{"to"}` → `{"ok": true, "known": bool}`
+- `POST /check`, body `{"to"}` → `{"ok": true, "known": bool}`. Every minute the Worker also sends `{"ping": true}` without `to`, so Mailto knows it is connected
 - `POST /ingest`, the body is the `.eml`, header `x-mail-meta` (percent-encoded JSON: `id`, `from`, `to`, `received_at`, `size`,
   `rules_version`) → `{"ok": true, "id", "size", "rules"?}`. `rules` carries changes to the block list.
 - Both use `Authorization: Bearer <secret>`. The secret determines the `sources` row in the database, usually one per Cloudflare account.
@@ -141,7 +141,7 @@ The project owner wants a UI that non-technical people understand:
 - For the web app use `build`, not `typecheck`: the `typecheck` script does not check project references.
 - `lint` has one old error in `web/src/hooks/use-mobile.ts`. Everything else must be clean.
 - After changing `worker/src/`, run `bun run manual` and commit the result.
-- The Cloudflare steps live in `cloudflare-guide.tsx`, and in `docs/cloudflare-manual.md` if you have it. Change both together.
+- The Cloudflare steps live in `account-guide.tsx` and `domain-guide.tsx`, in section 2 of both READMEs, and in `docs/cloudflare-manual.md` if you have it. Change them together.
 - Wrangler: `bunx wrangler`. For any account other than the main one, **always** add `-c wrangler.akunN.jsonc`.
 
 ## Changing the schema

@@ -53,15 +53,23 @@ export function domainState(d: Pick<DomainInfo, "last_mail">): State {
 export function domainHealth(d: Pick<DomainInfo, "source" | "last_mail">, status: Status | null): State {
   if (status?.storage === false) return { tone: "bad", text: tr("New mail is held, storage is not running") }
   const source = status?.sources?.find((s) => s.id === d.source)
-  const tunnel = source && tunnelOf(source, status?.tunnels ?? [])
+  const tunnel = source && tunnelOf(source, status?.tunnels ?? [], status?.sources ?? [])
   if (tunnel && tunnel.enabled && tunnelState(tunnel).tone === "bad") return { tone: "bad", text: tr("New mail is held, tunnel {0} is down", tunnel.name) }
   if (tunnel && !tunnel.enabled) return { tone: "bad", text: tr("New mail is held, tunnel {0} is stopped", tunnel.name) }
   return domainState(d)
 }
 
-/** The tunnel an account uses. */
-export const tunnelOf = (s: Source | undefined, tunnels: Tunnel[]) =>
-  tunnels.find((t) => t.id === s?.tunnel) ?? tunnels.find((t) => t.hostname) ?? tunnels[0]
+/**
+ * The tunnel an account uses. Older versions did not always note it. A tunnel with a public address can serve every account;
+ * without one, an account that already works uses the first tunnel, and a new one gets a tunnel nobody has claimed.
+ */
+export function tunnelOf(s: Source, tunnels: Tunnel[], sources: Source[]): Tunnel | undefined {
+  const own = tunnels.find((t) => t.id === s.tunnel) ?? tunnels.find((t) => t.hostname)
+  if (own) return own
+  if (!neverSeen(s)) return tunnels[0]
+  const first = sources.find((x) => x.tunnel === null)?.id === s.id
+  return first ? tunnels.find((t) => !sources.some((x) => x.tunnel === t.id)) : undefined
+}
 
 const names = (items: { name: string }[]) => items.map((i) => i.name).join(", ")
 export const neverSeen = (s: Source) => s.last_seen === null
@@ -107,7 +115,7 @@ export function findIssues(user: User, status: Status | null): Issue[] {
       level: "todo",
       title: tr("New Worker code not installed yet: {0}", names(renewing)),
       text: tr("Paste the code in Cloudflare. Until then the old one keeps working."),
-      action: tr("Open tunnels"),
+      action: tr("Open Cloudflare"),
       section: "tunnels",
     })
   // The first account that is not connected is already in the setup list.
@@ -118,7 +126,7 @@ export function findIssues(user: User, status: Status | null): Issue[] {
       level: "todo",
       title: tr("{0} Cloudflare account is not connected yet|{0} Cloudflare accounts are not connected yet", waiting.length),
       text: tr("{0}. Mail for the domains in it does not arrive here yet.", names(waiting)),
-      action: tr("Open tunnels"),
+      action: tr("Open Cloudflare"),
       section: "tunnels",
     })
   if (status.update)
@@ -144,7 +152,7 @@ export function findIssues(user: User, status: Status | null): Issue[] {
 
 /** All setup steps are finished. */
 export const isReady = (status: Status, summary: Summary, people: Overview) =>
-  summary.domains.length > 0 && !!status.tunnels?.length && people.addresses.length > 0 && !!status.sources?.some((s) => !neverSeen(s))
+  summary.domains.length > 0 && !!status.tunnels?.length && people.addresses.length > 0 && summary.last_mail !== null && !!status.sources?.some((s) => !neverSeen(s))
 
 /** One sentence about the state of mail, for Overview and the Status button. */
 export function headline(status: Status, issues: Issue[], ready: boolean, last: string | null): { tone: Tone; title: string; text: string } {

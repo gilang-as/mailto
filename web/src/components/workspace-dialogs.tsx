@@ -56,19 +56,19 @@ export function WorkspaceDialogs({ dialog, onClose }: { dialog: DialogState | nu
       case "secret":
         return {
           title: tr("Paste this in Cloudflare"),
-          text: tr("Shown only once. If you miss it, click Worker code again in Tunnels."),
+          text: tr("Shown only once. If you miss it, click Worker code again."),
           body: <SecretResult source={dialog.source} secret={dialog.secret} />,
         }
       case "tunnel":
         return {
           title: dialog.tunnel ? tr("Tunnel {0}", dialog.tunnel.name) : tr("Add a tunnel"),
-          text: tr("The way from Cloudflare to this server. One is enough for all accounts."),
+          text: tr("The way from Cloudflare to this server."),
           body: dialog.tunnel ? (
             <TunnelDetails tunnel={dialog.tunnel} onDone={onClose} />
           ) : (
             <TunnelForm
               tunnel={null}
-              count={status?.tunnels?.length ?? 0}
+              suggestion={`tunnel-${(status?.tunnels?.length ?? 0) + 1}`}
               onSaved={async () => {
                 onClose()
                 await reload()

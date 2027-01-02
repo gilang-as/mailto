@@ -2,6 +2,7 @@ import {
   Building2Icon,
   BotIcon,
   CircleArrowUpIcon,
+  CloudIcon,
   HistoryIcon,
   InfoIcon,
   LayoutDashboardIcon,
@@ -12,7 +13,6 @@ import {
   UserRoundIcon,
   UsersIcon,
   UsersRoundIcon,
-  WaypointsIcon,
   type LucideIcon,
 } from "lucide-react"
 
@@ -29,7 +29,7 @@ const ALL: Role[] = ["super", "admin", "user"]
 export const SECTIONS: Info[] = [
   { id: "overview", area: "workspace", icon: LayoutDashboardIcon, label: tr("Overview"), hint: tr("Is mail arriving normally?"), roles: ["super"] },
   { id: "workspace", area: "workspace", icon: Building2Icon, label: "Workspace", hint: tr("How each domain is doing. Click one to see everything."), roles: ["super", "admin"] },
-  { id: "tunnels", area: "workspace", icon: WaypointsIcon, label: tr("Tunnels"), hint: tr("How mail travels from Cloudflare to this server."), roles: ["super"] },
+  { id: "tunnels", area: "workspace", icon: CloudIcon, label: "Cloudflare", hint: tr("Your accounts, each with its tunnel, Worker and domains"), roles: ["super"] },
   { id: "people", area: "workspace", icon: UsersIcon, label: tr("People"), hint: tr("Everyone with an account. There is no sign-up, you create the accounts."), roles: ["super", "admin"] },
   { id: "groups", area: "workspace", icon: UsersRoundIcon, label: tr("Groups"), hint: tr("Addresses several people read, such as tech or cs"), roles: ["super", "admin"] },
   { id: "rules", area: "workspace", icon: ShieldIcon, label: tr("Block rules"), hint: tr("Senders rejected for everyone"), roles: ["super"] },
@@ -45,7 +45,7 @@ export const SECTIONS: Info[] = [
   { id: "about", area: "personal", icon: InfoIcon, label: tr("About Mailto"), hint: tr("Version, license and author"), roles: ALL },
 ]
 
-const CONNECT: Info = { id: "connect", area: "workspace", icon: Building2Icon, label: tr("Connect a domain"), hint: tr("Follow the steps until the first email arrives"), roles: ["super"] }
+const CONNECT: Info = { id: "connect", area: "workspace", icon: Building2Icon, label: tr("Setup"), hint: "", roles: ["super"] }
 
 export const sectionsFor = (user: User, area?: Area) => SECTIONS.filter((s) => s.roles.includes(user.role) && (!area || s.area === area))
 

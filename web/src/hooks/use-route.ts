@@ -13,7 +13,7 @@ const PATHS: Record<Section, string> = {
   security: "security",
   appearance: "appearance",
   activity: "activity",
-  tunnels: "tunnels",
+  tunnels: "cloudflare",
   groups: "groups",
   ai: "ai",
   tags: "tags",
@@ -32,6 +32,7 @@ const OLD_PATHS: Record<string, Section> = {
   tampilan: "appearance",
   aktivitas: "activity",
   tag: "tags",
+  tunnels: "tunnels",
 }
 
 export type Route = { section: Section; arg: string | null } | null

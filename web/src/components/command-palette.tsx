@@ -1,4 +1,4 @@
-import { AtSignIcon, CornerDownLeftIcon, GlobeIcon, InboxIcon, OctagonAlertIcon, PlusIcon, SearchIcon, TagIcon, UserPlusIcon, UserRoundIcon, type LucideIcon } from "lucide-react"
+import { CloudIcon, AtSignIcon, CornerDownLeftIcon, GlobeIcon, InboxIcon, OctagonAlertIcon, PlusIcon, SearchIcon, TagIcon, UserPlusIcon, UserRoundIcon, type LucideIcon } from "lucide-react"
 import { useId, useState } from "react"
 
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
@@ -29,7 +29,7 @@ export function CommandPalette(props: { domains: Domain[]; onMail: (f: Partial<F
           { id: "new-address", group: CREATE, icon: PlusIcon, label: tr("Create group"), words: tr("create new email"), run: () => open({ kind: "address" }) },
         ]
       : []),
-    ...(owner ? [{ id: "connect", group: CREATE, icon: GlobeIcon, label: tr("Connect a domain"), words: tr("add cloudflare new account tunnel"), run: () => go("connect") }] : []),
+    ...(owner ? [{ id: "connect", group: CREATE, icon: GlobeIcon, label: tr("Add a domain"), words: tr("connect cloudflare"), run: () => go("connect") }, { id: "account", group: CREATE, icon: CloudIcon, label: tr("Add a Cloudflare account"), words: tr("tunnel worker"), run: () => go("connect", "new") }] : []),
     { id: "inbox", group: OPEN, icon: InboxIcon, label: tr("All mail"), words: tr("inbox mailbox"), run: () => props.onMail({ domain: null, spam: false }) },
     { id: "spam", group: OPEN, icon: OctagonAlertIcon, label: "Spam", run: () => props.onMail({ domain: null, spam: true }) },
     ...sectionsFor(user).map((s) => ({ id: `s-${s.id}`, group: OPEN, icon: s.icon, label: s.label, words: s.area === "personal" ? tr("my account settings {0}", s.hint) : tr("settings {0}", s.hint), run: () => go(s.id) })),

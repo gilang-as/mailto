@@ -265,7 +265,7 @@ export default function App({ user, version, onAccount }: { user: User; version:
   const path = route
     ? [
         inbox,
-        ...(route.section === "connect" ? [{ label: "Workspace", onClick: () => goTo("workspace") }] : []),
+        ...(route.section === "connect" ? [{ label: "Cloudflare", onClick: () => goTo("tunnels") }] : []),
         ...(info?.area === "personal" ? [{ label: tr("My account"), onClick: () => goTo("account") }] : []),
         { label: info!.label },
       ]

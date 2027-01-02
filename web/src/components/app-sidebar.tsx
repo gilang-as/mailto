@@ -52,8 +52,9 @@ type Props = {
 
 /** Create anything from one button. */
 function NewButton() {
-  const { owner, manager, data, open, go } = useWorkspace()
+  const { owner, manager, data, status, open, go } = useWorkspace()
   const { setOpenMobile } = useSidebar()
+  const hasAccount = (status?.sources?.length ?? 0) > 0
   if (!manager) return null
   const ready = (data?.domains.length ?? 0) > 0
   const run = (action: () => void) => () => {
@@ -75,7 +76,8 @@ function NewButton() {
         {[
           { icon: UserPlusIcon, label: tr("Person"), hint: tr("An account with its own email"), show: ready, run: () => open({ kind: "person" }) },
           { icon: AtSignIcon, label: tr("Group"), hint: tr("One address, several readers"), show: ready, run: () => open({ kind: "address" }) },
-          { icon: GlobeIcon, label: "Domain", hint: tr("Connect from Cloudflare"), show: owner, run: () => go("connect") },
+          { icon: GlobeIcon, label: "Domain", hint: tr("Connect from Cloudflare"), show: owner && hasAccount, run: () => go("connect") },
+          { icon: CloudIcon, label: tr("Cloudflare account"), hint: tr("With its tunnel and Worker"), show: owner, run: () => go("connect", "new") },
         ]
           .filter((i) => i.show)
           .map(({ icon: Icon, ...i }) => (
@@ -369,7 +371,7 @@ function ManageNav({ route, onMail }: Props) {
           {sectionsFor(user, "workspace").map(({ icon: Icon, ...s }) => (
             <SidebarMenuItem key={s.id}>
               <SidebarMenuButton
-                isActive={route?.section === s.id ? !route.arg : s.id === "workspace" && route?.section === "connect"}
+                isActive={route?.section === s.id ? !route.arg : s.id === "tunnels" && route?.section === "connect"}
                 tooltip={s.label}
                 onClick={() => visit(s.id)}
               >
@@ -399,9 +401,9 @@ function ManageNav({ route, onMail }: Props) {
                     key={s.id}
                     label={s.name}
                     icon={state.tone === "ok" ? <CloudIcon /> : <StatusIcon tone={state.tone} className="size-4" />}
-                    active={false}
+                    active={route?.section === "tunnels" && route.arg === s.id}
                     {...toggle(s.id, inside.length > 0)}
-                    onClick={() => visit("tunnels")}
+                    onClick={() => visit("tunnels", s.id)}
                   >
                     <SidebarMenuSub className="mr-0 pr-0">
                       {inside.map(leaf)}

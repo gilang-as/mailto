@@ -11,14 +11,15 @@ import { workerCode } from "@/lib/worker-code"
 import { tunnelOf, tunnelState } from "@/lib/health"
 import { fromServer, tr } from "@/lib/i18n"
 
-export function TunnelForm({ tunnel, count, onSaved }: { tunnel: Tunnel | null; count: number; onSaved: () => Promise<void> }) {
-  const [name, setName] = useState(tunnel?.name ?? (count === 0 ? "main" : tr("backup-{0}", count)))
+/** `suggestion`: a name for a new tunnel. */
+export function TunnelForm({ tunnel, suggestion = "", onSaved }: { tunnel: Tunnel | null; suggestion?: string; onSaved: (id: number) => Promise<void> }) {
+  const [name, setName] = useState(tunnel?.name ?? suggestion)
   const [hostname, setHostname] = useState(tunnel?.hostname ?? "")
   const [token, setToken] = useState("")
   const form = useSubmit(async () => {
-    await api.admin.saveTunnel(tunnel?.id ?? null, { name, hostname, token })
+    const { id } = await api.admin.saveTunnel(tunnel?.id ?? null, { name, hostname, token })
     setToken("")
-    await onSaved()
+    await onSaved(id)
   })
   return (
     <form className="flex flex-col gap-4" onSubmit={form.submit}>
@@ -114,7 +115,6 @@ export function TunnelDetails({ tunnel, onDone }: { tunnel: Tunnel; onDone: () =
       {live.hostname && <TestTunnel tunnel={live} />}
       <TunnelForm
         tunnel={tunnel}
-        count={tunnels.length}
         onSaved={async () => {
           onDone()
           await reload()
@@ -135,7 +135,7 @@ export function AccountForm({ source, onDone }: { source: Source; onDone: () => 
   const { status, reload, open } = useWorkspace()
   const tunnels = status?.tunnels ?? []
   const [name, setName] = useState(source.name)
-  const [tunnel, setTunnel] = useState(String(tunnelOf(source, tunnels)?.id ?? ""))
+  const [tunnel, setTunnel] = useState(String(tunnelOf(source, tunnels, status?.sources ?? [])?.id ?? ""))
   const form = useSubmit(async () => {
     await api.admin.updateSource(source.id, { name, tunnel: tunnel ? Number(tunnel) : null })
     onDone()
@@ -184,7 +184,7 @@ export function AccountForm({ source, onDone }: { source: Source; onDone: () => 
 /** The secret exists only once, so it is turned into code that is ready to paste right away. */
 export function SecretResult({ source, secret }: { source: Source; secret: string }) {
   const { status } = useWorkspace()
-  const host = tunnelOf(source, status?.tunnels ?? [])?.hostname ?? ""
+  const host = tunnelOf(source, status?.tunnels ?? [], status?.sources ?? [])?.hostname ?? ""
   return (
     <div className="flex flex-col gap-4 text-sm">
       <div className="flex items-center justify-between gap-2 rounded-lg border p-3">

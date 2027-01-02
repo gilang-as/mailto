@@ -24,7 +24,7 @@ function journey({ tunnels = [], sources = [], storage }: Status, ready: boolean
       title: "Cloudflare",
       what: tr("Receives mail from senders"),
       tone: seen > 0 ? "ok" : "off",
-      state: sources.length === 0 ? tr("No accounts yet") : seen === 0 ? tr("Waiting for the first email") : tr("{0} of {1} accounts connected", seen, sources.length),
+      state: sources.length === 0 ? tr("No accounts yet") : seen === 0 ? tr("Setup is not finished") : tr("{0} of {1} accounts connected", seen, sources.length),
     },
     {
       icon: WaypointsIcon,
@@ -84,9 +84,15 @@ export function SettingsOverview() {
 
   const seen = status.sources.some((s) => !neverSeen(s))
   const setup: { title: string; text: string; done: boolean; section: Section; arg?: string }[] = [
-    { title: tr("Connect a domain"), text: tr("Guided step by step in Cloudflare."), done: data.domains.length > 0 && status.tunnels.length > 0, section: "connect", arg: data.domains[0]?.name },
-    { title: tr("Add people and their addresses"), text: tr("Only registered addresses receive mail."), done: addresses > 0, section: "workspace" },
-    { title: tr("Receive the first email"), text: tr("Done when Cloudflare contacts Mailto for the first time."), done: seen, section: "connect", arg: data.domains[0]?.name },
+    {
+      title: tr("Add a Cloudflare account"),
+      text: tr("Its tunnel and Worker, guided step by step."),
+      done: seen,
+      section: "connect",
+      arg: status.sources[0] ? `setup:${status.sources[0].id}` : "new",
+    },
+    { title: tr("Add a domain"), text: tr("With the addresses that receive mail."), done: data.domains.length > 0 && addresses > 0, section: "connect", arg: data.domains[0]?.name },
+    { title: tr("Receive the first email"), text: tr("Turn on the domain in Cloudflare, then send a test email."), done: data.last_mail !== null, section: "connect", arg: data.domains[0]?.name },
   ]
   const ready = isReady(status, data, people)
   const next = setup.find((s) => !s.done)

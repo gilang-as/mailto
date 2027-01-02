@@ -41,8 +41,8 @@ It **cannot send or reply**. Use it for the addresses you only need to read: `sa
 | ![Charts for received mail, busy hours, security and storage](docs/images/screenshots/detail.png) | ![Shared addresses and their members](docs/images/screenshots/groups.png) |
 | **Map of who reads what** | **People** |
 | ![Map linking accounts, domains, addresses and people](docs/images/screenshots/map.png) | ![People with their roles and addresses](docs/images/screenshots/people.png) |
-| **Connect a domain** | **Tunnels** |
-| ![Guided steps for connecting a domain](docs/images/screenshots/connect.png) | ![Tunnels and Cloudflare accounts with reconnect, edit, stop, log and delete](docs/images/screenshots/tunnels.png) |
+| **Guided setup** | **Cloudflare** |
+| ![Guided steps for setting up a Cloudflare account](docs/images/screenshots/connect.png) | ![Each Cloudflare account with its tunnel, Worker and domains](docs/images/screenshots/cloudflare.png) |
 | **Two-step verification** | **Dark theme** |
 | ![Setting up two-step verification with a QR code](docs/images/screenshots/two-step.png) | ![Inbox in the dark theme](docs/images/screenshots/dark.png) |
 
@@ -137,22 +137,34 @@ cat data/setup-code.txt
 Open <http://localhost:8788> and create the super admin. This page works only once. On a remote server, forward the port first:
 `ssh -N -L 8788:127.0.0.1:8788 user@server`.
 
-### 2. Connect a domain
+### 2. Connect Cloudflare
 
-Click **Connect your first domain**. The app walks you through each step and prepares the values to paste:
+Everything is under **Manage workspace > Cloudflare**, from top to bottom: an account, then the tunnel, Worker and domains inside it.
 
-| Step | In Cloudflare | How often |
-|---|---|---|
-| Tunnel | Create a tunnel. Paste its install command into Mailto **instead of running it** | Once per Cloudflare account |
-| Account | Create a VPC Service to `localhost:8787`, an empty R2 bucket, an empty D1 database and a Worker, then paste the code Mailto prepared | Once per Cloudflare account |
-| Domain | Enable Email Routing and send the catch-all to the Worker | Once per domain |
+```
+Cloudflare account      set up once, 5 steps
+├─ Tunnel               the way to your server
+├─ Worker               receives mail and passes it on
+└─ Domains              3 steps for each one
+```
 
-The VPC Service is a private route: the Worker reaches your server through the tunnel, and the tunnel has **no public address**. Cloudflare has
-[Workers VPC](https://developers.cloudflare.com/workers-vpc/) in beta, where it is free. If you prefer a public address, choose **Use a public address instead** in the guide and
-publish `mail-in.example.com` to `http://127.0.0.1:8787`. Only mail delivery answers there, and only with the secret; your inbox does not. One tunnel can then serve several accounts.
+**First, click Add Cloudflare account.** The guide shows every step with pictures and prepares the values to paste:
 
-Register your addresses in Mailto before you switch on the catch-all, because mail to unregistered addresses is rejected.
-Changing a domain's MX records moves **all** of its mail, so do not do this on a domain that still uses another mail provider.
+1. **Add a tunnel.** Create one in Cloudflare and paste its install command into Mailto **instead of running it**.
+2. **Open the route.** Create a VPC Service named `mailto` for that tunnel, host `localhost`, HTTP port `8787`.
+3. **Create the storage.** An empty R2 bucket, `mailto-pending`, and an empty D1 database, `mailto-queue`.
+4. **Create the Worker.** Name it `mailto-inbound` and add three bindings: `BUCKET`, `DB` and `MAILTO`.
+5. **Deploy the Worker.** Paste the code Mailto prepared and add two schedules. Mailto shows when the Worker is connected.
+
+**Then click Add domain** inside that account, and repeat this for every domain:
+
+1. **Add addresses.** Mail to an address that is not in Mailto is rejected, so do this first.
+2. **Turn on the domain.** Enable Email Routing and send the catch-all to the Worker. This moves **all** mail of the domain, so do not do it on a domain that still uses another mail provider.
+3. **Send a test email.**
+
+The tunnel has **no public address**: the VPC Service is a private route that only your Worker can use. [Workers VPC](https://developers.cloudflare.com/workers-vpc/) is in beta and
+free for now. If you prefer a public address, choose **Use a public address instead** in step 2 and publish `mail-in.example.com` to `http://127.0.0.1:8787`. Only mail
+delivery answers there, and only with the secret; your inbox does not. One tunnel can then serve several accounts.
 
 <details>
 <summary>Set up the Worker with Wrangler instead of the dashboard</summary>

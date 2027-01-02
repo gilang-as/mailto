@@ -102,18 +102,18 @@ async fn main() -> Result<()> {
     let (stop, stopped) = watch::channel(false);
     let vault = connections::Vault::new(&config.s3.secret_key);
     if db.import_config(&vault, &config).await? {
-        tracing::info!("the tunnels and accounts from config.toml were moved to Tunnels");
+        tracing::info!("the tunnels and accounts from config.toml were moved to Manage workspace > Cloudflare");
     }
     db.link_old_domains().await?;
     let tunnels = tunnel::Tunnels::new(config.cloudflared.clone(), stopped.clone());
     let saved = db.tunnels(&vault).await?;
     for name in connections::ignored(&config, &saved, &db.sources().await?) {
-        tracing::warn!("{name} in config.toml is ignored. Manage it in Tunnels");
+        tracing::warn!("{name} in config.toml is ignored. Manage it in Manage workspace > Cloudflare");
     }
     for t in saved.into_iter().filter(|t| t.enabled) {
         match t.token {
             Some(token) => tunnels.start(t.id, t.name, token).await,
-            None => tracing::error!("the token of tunnel {} cannot be opened because the S3 keys changed. Paste it again in Tunnels", t.name),
+            None => tracing::error!("the token of tunnel {} cannot be opened because the S3 keys changed. Paste it again in Manage workspace > Cloudflare", t.name),
         }
     }
 
