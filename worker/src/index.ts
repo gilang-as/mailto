@@ -1,4 +1,4 @@
-import { handleEmail, prepareDatabase, retryDue, requeueOrphans, type Env } from "./relay";
+import { handleEmail, ping, prepareDatabase, retryDue, requeueOrphans, type Env } from "./relay";
 
 export default {
   async email(message, env, ctx) {
@@ -11,6 +11,6 @@ export default {
   async scheduled(controller, env) {
     await prepareDatabase(env);
     if (controller.cron === "17 * * * *") await requeueOrphans(env);
-    else await retryDue(env);
+    else await Promise.all([ping(env), retryDue(env)]);
   },
 } satisfies ExportedHandler<Env>;

@@ -59,6 +59,12 @@ test("copy, paste, then mail arrives; new code replaces the old", async () => {
   const inbox = async () => (await boss.get("/api/messages")).body.messages?.length ?? (await boss.get("/api/messages")).body.length
 
   const first = await paste(made.secret)
+  // Before the first email, the schedule already shows that the Worker is installed, and nothing counts as rejected.
+  const seen = async () => (await boss.get("/api/status")).body.sources[0].last_seen
+  expect(await seen()).toBeNull()
+  await first.scheduled({ cron: "* * * * *" }, env)
+  expect(await seen()).toBeGreaterThan(0)
+  expect((await boss.get("/api/admin/workspaces")).body[0].days.every((d: any) => d.rejected === 0)).toBe(true)
   expect(await receive(first, "cs@domainku.com")).toBe("")
   expect(await receive(first, "random@domainku.com")).toBe("Address not found")
   expect(await inbox()).toBe(1)

@@ -145,6 +145,26 @@ async function unregistered(env: Env, to: string): Promise<boolean> {
   return false;
 }
 
+/**
+ * Tells the server every minute that this Worker is installed, so the setup guide does not have to wait for the first email.
+ * Older servers answer 400, which is just as good: they recognize the secret first.
+ */
+export async function ping(env: Env): Promise<void> {
+  try {
+    const target = targets(env)[0]!;
+    const res = await send(env, target, new URL("check", target.url).href, {
+      method: "POST",
+      headers: { ...authHeaders(target), "content-type": "application/json" },
+      body: JSON.stringify({ ping: true }),
+      redirect: "manual",
+      signal: AbortSignal.timeout(CHECK_TIMEOUT_MS),
+    });
+    await res.body?.cancel();
+  } catch {
+    // Mail has its own retries.
+  }
+}
+
 /** During the lease, no other process takes the same row. */
 function leaseMs(env: Env): number {
   let count = 1;

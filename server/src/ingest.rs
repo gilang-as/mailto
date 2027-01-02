@@ -92,7 +92,8 @@ fn parse_meta(headers: &HeaderMap) -> Option<Meta> {
 
 #[derive(Deserialize)]
 struct Check {
-    to: String,
+    /// Empty for the sign of life the Worker sends every minute. `authenticate` has recorded it by then.
+    to: Option<String>,
 }
 
 /// The Worker asks this before accepting mail, so unregistered addresses are rejected on the spot.
@@ -104,9 +105,9 @@ async fn check(State(state): State<Arc<Ingest>>, headers: HeaderMap, body: Body)
     let Some(b) = to_bytes(body, 4096).await.ok().and_then(|b| serde_json::from_slice::<Check>(&b).ok()) else {
         return fail(StatusCode::BAD_REQUEST, "invalid request");
     };
-    link(&state.db, &source, &b.to).await;
-    let to = b.to.clone();
-    match state.db.accepts(b.to).await {
+    let Some(to) = b.to else { return (StatusCode::OK, Json(json!({ "ok": true }))) };
+    link(&state.db, &source, &to).await;
+    match state.db.accepts(to.clone()).await {
         Ok(known) => {
             if !known {
                 state.db.count_rejected(&to).await;

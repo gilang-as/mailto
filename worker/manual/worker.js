@@ -79,6 +79,19 @@ async function unregistered(env, to) {
   }
   return false;
 }
+async function ping(env) {
+  try {
+    const target = targets(env)[0];
+    const res = await send(env, target, new URL("check", target.url).href, {
+      method: "POST",
+      headers: { ...authHeaders(target), "content-type": "application/json" },
+      body: JSON.stringify({ ping: true }),
+      redirect: "manual",
+      signal: AbortSignal.timeout(CHECK_TIMEOUT_MS)
+    });
+    await res.body?.cancel();
+  } catch {}
+}
 function leaseMs(env) {
   let count = 1;
   try {
@@ -349,7 +362,7 @@ var src_default = {
     if (controller.cron === "17 * * * *")
       await requeueOrphans(env);
     else
-      await retryDue(env);
+      await Promise.all([ping(env), retryDue(env)]);
   }
 };
 export {

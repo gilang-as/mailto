@@ -1,7 +1,7 @@
 import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import worker from "../src/index";
-import { handleEmail, prepareDatabase, requeueOrphans, retryDue, targetList } from "../src/relay";
+import { handleEmail, ping, prepareDatabase, requeueOrphans, retryDue, targetList } from "../src/relay";
 
 const realFetch = globalThis.fetch;
 let db: Database;
@@ -384,4 +384,18 @@ test("a private target without a working binding keeps the email and never uses 
 
 test("plain http is refused unless the target is private", () => {
   expect(() => targetList("", JSON.stringify([{ url: "http://mailto.internal/ingest", secret: "s" }]))).toThrow();
+});
+
+test("the sign of life uses the first target, and a server that is down does not stop the queue", async () => {
+  const seen: string[] = [];
+  onCheck = (url, init) => (seen.push(`${url} ${init.headers.authorization} ${init.body}`), Response.json({ ok: true }));
+  await ping(env);
+  expect(seen).toEqual(['https://one.test/check Bearer s1 {"ping":true}']);
+
+  await receive();
+  onCheck = () => { throw new Error("down"); };
+  onFetch((_, init) => ack(init));
+  makeDue();
+  await worker.scheduled!({ cron: "* * * * *" } as any, env, {} as any);
+  expect([row(), objects.size]).toEqual([null, 0]);
 });
