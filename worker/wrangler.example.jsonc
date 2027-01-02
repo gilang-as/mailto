@@ -17,6 +17,9 @@
       "database_id": "ISI_DATABASE_ID"
     }
   ],
+  // Private route to the server, without a public address for the tunnel. The ID comes from
+  // `wrangler vpc service create mailto --type http --tunnel-id ... --hostname localhost --http-port 8787`
+  // "vpc_services": [{ "binding": "MAILTO", "service_id": "ISI_SERVICE_ID" }],
   // Emails per minute while emptying the queue. Safe for the subrequest limit of the free plan.
   "vars": {
     "BATCH_SIZE": "5",

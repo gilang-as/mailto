@@ -1,6 +1,8 @@
 export interface Env {
   DB: D1Database;
   BUCKET: R2Bucket;
+  /** VPC Service that leads through the tunnel to the server, for targets with `vpc`. The tunnel then needs no public address. */
+  MAILTO?: Fetcher;
   /** Secret JSON: Target[], for those who install with Wrangler. The code copied from Mailto already carries its own. */
   TARGETS?: string;
   BATCH_SIZE?: string;
@@ -16,6 +18,8 @@ export interface Env {
 export interface Target {
   /** The ingest URL through the tunnel, e.g. https://mail-in.example.com/ingest */
   url: string;
+  /** Send through the MAILTO binding. Only the path of `url` matters then, the VPC Service decides where it goes. */
+  vpc?: boolean;
   /** The same as `secret` under [[sources]] in the local server's config.toml */
   secret: string;
   accessClientId?: string;
@@ -88,10 +92,19 @@ function parseTargets(text: string): Target[] {
   const list = JSON.parse(text) as Target[];
   if (!Array.isArray(list) || list.length === 0) throw new Error("TARGETS is empty");
   for (const t of list) {
-    // http is only for local tests; the secret must not cross a network unencrypted
-    if (!/^(https:\/\/|http:\/\/127\.0\.0\.1[:/])/.test(t.url ?? "") || !t.secret) throw new Error("TARGETS: an https url and a secret are required");
+    // http is only for local tests and for the VPC binding, which stays inside the encrypted tunnel;
+    // the secret must not cross a network unencrypted
+    const safe = t.vpc === true ? /^https?:\/\// : /^(https:\/\/|http:\/\/127\.0\.0\.1[:/])/;
+    if (!safe.test(t.url ?? "") || !t.secret) throw new Error("TARGETS: an https url and a secret are required");
   }
   return list;
+}
+
+/** Never falls back to the internet: a `vpc` target without its binding is an error, so the email waits in the queue. */
+function send(env: Env, target: Target, url: string, init: RequestInit): Promise<Response> {
+  if (!target.vpc) return fetch(url, init);
+  if (!env.MAILTO) throw new Error("the VPC Service binding MAILTO is missing");
+  return env.MAILTO.fetch(url, init);
 }
 
 function authHeaders(target: Target): Record<string, string> {
@@ -116,7 +129,7 @@ async function unregistered(env: Env, to: string): Promise<boolean> {
   }
   for (const target of list) {
     try {
-      const res = await fetch(new URL("check", target.url).href, {
+      const res = await send(env, target, new URL("check", target.url).href, {
         method: "POST",
         headers: { ...authHeaders(target), "content-type": "application/json" },
         body: JSON.stringify({ to }),
@@ -360,7 +373,7 @@ async function deliver(env: Env, row: QueueRow, raw?: ArrayBuffer): Promise<Outc
   const errors: string[] = [];
   let rejected = false;
   for (const target of list) {
-    const result = await post(target, row, raw, rulesVersion);
+    const result = await post(env, target, row, raw, rulesVersion);
     if (result.kind === "delivered") return result;
     rejected ||= result.kind === "rejected";
     errors.push(`${new URL(target.url).host}: ${result.error}`);
@@ -368,7 +381,7 @@ async function deliver(env: Env, row: QueueRow, raw?: ArrayBuffer): Promise<Outc
   return { kind: rejected ? "rejected" : "unreachable", error: errors.join("; ").slice(0, 1000) };
 }
 
-async function post(target: Target, row: QueueRow, raw: ArrayBuffer, rulesVersion: number): Promise<Outcome> {
+async function post(env: Env, target: Target, row: QueueRow, raw: ArrayBuffer, rulesVersion: number): Promise<Outcome> {
   const headers: Record<string, string> = {
     ...authHeaders(target),
     "content-type": "message/rfc822",
@@ -388,7 +401,7 @@ async function post(target: Target, row: QueueRow, raw: ArrayBuffer, rulesVersio
   let reply: { ok?: boolean; id?: string; size?: number; error?: string; rules?: Rules };
   try {
     // redirect manual: the Access login page must not count as success
-    const res = await fetch(target.url, {
+    const res = await send(env, target, target.url, {
       method: "POST",
       headers,
       body: raw,

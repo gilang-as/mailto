@@ -37,11 +37,11 @@ export function TunnelForm({ tunnel, count, onSaved }: { tunnel: Tunnel | null; 
         autoComplete="off"
         required={!tunnel}
       />
-      {/* A new tunnel has no address yet: it is created in Cloudflare after the tunnel, and TunnelAddress asks for it. */}
+      {/* Optional: without an address the Worker comes in through a VPC Service, see CloudflareGuide. */}
       {tunnel && (
         <Field
           label={tr("Tunnel address")}
-          hint={tr("The address you created in the tunnel's Routes tab.")}
+          hint={tr("Leave empty for the private route. Only needed if you made a public address in the tunnel's Routes tab.")}
           placeholder={tr("mail-in.example.com")}
           value={hostname}
           onChange={(e) => setHostname(e.target.value)}
@@ -54,52 +54,6 @@ export function TunnelForm({ tunnel, count, onSaved }: { tunnel: Tunnel | null; 
       <FormError>{form.error}</FormError>
       <Button type="submit" disabled={form.busy}>
         {tunnel ? tr("Save") : tr("Connect")}
-      </Button>
-    </form>
-  )
-}
-
-/** The step after adding a tunnel: the address the Worker sends mail to. */
-export function TunnelAddress({ tunnel, onSaved }: { tunnel: Tunnel; onSaved: () => Promise<void> }) {
-  const [hostname, setHostname] = useState("")
-  const form = useSubmit(async () => {
-    await api.admin.saveTunnel(tunnel.id, { name: tunnel.name, hostname: cleanHost(hostname), token: "" })
-    await onSaved()
-  })
-  return (
-    <form className="flex flex-col gap-3 rounded-xl border p-4 text-sm" onSubmit={form.submit}>
-      <div className="flex items-start gap-3">
-        <StatusIcon tone="todo" className="size-6" />
-        <div>
-          <h3 className="font-medium">{tr("One step left: give this tunnel an address")}</h3>
-          <p className="text-muted-foreground">{tr("Cloudflare sends mail to this address.")}</p>
-        </div>
-      </div>
-      <ol className="flex list-decimal flex-col gap-1 pl-5 marker:text-muted-foreground">
-        <li>
-          {tr("In Cloudflare, open the tunnel, tab ")}<strong>Routes › Add route › Published application</strong>.
-        </li>
-        <li>
-          {tr("Enter a one-level subdomain, for example ")}<code>mail-in</code>{tr(", then choose your domain.")}
-        </li>
-        <li>
-          Service URL: <code>http://127.0.0.1:8787</code>
-        </li>
-        <li>{tr("Enter the address you just created:")}</li>
-      </ol>
-      <Field
-        label={tr("Tunnel address")}
-        placeholder={tr("mail-in.example.com")}
-        value={hostname}
-        onChange={(e) => setHostname(e.target.value)}
-        autoCapitalize="none"
-        autoComplete="off"
-        spellCheck={false}
-        required
-      />
-      <FormError>{form.error}</FormError>
-      <Button type="submit" className="w-fit" disabled={form.busy}>
-        {tr("Save")}
       </Button>
     </form>
   )
@@ -239,7 +193,7 @@ export function SecretResult({ source, secret }: { source: Source; secret: strin
       {!known && (
         <Field
           label={tr("Tunnel address")}
-          hint={tr("Needed to prepare the code.")}
+          hint={tr("Leave empty if the Worker has a VPC Service with the variable name MAILTO.")}
           placeholder={tr("mail-in.example.com")}
           value={host}
           onChange={(e) => setHost(e.target.value)}
@@ -248,12 +202,13 @@ export function SecretResult({ source, secret }: { source: Source; secret: strin
           spellCheck={false}
         />
       )}
-      {clean && (
-        <div className="flex items-center justify-between gap-2 rounded-lg border p-3">
-          <span className="font-medium">{tr("Worker code")}</span>
-          <CopyButton text={workerCode(clean, secret)} />
-        </div>
-      )}
+      <div className="flex items-center justify-between gap-2 rounded-lg border p-3">
+        <span>
+          <span className="block font-medium">{tr("Worker code")}</span>
+          <span className="block text-xs text-muted-foreground wrap-anywhere">{clean ? tr("Sends mail to {0}", clean) : tr("Sends mail through the private route")}</span>
+        </span>
+        <CopyButton text={workerCode(clean, secret)} />
+      </div>
       <ol className="flex list-decimal flex-col gap-1 pl-5 marker:text-muted-foreground">
         <li>{tr("In Cloudflare, open the Worker mailto-inbound.")}</li>
         <li>

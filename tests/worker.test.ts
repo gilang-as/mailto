@@ -43,9 +43,9 @@ test("copy, paste, then mail arrives; new code replaces the old", async () => {
     realFetch(typeof url === "string" ? url.replace("https://mail-in.domainku.com", server.ingest) : url, init)) as typeof fetch
 
   const code = readFileSync(join(import.meta.dir, "../worker/manual/worker.js"), "utf8")
-  const paste = async (secret: string) => {
+  const paste = async (secret: string, host = "mail-in.domainku.com") => {
     const file = join(server.dir, `worker-${crypto.randomUUID()}.mjs`)
-    writeFileSync(file, fillWorker(code, "mail-in.domainku.com", secret))
+    writeFileSync(file, fillWorker(code, host, secret))
     return (await import(file)).default
   }
   const receive = async (worker: any, to: string) => {
@@ -68,8 +68,15 @@ test("copy, paste, then mail arrives; new code replaces the old", async () => {
   expect(await inbox()).toBe(2)
   expect(await receive(await paste(renewed.secret), "cs@domainku.com")).toBe("")
   expect(await inbox()).toBe(3)
+  // The private route: no hostname, only the VPC Service binding.
+  const route = { MAILTO: { fetch: (url: string, init: any) => realFetch(url.replace("http://mailto.internal", server.ingest), init) } }
+  Object.assign(env, route)
+  const hidden = await paste(renewed.secret, "")
+  expect(await receive(hidden, "cs@domainku.com")).toBe("")
+  expect(await receive(hidden, "random@domainku.com")).toBe("Address not found")
+  expect(await inbox()).toBe(4)
   // Once the new one is used, the old code stops working: its mail waits in the queue and is not lost.
   await receive(first, "cs@domainku.com")
-  expect(await inbox()).toBe(3)
+  expect(await inbox()).toBe(4)
   expect([db.query("SELECT count(*) n FROM queue").get(), files.size]).toEqual([{ n: 1 }, 1])
 })

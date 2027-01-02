@@ -5,7 +5,7 @@ import { CopyButton } from "@/components/copy-button"
 import { Field, FormError } from "@/components/field"
 import { GuideScene, type Frame } from "@/components/guide-scene"
 import { TestTunnel, TunnelForm } from "@/components/connection-forms"
-import { StatusIcon } from "@/components/settings-parts"
+import { SELECT, StatusIcon } from "@/components/settings-parts"
 import { Button } from "@/components/ui/button"
 import { useSubmit } from "@/hooks/use-submit"
 import { useWorkspace } from "@/hooks/use-workspace"
@@ -102,6 +102,40 @@ function HostForm({ tunnel, host, onHost, onChanged }: { tunnel: Tunnel | undefi
   )
 }
 
+/** A VPC Service only reaches a tunnel in its own Cloudflare account, so each account needs its own. */
+function TunnelChoice({ source, tunnel, tunnels }: { source: Source; tunnel: Tunnel | undefined; tunnels: Tunnel[] }) {
+  const { reload, open } = useWorkspace()
+  const [error, setError] = useState("")
+  const choose = async (id: number) => {
+    setError("")
+    try {
+      await api.admin.updateSource(source.id, { name: source.name, tunnel: id })
+      await reload()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    }
+  }
+  return (
+    <div className="flex flex-col gap-3 rounded-xl border p-4 text-sm">
+      <label className="flex flex-col gap-1.5 font-medium">
+        {tr("Tunnel in the account {0}", source.name)}
+        <select className={SELECT} value={tunnel?.id ?? ""} onChange={(e) => void choose(Number(e.target.value))}>
+          {tunnels.map((t) => (
+            <option key={t.id} value={t.id}>
+              {t.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      <p className="text-muted-foreground">{tr("The tunnel must be in the same Cloudflare account as this domain. If it is not there yet, add one from that account.")}</p>
+      <FormError>{error}</FormError>
+      <Button type="button" variant="outline" className="w-fit" onClick={() => open({ kind: "tunnel" })}>
+        <PlusIcon /> {tr("Add tunnel")}
+      </Button>
+    </div>
+  )
+}
+
 function SecretForm({ source, onSecret }: { source: Source; onSecret: (v: string) => void }) {
   const { reload } = useWorkspace()
   const form = useSubmit(async () => {
@@ -170,20 +204,32 @@ export function CloudflareGuide(props: { domain: DomainInfo; source: Source; sec
   const host = typed ?? tunnel?.hostname ?? ""
   const hostname = cleanHost(host)
   const domain = props.domain.name
+  /** A tunnel without an address is reached privately, through a VPC Service. */
+  const [wantsPublic, setWantsPublic] = useState(false)
+  const isPublic = wantsPublic || !!tunnel?.hostname
   const connected = tunnels.filter(isUp).map((t) => t.name)
   const hostForm = <HostForm tunnel={tunnel} host={host} onHost={setHost} onChanged={onChanged} />
   // Decided once when it opens, so steps do not disappear as soon as they are done.
   const [skip] = useState(() => [
     ...(tunnel && isUp(tunnel) ? ["tunnel", "token", ...(tunnel.hostname ? ["route"] : [])] : []),
-    ...(!neverSeen(source) ? ["r2", "d1", "worker", "bindings", "code", "cron"] : []),
+    ...(!neverSeen(source) ? ["vpc", "r2", "d1", "worker", "bindings", "code", "cron"] : []),
   ])
+
+  const go = (id: string) => {
+    setCurrent(id)
+    // Wait for the new step to show, then start at its heading.
+    requestAnimationFrame(() => {
+      heading.current?.focus({ preventScroll: true })
+      heading.current?.scrollIntoView({ block: "start" })
+    })
+  }
 
   const all: Step[] = [
     {
       id: "tunnel",
       group: tr("Tunnel##short"),
       title: tr("Create a tunnel"),
-      why: tr("A tunnel is the way from Cloudflare to this server, without opening a port. One tunnel is enough for all accounts."),
+      why: tr("A tunnel is the way from Cloudflare to this server, without opening a port. Each Cloudflare account has its own."),
       link: "https://dash.cloudflare.com/?to=/:account/tunnels",
       todo: [
         <>{tr("Open ")}<B>Networking › Tunnels</B>{tr(", click ")}<B>Create Tunnel</B>.</>,
@@ -229,9 +275,58 @@ export function CloudflareGuide(props: { domain: DomainInfo; source: Source; sec
         <>
           <Snippet label="Service URL" text="http://127.0.0.1:8787" />
           {hostForm}
+          {wantsPublic && !tunnel?.hostname && (
+            <Button
+              type="button"
+              variant="link"
+              className="h-auto w-fit p-0"
+              onClick={() => {
+                setWantsPublic(false)
+                go("vpc")
+              }}
+            >
+              {tr("Use the private route instead")}
+            </Button>
+          )}
         </>
       ),
       check: <>{tr("Save the address, then click ")}<B>{tr("Test tunnel")}</B>{tr(". It should succeed.")}</>,
+    },
+    {
+      id: "vpc",
+      group: tr("Account"),
+      title: tr("Create a private route to Mailto"),
+      why: tr("A VPC Service lets the Worker reach this server through the tunnel, without a public address. It is free while Cloudflare has it in beta."),
+      link: "https://dash.cloudflare.com/?to=/:account/workers/vpc",
+      todo: [
+        <>{tr("Open ")}<B>Workers VPC</B>{tr(", tab ")}<B>Services</B>{tr(", click ")}<B>Create</B>.</>,
+        <>{tr("Name it ")}<Code>mailto</Code>{tr(" and choose the tunnel ")}{tunnel ? <B>{tunnel.name}</B> : tr("you added to Mailto")}.</>,
+        <>Host <Code>localhost</Code>{tr(", type ")}<B>HTTP</B>{tr(", HTTP port ")}<Code>8787</Code>{tr(". Not 8788, because that is your inbox.")}</>,
+        <>{tr("Click ")}<B>Create service</B>.</>,
+      ],
+      frames: [
+        { menu: ["Workers VPC", "Services"], parts: [{ as: "tab", text: "Services" }, { as: "button", text: "Create", hit: true }], caption: tr("In the Services tab, click Create.") },
+        { menu: ["Workers VPC", "Services"], parts: [{ as: "input", text: "Name", value: "mailto", hit: true }, { as: "input", text: "Tunnel", value: tunnel?.name ?? "mailto" }], caption: tr("Enter a name and choose the tunnel.") },
+        { menu: ["Workers VPC", "Services"], parts: [{ as: "input", text: "Host or IP address", value: "localhost", hit: true }, { as: "input", text: "HTTP port", value: "8787" }, { as: "button", text: "Create service" }], caption: tr("Host localhost, port 8787, then create it.") },
+      ],
+      extra: (
+        <>
+          <Snippet label="Host" text="localhost" />
+          <Snippet label="HTTP port" text="8787" />
+          {tunnels.length > 0 && <TunnelChoice source={source} tunnel={tunnel} tunnels={tunnels} />}
+          <Button
+            type="button"
+            variant="link"
+            className="h-auto w-fit p-0"
+            onClick={() => {
+              setWantsPublic(true)
+              go("route")
+            }}
+          >
+            {tr("Use a public address instead")}
+          </Button>
+        </>
+      ),
     },
     {
       id: "r2",
@@ -287,25 +382,33 @@ export function CloudflareGuide(props: { domain: DomainInfo; source: Source; sec
     {
       id: "bindings",
       group: tr("Account"),
-      title: tr("Connect R2 and D1"),
-      why: tr("So the Worker can use that bucket and database."),
+      title: isPublic ? tr("Connect R2 and D1") : tr("Connect R2, D1 and the private route"),
+      why: isPublic ? tr("So the Worker can use that bucket and database.") : tr("So the Worker can use that bucket and database, and reach this server."),
       todo: [
         <>{tr("In the Worker, open the tab ")}<B>Bindings › Add binding</B>.</>,
         <>{tr("Choose ")}<B>R2 bucket</B>. Variable name <Code>BUCKET</Code>, bucket <Code>mailto-pending</Code>.</>,
         <>{tr("Add another one, choose ")}<B>D1 database</B>. Variable name <Code>DB</Code>, database <Code>mailto-queue</Code>.</>,
-      ],
+        !isPublic && (
+          <>{tr("Add another one, choose ")}<B>VPC Service</B>{tr(", not VPC Network")}. Variable name <Code>MAILTO</Code>, service <Code>mailto</Code>.</>
+        ),
+      ].filter(Boolean),
       frames: [
         { menu: ["Workers & Pages", "mailto-inbound"], parts: [{ as: "tab", text: "Bindings" }, { as: "button", text: "Add binding", hit: true }], caption: tr("In the Bindings tab, click Add binding.") },
         { menu: ["Workers & Pages", "mailto-inbound"], parts: [{ as: "text", text: "R2 bucket" }, { as: "input", text: "Variable name", value: "BUCKET", hit: true }, { as: "input", text: "R2 bucket", value: "mailto-pending" }], caption: tr("BUCKET, all capitals.") },
         { menu: ["Workers & Pages", "mailto-inbound"], parts: [{ as: "text", text: "D1 database" }, { as: "input", text: "Variable name", value: "DB", hit: true }, { as: "input", text: "D1 database", value: "mailto-queue" }], caption: tr("Repeat for DB.") },
-        { menu: ["Workers & Pages", "mailto-inbound"], parts: [{ as: "tab", text: "Bindings" }, { as: "row", text: "BUCKET", value: "mailto-pending" }, { as: "row", text: "DB", value: "mailto-queue" }], caption: tr("You should end up with these two rows.") },
+        ...(isPublic
+          ? []
+          : [{ menu: ["Workers & Pages", "mailto-inbound"], parts: [{ as: "text" as const, text: "VPC Service" }, { as: "input" as const, text: "Variable name", value: "MAILTO", hit: true }, { as: "input" as const, text: "VPC service", value: "mailto" }], caption: tr("And for MAILTO.") }]),
+        { menu: ["Workers & Pages", "mailto-inbound"], parts: [{ as: "tab", text: "Bindings" }, { as: "row", text: "BUCKET", value: "mailto-pending" }, { as: "row", text: "DB", value: "mailto-queue" }, ...(isPublic ? [] : [{ as: "row" as const, text: "MAILTO", value: "mailto" }])], caption: isPublic ? tr("You should end up with these two rows.") : tr("You should end up with these three rows.") },
       ],
     },
     {
       id: "code",
       group: tr("Account"),
       title: tr("Paste the Worker code"),
-      why: tr("This code already contains the tunnel address and the secret for this account, so there is nothing else to fill in."),
+      why: isPublic
+        ? tr("This code already contains the tunnel address and the secret for this account, so there is nothing else to fill in.")
+        : tr("This code already contains the secret for this account, so there is nothing else to fill in."),
       todo: [
         <>{tr("In the Worker, click ")}<B>Edit code</B>.</>,
         <>{tr("Delete ")}<B>{tr("everything")}</B>{tr(" in it, then paste the code from the button below.")}</>,
@@ -316,11 +419,11 @@ export function CloudflareGuide(props: { domain: DomainInfo; source: Source; sec
         { menu: ["mailto-inbound", "Edit code"], parts: [{ as: "code", text: 'return new Response("Hello World!")', hit: true }], caption: tr("Select all, then delete.") },
         { menu: ["mailto-inbound", "Edit code"], parts: [{ as: "code", text: '// src/relay.ts\nvar PREFIX = "pending/";\n...' }, { as: "button", text: "Deploy", hit: true }], caption: tr("Paste the Mailto code, then Deploy.") },
       ],
-      extra: !hostname ? (
+      extra: isPublic && !hostname ? (
         hostForm
       ) : secret ? (
         <>
-          <Snippet label={tr("Worker code")} text={workerCode(hostname, secret)} hidden />
+          <Snippet label={tr("Worker code")} text={workerCode(isPublic ? hostname : "", secret)} hidden />
           <p role="status" className="text-sm">
             {tr("The code is ready to copy and is only for this account. Do not share it, because it contains a secret.")}
           </p>
@@ -429,6 +532,10 @@ export function CloudflareGuide(props: { domain: DomainInfo; source: Source; sec
             <dd className="text-muted-foreground">{tr("Wrong secret. The Worker runs old code. In Tunnels, choose Worker code on this account, then paste the new one.")}</dd>
             <dt className="font-medium">not an answer from the local server</dt>
             <dd className="text-muted-foreground">{tr("Not an answer from your server. The tunnel is down, the Service URL is wrong, or Access refused it.")}</dd>
+            <dt className="font-medium">binding MAILTO is missing</dt>
+            <dd className="text-muted-foreground">{tr("The Worker has no VPC Service with the variable name MAILTO. Add it in Bindings.")}</dd>
+            <dt className="font-medium">destination_unavailable, connection_refused</dt>
+            <dd className="text-muted-foreground">{tr("The VPC Service cannot reach Mailto. Check that the tunnel is connected, the host is localhost and the port is 8787.")}</dd>
             <dt className="font-medium">{tr("Empty queue")}</dt>
             <dd className="text-muted-foreground">{tr("The mail does not reach the Worker. Check the catch-all.")}</dd>
           </dl>
@@ -437,20 +544,12 @@ export function CloudflareGuide(props: { domain: DomainInfo; source: Source; sec
     },
   ]
 
-  const steps = all.filter((s) => !skip.includes(s.id))
+  const steps = all.filter((s) => !skip.includes(s.id) && s.id !== (isPublic ? "vpc" : "route"))
   const groups = GROUPS.filter((g) => steps.some((s) => s.group === g.name))
   const first = steps.find((s) => !done.includes(s.id)) ?? steps[0]
   const index = Math.max(0, steps.findIndex((s) => s.id === (current ?? first.id)))
   const step = steps[index]
 
-  const go = (id: string) => {
-    setCurrent(id)
-    // Wait for the new step to show, then start at its heading.
-    requestAnimationFrame(() => {
-      heading.current?.focus({ preventScroll: true })
-      heading.current?.scrollIntoView({ block: "start" })
-    })
-  }
   const next = () => {
     save([...new Set([...done, step.id])])
     const following = steps[index + 1]

@@ -35,10 +35,18 @@ function parseTargets(text) {
   if (!Array.isArray(list) || list.length === 0)
     throw new Error("TARGETS is empty");
   for (const t of list) {
-    if (!/^(https:\/\/|http:\/\/127\.0\.0\.1[:/])/.test(t.url ?? "") || !t.secret)
+    const safe = t.vpc === true ? /^https?:\/\// : /^(https:\/\/|http:\/\/127\.0\.0\.1[:/])/;
+    if (!safe.test(t.url ?? "") || !t.secret)
       throw new Error("TARGETS: an https url and a secret are required");
   }
   return list;
+}
+function send(env, target, url, init) {
+  if (!target.vpc)
+    return fetch(url, init);
+  if (!env.MAILTO)
+    throw new Error("the VPC Service binding MAILTO is missing");
+  return env.MAILTO.fetch(url, init);
 }
 function authHeaders(target) {
   const headers = { authorization: `Bearer ${target.secret}` };
@@ -57,7 +65,7 @@ async function unregistered(env, to) {
   }
   for (const target of list) {
     try {
-      const res = await fetch(new URL("check", target.url).href, {
+      const res = await send(env, target, new URL("check", target.url).href, {
         method: "POST",
         headers: { ...authHeaders(target), "content-type": "application/json" },
         body: JSON.stringify({ to }),
@@ -249,7 +257,7 @@ async function deliver(env, row, raw) {
   const errors = [];
   let rejected = false;
   for (const target of list) {
-    const result = await post(target, row, raw, rulesVersion);
+    const result = await post(env, target, row, raw, rulesVersion);
     if (result.kind === "delivered")
       return result;
     rejected ||= result.kind === "rejected";
@@ -257,7 +265,7 @@ async function deliver(env, row, raw) {
   }
   return { kind: rejected ? "rejected" : "unreachable", error: errors.join("; ").slice(0, 1000) };
 }
-async function post(target, row, raw, rulesVersion) {
+async function post(env, target, row, raw, rulesVersion) {
   const headers = {
     ...authHeaders(target),
     "content-type": "message/rfc822",
@@ -273,7 +281,7 @@ async function post(target, row, raw, rulesVersion) {
   let status;
   let reply;
   try {
-    const res = await fetch(target.url, {
+    const res = await send(env, target, target.url, {
       method: "POST",
       headers,
       body: raw,

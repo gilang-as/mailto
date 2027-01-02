@@ -348,3 +348,40 @@ test("the target in the code comes first, TARGETS is still used", () => {
   expect(() => hosts("__MAILTO_TARGETS__")).toThrow("TARGETS is empty");
   expect(() => hosts("__MAILTO_TARGETS__", "broken")).toThrow();
 });
+
+test("a private target goes through the MAILTO binding, also for the address check", async () => {
+  env.TARGETS = JSON.stringify([{ url: "http://mailto.internal/ingest", vpc: true, secret: "s" }]);
+  const seen: string[] = [];
+  env.MAILTO = {
+    fetch: async (url: string, init: any) => {
+      seen.push(`${url} ${init.headers.authorization}`);
+      return url.endsWith("/check") ? Response.json({ ok: true, known: !String(init.body).includes("random") }) : ack(init);
+    },
+  };
+  await receive();
+  expect([row(), objects.size]).toEqual([null, 0]);
+  await handleEmail(mail({ to: "random@domainku.com" }), env);
+  expect(rejected).toBe("Address not found");
+  expect(seen).toEqual(["http://mailto.internal/check Bearer s", "http://mailto.internal/ingest Bearer s", "http://mailto.internal/check Bearer s"]);
+  expect(calls).toEqual([]);
+});
+
+test("a private target without a working binding keeps the email and never uses the internet", async () => {
+  env.TARGETS = JSON.stringify([{ url: "http://mailto.internal/ingest", vpc: true, secret: "s" }]);
+  await receive();
+  expect(row().last_error).toContain("binding MAILTO is missing");
+  env.MAILTO = { fetch: async () => { throw new Error("ProxyError: destination_unavailable"); } };
+  makeDue();
+  await retryDue(env);
+  expect(row().last_error).toContain("destination_unavailable");
+  expect([objects.size, calls]).toEqual([1, []]);
+
+  env.MAILTO = { fetch: async (_: string, init: any) => ack(init) };
+  makeDue();
+  await retryDue(env);
+  expect([row(), objects.size]).toEqual([null, 0]);
+});
+
+test("plain http is refused unless the target is private", () => {
+  expect(() => targetList("", JSON.stringify([{ url: "http://mailto.internal/ingest", secret: "s" }]))).toThrow();
+});

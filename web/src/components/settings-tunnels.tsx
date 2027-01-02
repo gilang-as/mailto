@@ -1,7 +1,7 @@
 import { CodeIcon, CloudIcon, PencilIcon, PlusIcon, RefreshCwIcon, ScrollTextIcon, SquareIcon, Trash2Icon, WaypointsIcon } from "lucide-react"
 import { useState } from "react"
 
-import { deleteTunnel, TestTunnel, TunnelAddress } from "@/components/connection-forms"
+import { deleteTunnel, TestTunnel } from "@/components/connection-forms"
 import { CopyButton } from "@/components/copy-button"
 import { FormError } from "@/components/field"
 import { Panel, StatusIcon, Technical } from "@/components/settings-parts"
@@ -12,7 +12,7 @@ import { useSubmit } from "@/hooks/use-submit"
 import { useWorkspace } from "@/hooks/use-workspace"
 import { api, type Source, type Tunnel } from "@/lib/api"
 import { ago } from "@/lib/format"
-import { isUp, neverSeen, sourceState, tunnelOf, tunnelState } from "@/lib/health"
+import { neverSeen, sourceState, tunnelOf, tunnelState } from "@/lib/health"
 import { tr } from "@/lib/i18n"
 
 function Log({ load }: { load: () => Promise<{ lines: string[] }> }) {
@@ -47,7 +47,7 @@ function TunnelCard({ tunnel: t, sources, tunnels }: { tunnel: Tunnel; sources: 
   })
   const places = t.status?.locations ?? []
   const facts = [
-    [tr("Tunnel address"), t.hostname || tr("Not set")],
+    [tr("Tunnel address"), t.hostname || tr("Private##route")],
     [tr("Connections"), places.length > 0 ? tr("{0} active", places.length) : tr("None")],
     [tr("Cloudflare locations"), [...new Set(places.filter(Boolean))].join(", ") || "-"],
     [tr("Dropped"), tr("{0} time|{0} times", t.status?.restarts ?? 0)],
@@ -112,7 +112,11 @@ function TunnelCard({ tunnel: t, sources, tunnels }: { tunnel: Tunnel; sources: 
         </Button>
       </div>
       <FormError>{restart.error}</FormError>
-      {t.hostname ? <TestTunnel tunnel={t} /> : isUp(t) && <TunnelAddress tunnel={t} onSaved={reload} />}
+      {t.hostname ? (
+        <TestTunnel tunnel={t} />
+      ) : (
+        <p className="text-sm text-muted-foreground">{tr("No public address is set. Mail comes in through a VPC Service, from a Worker in the same Cloudflare account.")}</p>
+      )}
       {log && <Log load={log} />}
     </li>
   )
@@ -217,7 +221,7 @@ export function SettingsTunnels() {
           <WaypointsIcon className="size-8 text-primary" aria-hidden />
           <div>
             <h2 className="font-semibold">{tr("No tunnel yet")}</h2>
-            <p className="text-sm text-muted-foreground">{tr("A tunnel carries mail from Cloudflare to this server. One is enough for all accounts and domains.")}</p>
+            <p className="text-sm text-muted-foreground">{tr("A tunnel carries mail from Cloudflare to this server. One is enough for all domains in a Cloudflare account.")}</p>
           </div>
           <Button onClick={() => go("connect")}>{tr("Follow the guide")}</Button>
         </div>

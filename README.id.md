@@ -145,9 +145,13 @@ Klik **Hubungkan domain pertamamu**. Aplikasinya memandu tiap langkah dan menyia
 
 | Langkah | Di Cloudflare | Seberapa sering |
 |---|---|---|
-| Tunnel | Buat tunnel. Tempel perintah pemasangannya ke Mailto, **jangan dijalankan**. Arahkan `mail-in.domainku.com` ke `http://127.0.0.1:8787` | Sekali |
-| Akun | Buat bucket R2 kosong, database D1 kosong, dan Worker, lalu tempel kode yang disiapkan Mailto | Sekali per akun Cloudflare |
+| Tunnel | Buat tunnel. Tempel perintah pemasangannya ke Mailto, **jangan dijalankan** | Sekali per akun Cloudflare |
+| Akun | Buat VPC Service ke `localhost:8787`, bucket R2 kosong, database D1 kosong, dan Worker, lalu tempel kode yang disiapkan Mailto | Sekali per akun Cloudflare |
 | Domain | Aktifkan Email Routing dan arahkan catch-all ke Worker | Sekali per domain |
+
+VPC Service adalah jalur privat: Worker mencapai servermu lewat tunnel, dan tunnel itu **tidak punya alamat publik**. Di Cloudflare,
+[Workers VPC](https://developers.cloudflare.com/workers-vpc/) masih beta dan gratis selama beta. Kalau lebih suka alamat publik, pilih **Pakai alamat publik saja** di panduan, lalu
+arahkan `mail-in.domainku.com` ke `http://127.0.0.1:8787`. Yang menjawab di sana hanya pengiriman email, dan harus dengan secret; inbox-mu tidak ikut terbuka. Satu tunnel lalu bisa dipakai beberapa akun.
 
 Daftarkan alamat-alamatmu di Mailto sebelum menyalakan catch-all, karena email ke alamat yang tidak terdaftar ditolak.
 Mengganti MX suatu domain memindahkan **semua** emailnya, jadi jangan lakukan di domain yang masih memakai layanan email lain.
@@ -171,6 +175,7 @@ bunx wrangler secret put TARGETS
 [{ "url": "https://mail-in.domainku.com/ingest", "secret": "..." }]
 ```
 
+Untuk jalur privat, tambahkan VPC Service sebagai `MAILTO` di `wrangler.jsonc` dan pakai `{ "url": "http://mailto.internal/ingest", "vpc": true, "secret": "..." }`.
 Kalau hostname-nya kamu lindungi dengan Cloudflare Access, tambahkan `accessClientId` dan `accessClientSecret`.
 Untuk akun Cloudflare lain, pakai file konfigurasi kedua dan tambahkan `-c wrangler.akun2.jsonc` di setiap perintah.
 

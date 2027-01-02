@@ -143,9 +143,13 @@ Click **Connect your first domain**. The app walks you through each step and pre
 
 | Step | In Cloudflare | How often |
 |---|---|---|
-| Tunnel | Create a tunnel. Paste its install command into Mailto **instead of running it**. Publish `mail-in.example.com` to `http://127.0.0.1:8787` | Once |
-| Account | Create an empty R2 bucket, an empty D1 database and a Worker, then paste the code Mailto prepared | Once per Cloudflare account |
+| Tunnel | Create a tunnel. Paste its install command into Mailto **instead of running it** | Once per Cloudflare account |
+| Account | Create a VPC Service to `localhost:8787`, an empty R2 bucket, an empty D1 database and a Worker, then paste the code Mailto prepared | Once per Cloudflare account |
 | Domain | Enable Email Routing and send the catch-all to the Worker | Once per domain |
+
+The VPC Service is a private route: the Worker reaches your server through the tunnel, and the tunnel has **no public address**. Cloudflare has
+[Workers VPC](https://developers.cloudflare.com/workers-vpc/) in beta, where it is free. If you prefer a public address, choose **Use a public address instead** in the guide and
+publish `mail-in.example.com` to `http://127.0.0.1:8787`. Only mail delivery answers there, and only with the secret; your inbox does not. One tunnel can then serve several accounts.
 
 Register your addresses in Mailto before you switch on the catch-all, because mail to unregistered addresses is rejected.
 Changing a domain's MX records moves **all** of its mail, so do not do this on a domain that still uses another mail provider.
@@ -169,6 +173,7 @@ bunx wrangler secret put TARGETS
 [{ "url": "https://mail-in.example.com/ingest", "secret": "..." }]
 ```
 
+For the private route, add the VPC Service as `MAILTO` in `wrangler.jsonc` and use `{ "url": "http://mailto.internal/ingest", "vpc": true, "secret": "..." }`.
 If you protect the hostname with Cloudflare Access, add `accessClientId` and `accessClientSecret` to the entry.
 For another Cloudflare account, use a second config file and pass `-c wrangler.akun2.jsonc` to every command.
 
