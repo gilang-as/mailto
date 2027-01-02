@@ -7,7 +7,6 @@ import { Button } from "@/components/ui/button"
 import { useSubmit } from "@/hooks/use-submit"
 import { useWorkspace } from "@/hooks/use-workspace"
 import { api, type Source, type Tunnel } from "@/lib/api"
-import { cleanHost } from "@/lib/cloudflare"
 import { workerCode } from "@/lib/worker-code"
 import { tunnelOf, tunnelState } from "@/lib/health"
 import { fromServer, tr } from "@/lib/i18n"
@@ -37,11 +36,11 @@ export function TunnelForm({ tunnel, count, onSaved }: { tunnel: Tunnel | null; 
         autoComplete="off"
         required={!tunnel}
       />
-      {/* Optional: without an address the Worker comes in through a VPC Service, see CloudflareGuide. */}
-      {tunnel && (
+      {/* Only for tunnels that already have a public address. Most use the private route, see CloudflareGuide. */}
+      {tunnel?.hostname && (
         <Field
           label={tr("Tunnel address")}
-          hint={tr("Leave empty for the private route. Only needed if you made a public address in the tunnel's Routes tab.")}
+          hint={tr("Clear it to use the private route instead.")}
           placeholder={tr("mail-in.example.com")}
           value={hostname}
           onChange={(e) => setHostname(e.target.value)}
@@ -185,29 +184,15 @@ export function AccountForm({ source, onDone }: { source: Source; onDone: () => 
 /** The secret exists only once, so it is turned into code that is ready to paste right away. */
 export function SecretResult({ source, secret }: { source: Source; secret: string }) {
   const { status } = useWorkspace()
-  const [host, setHost] = useState(tunnelOf(source, status?.tunnels ?? [])?.hostname ?? "")
-  const [known] = useState(host !== "")
-  const clean = cleanHost(host)
+  const host = tunnelOf(source, status?.tunnels ?? [])?.hostname ?? ""
   return (
     <div className="flex flex-col gap-4 text-sm">
-      {!known && (
-        <Field
-          label={tr("Tunnel address")}
-          hint={tr("Leave empty if the Worker has a VPC Service with the variable name MAILTO.")}
-          placeholder={tr("mail-in.example.com")}
-          value={host}
-          onChange={(e) => setHost(e.target.value)}
-          autoCapitalize="none"
-          autoComplete="off"
-          spellCheck={false}
-        />
-      )}
       <div className="flex items-center justify-between gap-2 rounded-lg border p-3">
         <span>
           <span className="block font-medium">{tr("Worker code")}</span>
-          <span className="block text-xs text-muted-foreground wrap-anywhere">{clean ? tr("Sends mail to {0}", clean) : tr("Sends mail through the private route")}</span>
+          <span className="block text-xs text-muted-foreground wrap-anywhere">{host ? tr("Sends mail to {0}", host) : tr("Sends mail through the private route")}</span>
         </span>
-        <CopyButton text={workerCode(clean, secret)} />
+        <CopyButton text={workerCode(host, secret)} />
       </div>
       <ol className="flex list-decimal flex-col gap-1 pl-5 marker:text-muted-foreground">
         <li>{tr("In Cloudflare, open the Worker mailto-inbound.")}</li>
